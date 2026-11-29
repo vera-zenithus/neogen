@@ -13,6 +13,8 @@ const BUSINESS_INFO: { label: string; value: string }[] = [
   { label: '사업자등록번호', value: '579-45-01317' },
   { label: '통신판매업 신고번호', value: '' },
   { label: '주소', value: '' },
+  { label: '대표전화', value: '' },
+  { label: '호스팅제공자', value: 'Vercel Inc.' },
   { label: '고객문의', value: 'support@neogenworld.com' },
 ]
 
