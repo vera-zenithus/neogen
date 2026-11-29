@@ -1,11 +1,40 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+
+    // 결제·플랜 관련 필드는 서버(Admin SDK)만 쓸 수 있다.
+    // Admin SDK는 보안 규칙을 거치지 않으므로 아래 제한은 클라이언트에만 적용된다.
+    function billingFields() {
+      return ['plan', 'status', 'plan_expires_at', 'payment_provider',
+              'paddle_subscription_id', 'next_billing_date',
+              'last_order_id', 'last_payment_key'];
     }
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      // 신규 가입: free 플랜으로만 만들 수 있음
+      allow create: if isOwner(userId)
+        && request.resource.data.plan == 'free'
+        && !request.resource.data.keys().hasAny(
+             ['status', 'plan_expires_at', 'payment_provider',
+              'paddle_subscription_id', 'next_billing_date',
+              'last_order_id', 'last_payment_key']);
+      // 수정: 결제 관련 필드는 건드릴 수 없음
+      allow update: if isOwner(userId)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(billingFields());
+      allow delete: if isOwner(userId);
+    }
+
     match /userData/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if isOwner(userId);
+    }
+
+    // 결제 주문: 클라이언트 접근 금지 (서버 전용)
+    match /orders/{orderId} {
+      allow read, write: if false;
     }
   }
 }

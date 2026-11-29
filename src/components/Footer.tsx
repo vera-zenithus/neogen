@@ -5,6 +5,17 @@ import { NeoGenIcon, NeoGenWordmark } from './NeoGenLogo'
 import { useLang } from '../context/LangContext'
 import translations from '../i18n/translations'
 
+// 사업자 정보 (전자상거래법상 표시 항목). 빈 값은 화면에 표시하지 않는다.
+// 🔴 배포 전 사업자등록번호·통신판매업 신고번호·주소를 채워야 한다.
+const BUSINESS_INFO: { label: string; value: string }[] = [
+  { label: '상호', value: 'ZenithUs Labs (제니스어스 랩스)' },
+  { label: '대표자', value: '이혜윤' },
+  { label: '사업자등록번호', value: '' },
+  { label: '통신판매업 신고번호', value: '' },
+  { label: '주소', value: '' },
+  { label: '고객문의', value: 'support@neogenworld.com' },
+]
+
 const Footer: React.FC = () => {
   const { lang } = useLang()
   const t = translations[lang].footer
@@ -41,7 +52,6 @@ const Footer: React.FC = () => {
                 { label: t.links.features, href: '#features' },
                 { label: t.links.pricing, href: '#pricing' },
                 { label: t.links.docs, href: 'https://docs.neogenworld.com' },
-                { label: t.links.changelog, href: '#' },
               ].map((item) => (
                 <li key={item.label}>
                   <a
@@ -98,6 +108,7 @@ const Footer: React.FC = () => {
               {[
                 { label: t.links.privacy, href: '/app/privacy-policy.html' },
                 { label: t.links.terms, href: '/app/terms-of-service.html' },
+                { label: (t.links as any).refund || '환불정책', href: '/app/refund-policy.html' },
               ].map((item) => (
                 <li key={item.label}>
                   <a
@@ -110,6 +121,13 @@ const Footer: React.FC = () => {
               ))}
             </ul>
           </div>
+        </div>
+
+        {/* Business info */}
+        <div className="pb-6 text-xs text-slate-600 leading-relaxed flex flex-wrap gap-x-4 gap-y-1">
+          {BUSINESS_INFO.filter((i) => i.value).map((i) => (
+            <span key={i.label}>{i.label}: {i.value}</span>
+          ))}
         </div>
 
         {/* Bottom bar */}

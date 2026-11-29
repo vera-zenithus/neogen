@@ -23,23 +23,10 @@ const Pricing: React.FC = () => {
 
     setLoading(plan.name)
     try {
-      // Vite 프록시(/api)를 통해 호출하여 CORS 회피
-      const response = await fetch('https://accounting-psi-pearl.vercel.app/api/paddle-checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          plan: plan.name.toLowerCase() === 'pro' ? 'pro_monthly' : plan.name.toLowerCase(),
-          email: '', // 홈페이지에서는 이메일 없이 시작하거나 입력 팝업 필요
-          uid: 'guest_' + Math.random().toString(36).substring(7)
-        })
-      })
-
-      const data = await response.json()
-      if (data.url) {
-        window.location.href = data.url
-      } else {
-        throw new Error('Checkout URL not found')
-      }
+      // 결제는 로그인한 계정에 연결되어야 하므로 앱에서 진행한다.
+      // 앱이 ?upgrade= 값을 읽어 업그레이드 창을 연다 (로그인 안 되어 있으면 로그인부터).
+      const upgradePlan = plan.name === 'Pro_Yearly' ? 'pro_yearly' : 'pro_monthly'
+      window.location.href = `/app/?upgrade=${upgradePlan}`
     } catch (error) {
       console.error('Checkout error:', error)
       alert(lang === 'ko' ? '결제 창을 여는 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.' : 'Error opening checkout. Please try again later.')
@@ -132,16 +119,16 @@ const Pricing: React.FC = () => {
                   </div>
                 ) : (
                   <div>
-                    {plan.originalPrice && (
+                    {(plan as any).originalPrice && (
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="text-slate-500 text-sm line-through">${plan.originalPrice}{t.monthly}</span>
+                        <span className="text-slate-500 text-sm line-through">${(plan as any).originalPrice}{t.monthly}</span>
                         <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">
                           {lang === 'ko' ? '얼리 액세스' : 'Early Access'}
                         </span>
                       </div>
                     )}
                     <div className="flex items-baseline gap-1">
-                      <span className="text-slate-400 text-sm">$</span>
+                      <span className="text-slate-400 text-sm">{(t as any).currency || '₩'}</span>
                       <span className="text-5xl font-extrabold text-white">{plan.price}</span>
                       {parseInt(plan.price) > 0 && (
                         <span className="text-slate-400 text-sm">{t.monthly}</span>
@@ -182,7 +169,7 @@ const Pricing: React.FC = () => {
                   {loading === 'Pro_Yearly' ? (
                     lang === 'ko' ? '연결 중...' : 'Connecting...'
                   ) : (
-                    lang === 'ko' ? '연간 결제 $99/년 (약 5개월 무료)' : 'Annual $99/yr — Save $69'
+                    lang === 'ko' ? '1년 이용권 ₩140,000 (약 42% 절약)' : '1-year pass ₩140,000 (save ~42%)'
                   )}
                 </button>
               )}
@@ -219,8 +206,8 @@ const Pricing: React.FC = () => {
           className="text-center text-slate-500 text-sm mt-10"
         >
           {lang === 'ko'
-            ? '언제든 취소 가능 · 연간 결제 시 약 41% 절약'
-            : 'Cancel anytime · Save approx. 41% with annual billing'}
+            ? '자동 갱신 없는 이용권 · 결제 후 14일 이내 전액 환불 · 1년 이용권 약 42% 절약'
+            : 'No auto-renewal · Full refund within 14 days · Save ~42% with the 1-year pass'}
         </motion.p>
       </div>
     </section>

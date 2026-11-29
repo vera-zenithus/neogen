@@ -249,6 +249,9 @@ function addJournalEntry(event) {
         return;
     }
 
+    // Free 플랜 월 한도 확인
+    if (!canAddJournalEntry(date)) return;
+
     // 분개 저장
     const journalEntry = {
         id: currentJournalId++,

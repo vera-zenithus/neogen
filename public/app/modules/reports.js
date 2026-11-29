@@ -291,6 +291,7 @@ function generateMonthlyStatus() {
 
 // PDF 내보내기 기능
 async function exportToPDF() {
+    if (!requirePremium('PDF 내보내기')) return;
     try {
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF('p', 'mm', 'a4');
@@ -373,6 +374,7 @@ async function exportToPDF() {
 
 // 엑셀 내보내기 기능
 function exportToExcel() {
+    if (!requirePremium('Excel 내보내기')) return;
     try {
         const wb = XLSX.utils.book_new();
 

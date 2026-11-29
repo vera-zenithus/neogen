@@ -837,6 +837,7 @@ function showAnnualPreview(htmlContent) {
 
 // HTML 다운로드
 function downloadAnnualHTML() {
+    if (!requirePremium('연말공시 다운로드')) return;
     if (!window.generatedAnnualHTML) {
         alert('먼저 공시 페이지를 생성해주세요.');
         return;

@@ -23,7 +23,7 @@ const translations = {
                 {
                     icon: 'BookOpen',
                     title: '복식부기 엔진',
-                    description: '국제 회계 기준(IFRS/GAAP)을 완벽히 준수하는 복식부기 시스템. 자동 분개와 오류 검증으로 정확성을 보장합니다.',
+                    description: 'IFRS/GAAP가 기반으로 하는 복식부기 원칙에 따른 장부 시스템. 자동 분개와 차변·대변 검증으로 정확성을 높입니다.',
                 },
                 {
                     icon: 'Brain',
@@ -33,7 +33,7 @@ const translations = {
                 {
                     icon: 'Globe',
                     title: '다통화 지원',
-                    description: '100개 이상의 통화를 실시간 환율로 자동 변환. 글로벌 사업의 복잡한 외화 거래를 손쉽게 관리합니다.',
+                    description: '여러 통화로 거래를 기록하고 외화 거래를 손쉽게 관리합니다.',
                 },
                 {
                     icon: 'FileDown',
@@ -56,7 +56,8 @@ const translations = {
             label: '요금제',
             title: '당신의 비즈니스에 맞는 플랜',
             description: '무료로 시작하고, 필요할 때 업그레이드하세요.',
-            monthly: '/월',
+            monthly: '/1개월',
+            currency: '₩',
             plans: [
                 {
                     name: 'Free',
@@ -75,17 +76,16 @@ const translations = {
                 },
                 {
                     name: 'Pro',
-                    price: '14',
-                    originalPrice: '19',
+                    price: '20,000',
                     description: '소상공인, 학회, 협회를 위한 무제한 플랜',
                     features: [
                         '무제한 분개',
                         'AI 분석 — Neo',
-                        '다통화 지원 (100+)',
+                        '다통화 지원',
                         'PDF/Excel 내보내기',
                         '클라우드 동기화',
                         '우선 이메일 지원',
-                        '얼리버드 특가 $99 (정상가 $168 대비 $69 절약) →',
+                        '1년 이용권 ₩140,000 (1개월 이용권 12회 대비 ₩100,000 절약)',
                     ],
                     cta: 'Pro 시작하기',
                     highlighted: true,
@@ -126,6 +126,7 @@ const translations = {
                 legal: '법률',
                 privacy: '개인정보처리방침',
                 terms: '이용약관',
+                refund: '환불정책',
             },
             copyright: 'NeoGen by ZenithUs Labs. All rights reserved.',
         },
@@ -154,7 +155,7 @@ const translations = {
                 {
                     icon: 'BookOpen',
                     title: 'Double-Entry Engine',
-                    description: 'A double-entry bookkeeping system fully compliant with IFRS/GAAP. Automatic journal entries and error validation ensure accuracy.',
+                    description: 'A ledger built on the double-entry principles underlying IFRS/GAAP. Automatic journal entries and debit/credit checks improve accuracy.',
                 },
                 {
                     icon: 'Brain',
@@ -164,7 +165,7 @@ const translations = {
                 {
                     icon: 'Globe',
                     title: 'Multi-Currency',
-                    description: 'Automatically convert 100+ currencies at real-time exchange rates. Effortlessly manage complex foreign currency transactions.',
+                    description: 'Record transactions in multiple currencies and manage foreign-currency bookkeeping with ease.',
                 },
                 {
                     icon: 'FileDown',
@@ -187,7 +188,8 @@ const translations = {
             label: 'Pricing',
             title: 'The right plan for your business',
             description: 'Start free, upgrade when you need.',
-            monthly: '/mo',
+            monthly: '/1 month',
+            currency: '₩',
             plans: [
                 {
                     name: 'Free',
@@ -206,17 +208,16 @@ const translations = {
                 },
                 {
                     name: 'Pro',
-                    price: '14',
-                    originalPrice: '19',
+                    price: '20,000',
                     description: 'For SMBs, associations & nonprofits',
                     features: [
                         'Unlimited journal entries',
                         'AI Analysis — Neo',
-                        'Multi-currency (100+)',
+                        'Multi-currency',
                         'PDF/Excel export',
                         'Cloud sync',
                         'Priority email support',
-                        'Early Bird Offer: $99 (Save $69 vs Regular) →',
+                        '1-year pass ₩140,000 (save ₩100,000 vs. 12 monthly passes)',
                     ],
                     cta: 'Start Pro',
                     highlighted: true,
@@ -257,6 +258,7 @@ const translations = {
                 legal: 'Legal',
                 privacy: 'Privacy Policy',
                 terms: 'Terms of Service',
+                refund: 'Refund Policy',
             },
             copyright: 'NeoGen by ZenithUs Labs. All rights reserved.',
         },

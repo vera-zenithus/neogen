@@ -193,6 +193,9 @@ async function checkUserPlan(uid) {
             }
 
             window.userPlan = plan;
+            // 기간제 이용권(토스 결제)의 만료일
+            const exp = data.plan_expires_at;
+            window.userPlanExpiresAt = exp && exp.toDate ? exp.toDate() : null;
         } else {
             // 신규 유저 → Firestore에 등록
             await db.collection('users').doc(uid).set({
@@ -265,7 +268,30 @@ function saveData() {
 
 // ── 프리미엄 기능 체크 ──────────────────────────────
 function isPremium() {
-    return window.userPlan === 'pro' || window.userPlan === 'organization';
+    const paid = window.userPlan === 'pro' || window.userPlan === 'organization';
+    if (!paid) return false;
+    // 만료일이 있는 이용권은 기간이 지나면 무료로 취급
+    if (window.userPlanExpiresAt && window.userPlanExpiresAt.getTime() < Date.now()) return false;
+    return true;
+}
+
+// ── Free 플랜: 월 100건 분개 한도 ──────────────────────────────
+const FREE_MONTHLY_JOURNAL_LIMIT = 100;
+
+function countJournalEntriesInMonth(dateStr) {
+    const month = String(dateStr || new Date().toISOString()).slice(0, 7); // YYYY-MM
+    return (journalEntries || []).filter(e => String(e.date || '').slice(0, 7) === month).length;
+}
+
+// 분개를 하나 더 추가해도 되는지 확인. 한도 초과 시 업그레이드 안내를 띄우고 false.
+function canAddJournalEntry(dateStr, silent = false) {
+    if (isPremium()) return true;
+    if (countJournalEntriesInMonth(dateStr) < FREE_MONTHLY_JOURNAL_LIMIT) return true;
+    if (!silent) {
+        showNeoBubble(`📊 Free 플랜은 한 달에 분개 ${FREE_MONTHLY_JOURNAL_LIMIT}건까지 기록할 수 있어요.<br>Pro로 업그레이드하면 무제한이에요!`, 5000);
+        showUpgradeModal();
+    }
+    return false;
 }
 
 function requirePremium(featureName) {

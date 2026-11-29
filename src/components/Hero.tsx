@@ -9,9 +9,9 @@ const Hero: React.FC = () => {
   const t = translations[lang].hero
 
   const stats = [
-    { label: lang === 'ko' ? '정확도' : 'Accuracy', value: '99.9%' },
-    { label: lang === 'ko' ? '지원 통화' : 'Currencies', value: '100+' },
-    { label: lang === 'ko' ? '활성 사용자' : 'Active Users', value: '5K+' },
+    { label: lang === 'ko' ? '앱·웹 실시간 동기화' : 'App & web sync', value: 'iOS + Web' },
+    { label: lang === 'ko' ? '자동 분개 추천' : 'Auto journal entries', value: 'AI' },
+    { label: lang === 'ko' ? '월 100건까지' : 'Up to 100 entries/mo', value: lang === 'ko' ? '무료' : 'Free' },
   ]
 
   return (

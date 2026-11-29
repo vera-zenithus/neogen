@@ -17,7 +17,7 @@ const content = {
       {
         icon: 'Target',
         title: '정확성',
-        description: 'IFRS/GAAP 기반의 복식부기 엔진으로 오류 없는 재무 데이터를 보장합니다.',
+        description: 'IFRS/GAAP의 복식부기 원칙에 따른 엔진으로 차변·대변을 자동 검증합니다.',
       },
       {
         icon: 'Lightbulb',
@@ -57,7 +57,7 @@ const content = {
       {
         icon: 'Target',
         title: 'Accuracy',
-        description: 'Our IFRS/GAAP-compliant double-entry engine ensures error-free financial data.',
+        description: 'Our double-entry engine, built on IFRS/GAAP principles, checks every debit and credit.',
       },
       {
         icon: 'Lightbulb',

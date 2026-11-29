@@ -389,6 +389,9 @@ function applyRecommendation() {
 
     console.log('🔥 생성된 분개 데이터:', journalEntry);
 
+    // Free 플랜 월 한도 확인
+    if (!canAddJournalEntry(journalEntry.date)) return;
+
     journalEntries.push(journalEntry);
     updateAccountBalances(journalEntry);
 
@@ -992,6 +995,7 @@ function convertToDoubleEntry() {
 
     setTimeout(() => {
         let successCount = 0;
+        let limitReached = false;
         let errorCount = 0;
 
         // 헤더 제외하고 데이터 처리
@@ -1023,6 +1027,9 @@ function convertToDoubleEntry() {
                 }
 
                 if (date && description && amount > 0) {
+                    // Free 플랜 월 한도 확인 (안내는 반복문이 끝난 뒤 한 번만)
+                    if (!canAddJournalEntry(date, true)) { limitReached = true; break; }
+
                     // AI 기반 자동 분개 생성
                     const journalEntry = generateJournalEntryFromCSV(date, description, amount, isWithdrawal);
 
@@ -1048,9 +1055,13 @@ function convertToDoubleEntry() {
 
         hideNeoAnalyzing();
         showConversionResult(successCount, errorCount);
+        if (limitReached) {
+            showNeoBubble(`📊 Free 플랜 월 ${FREE_MONTHLY_JOURNAL_LIMIT}건 한도에 도달해 ${successCount}건까지만 가져왔어요.<br>Pro로 업그레이드하면 나머지도 모두 가져올 수 있어요!`, 6000);
+            showUpgradeModal();
+        }
 
         // 네오 축하 메시지
-        showNeoBubble(`🎉 변환 완료!<br>${successCount}개의 분개가 생성되었어요!`, 5000);
+        if (!limitReached) showNeoBubble(`🎉 변환 완료!<br>${successCount}개의 분개가 생성되었어요!`, 5000);
 
         // 사용자 행동 추적
         trackUserAction('file_conversion');
