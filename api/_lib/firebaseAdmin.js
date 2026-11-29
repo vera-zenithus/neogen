@@ -45,3 +45,37 @@ export async function requireUser(req) {
         return null;
     }
 }
+
+// 관리자 확인: Vercel 환경변수 ADMIN_EMAILS (쉼표 구분). 설정이 없으면 아무도 관리자가 아니다.
+export async function requireAdmin(req) {
+    const user = await requireUser(req);
+    if (!user || !user.email || user.email_verified !== true) return null;
+    const admins = (process.env.ADMIN_EMAILS || '')
+        .split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+    return admins.includes(user.email.toLowerCase()) ? user : null;
+}
+
+// 결제 확인된 주문을 사용자 이용권에 반영한다 (트랜잭션 안에서 호출).
+// 남은 이용 기간이 있으면 그 뒤에 이어 붙인다.
+export async function applyPaidOrder(tx, { uid, plan, orderRef, provider, extra = {} }) {
+    const userRef = db.collection('users').doc(uid);
+    const u = await tx.get(userRef);
+    const now = Date.now();
+    const cur = u.exists ? u.data().plan_expires_at?.toDate?.()?.getTime() : 0;
+    const base = cur && cur > now ? cur : now;
+    const expires = new Date(base + PLANS[plan].days * 24 * 60 * 60 * 1000);
+    tx.set(userRef, {
+        plan: 'pro',
+        status: 'active',
+        payment_provider: provider,
+        plan_expires_at: admin.firestore.Timestamp.fromDate(expires),
+        last_order_id: orderRef.id,
+    }, { merge: true });
+    tx.update(orderRef, {
+        status: 'done',
+        paidAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        ...extra,
+    });
+    return expires;
+}

@@ -55,7 +55,106 @@ function loadTossSdk() {
     });
 }
 
+// 카드(토스) 키가 아직 설정되지 않았으면 계좌이체만 보여준다.
+function isCardPaymentReady() {
+    return typeof TOSS_CLIENT_KEY === 'string' && !TOSS_CLIENT_KEY.includes('REPLACE_ME');
+}
+
 async function startCheckout(plan) {
+    if (!currentUser) {
+        closeUpgradeModal();
+        openLoginModal();
+        return;
+    }
+    if (!isCardPaymentReady()) return startBankTransfer(plan);
+    showCheckoutMethodModal(plan);
+}
+
+function showCheckoutMethodModal(plan) {
+    document.getElementById('checkoutMethodModal')?.remove();
+    closeUpgradeModal();
+    const m = document.createElement('div');
+    m.id = 'checkoutMethodModal';
+    m.style.cssText = 'position:fixed;inset:0;z-index:9000;background:rgba(15,23,42,.8);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:20px;';
+    m.innerHTML = `
+      <div style="background:#0f1f3d;border:1px solid rgba(6,182,212,.25);border-radius:20px;padding:28px;max-width:360px;width:100%;text-align:center;color:#fff;">
+        <h3 style="margin:0 0 18px;">결제 방법 선택</h3>
+        <button id="payByCard" style="width:100%;padding:14px;border-radius:12px;border:none;background:#06b6d4;color:#0a1628;font-weight:700;font-size:15px;cursor:pointer;margin-bottom:10px;font-family:inherit;">💳 카드 결제</button>
+        <button id="payByBank" style="width:100%;padding:14px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:transparent;color:#fff;font-weight:700;font-size:15px;cursor:pointer;margin-bottom:14px;font-family:inherit;">🏦 계좌이체</button>
+        <button onclick="document.getElementById('checkoutMethodModal').remove()" style="background:none;border:none;color:rgba(255,255,255,.4);cursor:pointer;font-family:inherit;">취소</button>
+      </div>`;
+    document.body.appendChild(m);
+    m.querySelector('#payByCard').onclick = () => { m.remove(); startCardCheckout(plan); };
+    m.querySelector('#payByBank').onclick = () => { m.remove(); startBankTransfer(plan); };
+}
+
+// ── 계좌이체 ──────────────────────────────
+async function startBankTransfer(plan) {
+    const btn = document.getElementById('checkoutProBtn');
+    const originalText = btn?.innerHTML;
+    try {
+        if (btn) { btn.disabled = true; btn.innerHTML = '<span style="opacity:0.7">처리 중...</span>'; }
+        const idToken = await currentUser.getIdToken();
+        const res = await fetch('/api/bank-create-order', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+            body: JSON.stringify({ plan })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '주문을 만들지 못했어요.');
+        closeUpgradeModal();
+        showBankTransferModal(data);
+    } catch (err) {
+        console.error('계좌이체 주문 오류:', err);
+        alert('결제 오류: ' + (err?.message || '알 수 없는 오류'));
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = originalText; }
+    }
+}
+
+function showBankTransferModal(d) {
+    document.getElementById('bankTransferModal')?.remove();
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const won = Number(d.amount).toLocaleString('ko-KR');
+    const row = (label, value, copy) => `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);gap:10px;">
+        <span style="color:rgba(255,255,255,.5);font-size:13px;white-space:nowrap;">${label}</span>
+        <span style="font-weight:700;text-align:right;">${esc(value)}
+          ${copy ? `<button data-copy="${esc(copy)}" style="margin-left:6px;padding:3px 8px;border-radius:8px;border:1px solid rgba(6,182,212,.4);background:transparent;color:#06b6d4;font-size:11px;cursor:pointer;font-family:inherit;">복사</button>` : ''}
+        </span>
+      </div>`;
+    const m = document.createElement('div');
+    m.id = 'bankTransferModal';
+    m.style.cssText = 'position:fixed;inset:0;z-index:9000;background:rgba(15,23,42,.85);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:20px;';
+    m.innerHTML = `
+      <div style="background:#0f1f3d;border:1px solid rgba(6,182,212,.25);border-radius:22px;padding:28px 24px;max-width:400px;width:100%;color:#fff;">
+        <h3 style="margin:0 0 6px;text-align:center;">🏦 계좌이체 안내</h3>
+        <p style="margin:0 0 16px;text-align:center;color:rgba(255,255,255,.55);font-size:13px;">${esc(d.orderName)}</p>
+        ${row('입금 금액', won + '원', String(d.amount))}
+        ${row('은행', d.bank.name)}
+        ${row('계좌번호', d.bank.account, d.bank.account)}
+        ${row('예금주', d.bank.holder)}
+        ${row('입금자명', d.depositCode, d.depositCode)}
+        <div style="margin:16px 0;padding:12px 14px;border-radius:12px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);font-size:13px;line-height:1.6;color:#fcd34d;">
+          ⚠️ <b>입금자명을 반드시 <u>${esc(d.depositCode)}</u>로</b> 적어 주세요.<br>
+          입금이 확인되면 Pro가 적용돼요 (보통 영업일 기준 24시간 이내). 앱과 웹에 동시에 반영돼요.
+        </div>
+        <button id="bankDoneBtn" style="width:100%;padding:13px;border-radius:12px;border:none;background:#06b6d4;color:#0a1628;font-weight:700;cursor:pointer;font-family:inherit;">확인했어요</button>
+      </div>`;
+    document.body.appendChild(m);
+    m.querySelectorAll('[data-copy]').forEach((b) => {
+        b.onclick = async () => {
+            try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = '복사됨'; } catch { /* 무시 */ }
+        };
+    });
+    m.querySelector('#bankDoneBtn').onclick = () => {
+        m.remove();
+        showNeoBubble(`입금자명 <b>${esc(d.depositCode)}</b>로 입금해 주시면 확인 후 Pro를 적용해 드릴게요!`, 6000);
+    };
+}
+
+// ── 카드 결제 (토스페이먼츠) ──────────────────────────────
+async function startCardCheckout(plan) {
     if (!currentUser) {
         closeUpgradeModal();
         openLoginModal();
