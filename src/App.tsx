@@ -2,6 +2,8 @@ import React from 'react'
 import { Routes, Route } from 'react-router-dom'
 import Header from './components/Header'
 import Home from './components/Home'
+import About from './components/About'
+import Guide from './components/Guide'
 import Footer from './components/Footer'
 
 const App: React.FC = () => {
@@ -10,6 +12,8 @@ const App: React.FC = () => {
       <Header />
       <Routes>
         <Route path="/" element={<Home />} />
+        <Route path="/about" element={<About />} />
+        <Route path="/guide" element={<Guide />} />
       </Routes>
       <Footer />
     </div>

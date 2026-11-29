@@ -19,8 +19,6 @@
     <!-- Legacy backup (kept for safety) -->
     <link rel="stylesheet" href="styles.css">
 
-    <!-- Google AdSense (베타 버전부터 활성화) -->
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8522411302514104" crossorigin="anonymous"></script>
 
     <!-- PDF 생성을 위한 jsPDF 라이브러리 -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -356,13 +354,18 @@
                             onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.4)'">
                         로그아웃
                     </button>
+                    <button onclick="deleteAccount()"
+                            style="background:none; border:none; color:rgba(255,100,100,0.5); font-size:11px;
+                                   cursor:pointer; font-family:inherit; padding:0; transition:color 0.2s;"
+                            onmouseover="this.style.color='#ff6b6b'" onmouseout="this.style.color='rgba(255,100,100,0.5)'">
+                        계정삭제
+                    </button>
                 </div>
             </div>
 
-            <h1 style="font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; display: flex; align-items: center; gap: 4px;">
-                <a href="https://neogenworld.com" style="color: #06b6d4; text-decoration: none; opacity: 1; transition: opacity 0.2s;" onmouseover="this.style.opacity='0.75'" onmouseout="this.style.opacity='1'">Neo</a>
-                <span style="width: 1px; height: 1.1em; background: rgba(6,182,212,0.6); display: inline-block; margin: 0 6px;"></span>
-                <a href="/app" style="color: #f1f5f9; text-decoration: none; opacity: 1; transition: opacity 0.2s;" onmouseover="this.style.opacity='0.75'" onmouseout="this.style.opacity='1'">Gen</a>
+            <h1 onclick="goToHome()" style="cursor:pointer; transition:color 0.3s ease;" onmouseover="this.style.color='#6366f1'" onmouseout="this.style.color='inherit'">
+                <img src="neo-character.png?v=2" alt="Neo">
+                네오젠
             </h1>
             <p>스마트 AI 부기 어시스턴트</p>
             <div class="intro-section" style="margin: 20px 0; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 10px; backdrop-filter: blur(10px);">
@@ -371,23 +374,6 @@
             </div>
         </header>
 
-        <!-- AdSense 상단 배너 (승인 후 활성화) -->
-        <div class="ad-container" style="text-align: center; margin: 20px 0; padding: 10px;">
-            <!--
-            <ins class="adsbygoogle"
-                 style="display:block"
-                 data-ad-client="ca-pub-YOUR_PUBLISHER_ID"
-                 data-ad-slot="YOUR_AD_SLOT_ID"
-                 data-ad-format="auto"
-                 data-full-width-responsive="true"></ins>
-            <script>
-                 (adsbygoogle = window.adsbygoogle || []).push({});
-            </script>
-            -->
-            <div style="background: #f8f9fa; border: 2px dashed #dee2e6; padding: 20px; border-radius: 8px; color: #6c757d;">
-                📊 <strong>광고 영역</strong> (AdSense 승인 대기 중)
-            </div>
-        </div>
 
         <nav class="nav-tabs">
             <button class="tab-btn active" onclick="showTab('smart-input', this)" data-i18n="nav.smart_input">🤖 스마트입력</button>
@@ -400,6 +386,7 @@
             <button class="tab-btn" onclick="showTab('annual-report', this)" data-i18n="nav.annual_report">🌐 연말공시</button>
             <button class="tab-btn" onclick="showComingSoon('tutorial')">📚 회계배우기 <span style="font-size: 10px; background: #ff6b6b; color: white; padding: 2px 6px; border-radius: 10px; margin-left: 5px;">SOON</span></button>
             <button class="tab-btn" onclick="showTab('faq', this)">💬 FAQ & 지원</button>
+            <button class="tab-btn" onclick="showTab('settings', this)">⚙️ 설정</button>
         </nav>
 
         <!-- Tab placeholder divs (content loaded dynamically via fetch) -->
@@ -413,10 +400,26 @@
         <div id="annual-report" class="tab-content"></div>
         <div id="tutorial"      class="tab-content"></div>
         <div id="faq"           class="tab-content"></div>
+        <div id="settings"       class="tab-content"></div>
 
     </div><!-- /container -->
 
     </div><!-- /appContainer -->
+
+    <!-- 네오 AI 검색 패널 -->
+    <div style="position:fixed; bottom:120px; right:120px; background:linear-gradient(135deg,#667eea 0%,#764ba2 100%); border-radius:12px; padding:20px; color:white; max-width:300px; box-shadow:0 4px 20px rgba(0,0,0,0.2); z-index:999;">
+        <div style="display:flex; align-items:center; margin-bottom:15px;">
+            <img src="neo-character.png?v=2" alt="Neo AI" style="width:30px; height:30px; margin-right:10px;">
+            <div>
+                <h6 style="margin:0; color:white; font-size:14px;">🧠 네오에게 물어보세요!</h6>
+                <small style="opacity:0.8; font-size:11px;">회계 질문은 언제든지</small>
+            </div>
+        </div>
+        <input type="text" id="neoSearchInput" placeholder="예: 복식부기란 무엇인가요?"
+               style="width:100%; padding:8px; border:none; border-radius:6px; font-size:13px; margin-bottom:10px;"
+               onkeypress="handleNeoSearch(event)">
+        <div id="neoSearchResult" style="background:rgba(255,255,255,0.1); border-radius:6px; padding:10px; font-size:12px; line-height:1.4; display:none;"></div>
+    </div>
 
     <!-- ── 네오 도우미 ─────────────────────────────── -->
     <div id="neoHelper" class="neo-character" onclick="toggleNeoBubble()">

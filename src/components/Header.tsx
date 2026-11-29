@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { Menu, X, Globe } from 'lucide-react'
 import { useLang } from '../context/LangContext'
 import translations from '../i18n/translations'
@@ -21,7 +22,8 @@ const Header: React.FC = () => {
   const navItems = [
     { name: t.features, href: '#features' },
     { name: t.pricing, href: '#pricing' },
-    { name: t.docs, href: 'https://docs.neogenworld.com' },
+    { name: t.guide, href: '/guide', internal: true },
+    { name: t.about, href: '/about', internal: true },
   ]
 
   return (
@@ -41,15 +43,25 @@ const Header: React.FC = () => {
 
           {/* Desktop Navigation */}
           <div className="hidden md:flex items-center space-x-8">
-            {navItems.map((item) => (
-              <a
-                key={item.name}
-                href={item.href}
-                className="text-sm font-medium text-slate-400 hover:text-white transition-colors duration-200"
-              >
-                {item.name}
-              </a>
-            ))}
+            {navItems.map((item) =>
+              item.internal ? (
+                <Link
+                  key={item.name}
+                  to={item.href}
+                  className="text-sm font-medium text-slate-400 hover:text-white transition-colors duration-200"
+                >
+                  {item.name}
+                </Link>
+              ) : (
+                <a
+                  key={item.name}
+                  href={item.href}
+                  className="text-sm font-medium text-slate-400 hover:text-white transition-colors duration-200"
+                >
+                  {item.name}
+                </a>
+              )
+            )}
 
             {/* Language Toggle */}
             <button
@@ -89,16 +101,27 @@ const Header: React.FC = () => {
         {isMenuOpen && (
           <div className="md:hidden bg-navy-800/95 backdrop-blur-xl rounded-2xl mt-2 shadow-xl border border-white/10 overflow-hidden">
             <div className="px-6 py-4 space-y-1">
-              {navItems.map((item) => (
-                <a
-                  key={item.name}
-                  href={item.href}
-                  className="block py-3 text-slate-400 hover:text-white font-medium border-b border-white/5 last:border-0 transition-colors"
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  {item.name}
-                </a>
-              ))}
+              {navItems.map((item) =>
+                item.internal ? (
+                  <Link
+                    key={item.name}
+                    to={item.href}
+                    className="block py-3 text-slate-400 hover:text-white font-medium border-b border-white/5 last:border-0 transition-colors"
+                    onClick={() => setIsMenuOpen(false)}
+                  >
+                    {item.name}
+                  </Link>
+                ) : (
+                  <a
+                    key={item.name}
+                    href={item.href}
+                    className="block py-3 text-slate-400 hover:text-white font-medium border-b border-white/5 last:border-0 transition-colors"
+                    onClick={() => setIsMenuOpen(false)}
+                  >
+                    {item.name}
+                  </a>
+                )
+              )}
               <a
                 href="https://neogenworld.com/app"
                 className="block w-full text-center py-3 mt-2 bg-cyan-500 hover:bg-cyan-400 text-white rounded-xl font-semibold transition-colors"

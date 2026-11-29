@@ -1,4 +1,4 @@
-<div style="display: grid; grid-template-columns: 1fr 280px; gap: 20px; align-items: start;">
+<div>
     <!-- 메인 Smart Input -->
     <div class="card">
     <div class="card-header">
@@ -72,49 +72,7 @@
     </div>
     </div>
 
-    <!-- 사이드 광고 패널 (젠 전략 3번) -->
-    <div class="side-ad-panel" style="position: sticky; top: 20px;">
-        <!-- AdSense 사이드 광고 (승인 후 활성화) -->
-        <!-- 네오 AI 검색 (베라 아이디어 - 우선순위 UP!) -->
-        <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 8px; padding: 20px; color: white; margin-bottom: 20px;">
-            <div style="display: flex; align-items: center; margin-bottom: 15px;">
-                <img src="neo-character.png?v=2" alt="Neo AI" style="width: 40px; height: 40px; margin-right: 10px;">
-                <div>
-                    <h5 style="margin: 0; color: white;">🧠 네오에게 물어보세요!</h5>
-                    <small style="opacity: 0.8;">회계 질문이 있으시면 언제든지</small>
-                </div>
-            </div>
-
-            <div style="margin-bottom: 15px;">
-                <input type="text" id="neoSearchInput" placeholder="예: 복식부기란 무엇인가요?"
-                       style="width: 100%; padding: 10px; border: none; border-radius: 6px; font-size: 14px;"
-                       onkeypress="handleNeoSearch(event)">
-            </div>
-
-            <div id="neoSearchResult" style="background: rgba(255,255,255,0.1); border-radius: 6px; padding: 15px; font-size: 13px; line-height: 1.4; display: none;">
-                <!-- AI 답변이 여기에 표시됩니다 -->
-            </div>
-
-            <div style="text-align: center; margin-top: 10px;">
-                <small style="opacity: 0.7;">💡 "복식부기", "분개", "계정과목" 등을 검색해보세요!</small>
-            </div>
-        </div>
-
-        <div style="background: #fff; border: 1px solid #e9ecef; border-radius: 8px; padding: 20px; margin-bottom: 20px;">
-            <!--
-            <ins class="adsbygoogle"
-                 style="display:block"
-                 data-ad-client="ca-pub-YOUR_PUBLISHER_ID"
-                 data-ad-slot="YOUR_AD_SLOT_ID"
-                 data-ad-format="auto"
-                 data-full-width-responsive="true"></ins>
-            <script>
-                 (adsbygoogle = window.adsbygoogle || []).push({});
-            </script>
-            -->
-            <div style="text-align: center; padding: 40px 20px; color: #6c757d; border: 2px dashed #dee2e6; border-radius: 6px;">
-                📊<br><strong>회계 도구</strong><br><small>사이드 광고</small>
-            </div>
-        </div>
-    </div>
+    <!-- 숨겨진 네오 검색 입력 (스크립트 호환성) -->
+    <input type="text" id="neoSearchInput" style="display:none;" onkeypress="handleNeoSearch(event)">
+    <div id="neoSearchResult" style="display:none;"></div>
 </div>

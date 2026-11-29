@@ -1,4 +1,5 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
 import { Mail, ExternalLink } from 'lucide-react'
 import { NeoGenIcon, NeoGenWordmark } from './NeoGenLogo'
 import { useLang } from '../context/LangContext'
@@ -58,22 +59,35 @@ const Footer: React.FC = () => {
           <div>
             <h4 className="text-sm font-semibold text-white mb-4">{t.links.company}</h4>
             <ul className="space-y-3">
-              {[
-                { label: t.links.about, href: 'https://zenithuslabs.com', external: true },
-                { label: t.links.blog, href: '#' },
-              ].map((item) => (
-                <li key={item.label}>
-                  <a
-                    href={item.href}
-                    target={item.external ? '_blank' : undefined}
-                    rel={item.external ? 'noopener noreferrer' : undefined}
-                    className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-200 transition-colors"
-                  >
-                    {item.label}
-                    {item.external && <ExternalLink className="w-3 h-3" />}
-                  </a>
-                </li>
-              ))}
+              <li>
+                <Link to="/about" className="text-sm text-slate-500 hover:text-slate-200 transition-colors">
+                  {t.links.aboutNeogen}
+                </Link>
+              </li>
+              <li>
+                <Link to="/guide" className="text-sm text-slate-500 hover:text-slate-200 transition-colors">
+                  {t.links.guide}
+                </Link>
+              </li>
+              <li>
+                <a
+                  href="https://zenithuslabs.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-200 transition-colors"
+                >
+                  {t.links.about}
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/app/contact.html"
+                  className="text-sm text-slate-500 hover:text-slate-200 transition-colors"
+                >
+                  {t.links.contact}
+                </a>
+              </li>
             </ul>
           </div>
 

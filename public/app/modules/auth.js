@@ -123,6 +123,41 @@ async function signOut() {
     }
 }
 
+// ── 계정 삭제 ──────────────────────────────
+async function deleteAccount() {
+    const user = auth.currentUser;
+    if (!user) return;
+
+    const confirmed = confirm(
+        '⚠️ 계정을 삭제하시겠습니까?\n\n' +
+        '계정을 삭제하면 모든 데이터(분개장, 계정과목, 재무제표 등)가 영구적으로 삭제되며 복구할 수 없습니다.\n\n' +
+        '정말로 삭제하시려면 확인을 눌러주세요.'
+    );
+    if (!confirmed) return;
+
+    try {
+        // Firestore 데이터 삭제
+        await db.collection('userData').doc(user.uid).delete();
+        await db.collection('users').doc(user.uid).delete();
+    } catch (error) {
+        console.error('Firestore 데이터 삭제 오류:', error);
+        // 데이터 삭제 실패해도 계정 삭제는 계속 진행
+    }
+
+    try {
+        await user.delete();
+        alert('계정이 삭제되었습니다. 그동안 네오젠을 이용해주셔서 감사합니다.');
+    } catch (error) {
+        if (error.code === 'auth/requires-recent-login') {
+            alert('보안을 위해 계정 삭제는 최근 로그인이 필요합니다.\n로그아웃 후 다시 로그인하고 계정 삭제를 시도해주세요.');
+            await auth.signOut();
+        } else {
+            console.error('계정 삭제 오류:', error);
+            alert('계정 삭제 중 오류가 발생했습니다. 다시 시도해주세요.');
+        }
+    }
+}
+
 // ── 비밀번호 재설정 ──────────────────────────────
 async function resetPassword() {
     const email = document.getElementById('loginEmail')?.value?.trim();

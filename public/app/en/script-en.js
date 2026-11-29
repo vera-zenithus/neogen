@@ -9,6 +9,7 @@ let journalEntries = [];
 let currentJournalId = 1;
 let learnedPatterns = [];
 let currentRecommendation = null;
+let uploadedFileData = null;
 
 // Storage keys
 const STORAGE_KEYS = {
@@ -147,36 +148,37 @@ function saveData() {
 
 // Event listeners
 function setupEventListeners() {
-    // Tab switching
-    document.addEventListener('click', function(e) {
-        if (e.target.classList.contains('tab-btn')) {
-            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
-            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
-            
-            e.target.classList.add('active');
-            const tabId = e.target.getAttribute('onclick').match(/'([^']+)'/)[1];
-            document.getElementById(tabId).classList.add('active');
-        }
-    });
+    // Tab switching via event delegation (fallback only)
+    // Primary tab switching is handled by showTab() directly via onclick attributes
 
     // Global error handling
     window.addEventListener('error', function(event) {
-        console.error('Error occurred:', event.error);
-        if (confirm('An error occurred. Would you like to report this bug to help us improve NeoGen?')) {
-            reportBug(event.error);
+        var msg = (event.error ? event.error.message : 'unknown') +
+                  '\nFile: ' + (event.filename || '?').split('/').pop() +
+                  ' Line: ' + event.lineno;
+        console.error('NeoGen error:', msg);
+        var bubble = document.getElementById('neoBubble');
+        if (bubble) {
+            bubble.innerHTML = '⚠️ ' + msg;
+            bubble.classList.add('show');
+            setTimeout(function(){ bubble.classList.remove('show'); }, 8000);
         }
     });
 }
 
 // Tab switching function
-function showTab(tabName) {
+function showTab(tabName, triggerBtn) {
     // Remove active class from all tabs and content
     document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
     document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
-    
-    // Add active class to selected tab and content
-    event.target.classList.add('active');
-    document.getElementById(tabName).classList.add('active');
+
+    // Activate clicked button
+    const btn = triggerBtn || (typeof event !== 'undefined' && event.target) || null;
+    if (btn && btn.classList) btn.classList.add('active');
+
+    // Activate tab content
+    const tabEl = document.getElementById(tabName);
+    if (tabEl) tabEl.classList.add('active');
     
     // Update Neo context
     updateNeoContext(tabName);
@@ -779,58 +781,7 @@ function validateDataConsistency() {
 }
 
 // Neo Character functions
-function toggleNeoBubble() {
-    console.log('🤖 Neo clicked!');
-    const bubble = document.getElementById('neoBubble');
-    console.log('💬 Bubble element:', bubble);
-    
-    if (bubble) {
-        if (bubble.classList.contains('show')) {
-            console.log('📴 Hiding bubble');
-            bubble.classList.remove('show');
-        } else {
-            console.log('📢 Showing bubble');
-            const contextualMessage = getContextualNeoMessage();
-            showNeoBubble(contextualMessage, 5000);
-        }
-    } else {
-        console.error('❌ Neo bubble element not found!');
-    }
-}
-
-function getContextualNeoMessage() {
-    const messages = [
-        "Hi! I'm Neo ✨ Need help with bookkeeping?",
-        "📊 Want to learn about financial statements?",
-        "💡 Try the Smart Input - I'll categorize transactions automatically!",
-        "🔍 You can ask me any accounting questions anytime!",
-        "📈 Check the Dashboard for your financial overview!",
-        "📝 Use Journal Entries to record transactions manually!"
-    ];
-    
-    return messages[Math.floor(Math.random() * messages.length)];
-}
-
-function showNeoBubble(message, duration = 3000) {
-    console.log('💬 showNeoBubble called with:', message);
-    const bubble = document.getElementById('neoBubble');
-    console.log('🎯 Bubble found:', bubble);
-    
-    if (bubble) {
-        console.log('✅ Setting bubble message and showing...');
-        safeSetInnerHTML('neoBubble', message);
-        bubble.classList.add('show');
-        console.log('📝 Bubble classes:', bubble.className);
-        console.log('🎨 Bubble styles:', window.getComputedStyle(bubble).opacity, window.getComputedStyle(bubble).visibility);
-        
-        setTimeout(() => {
-            console.log('⏰ Hiding bubble after timeout');
-            bubble.classList.remove('show');
-        }, duration);
-    } else {
-        console.error('❌ Bubble element not found in showNeoBubble!');
-    }
-}
+// toggleNeoBubble and getContextualNeoMessage are defined below (single authoritative definitions)
 
 function updateAccountSelects() {
     const debitSelect = document.getElementById('debitAccount');
@@ -2538,15 +2489,303 @@ function showAnnualPreview() {
     previewWindow.document.title = 'Annual Financial Report - Preview';
 }
 
-// Feedback functions
-function scrollToFeedback() {
-    document.getElementById('feedback-section').scrollIntoView({ behavior: 'smooth' });
+// Coming soon notice
+function showComingSoon(feature) {
+    const featureNames = {
+        'tutorial': 'Learn Accounting'
+    };
+
+    showNeoBubble(`🚧 <strong>${featureNames[feature] || feature}</strong> is coming soon!<br>✨ Stay tuned for something great!`, 4000);
+
+    const neoHelper = document.getElementById('neoHelper');
+    if (neoHelper) {
+        neoHelper.style.animation = 'shake 0.5s ease-in-out';
+        setTimeout(() => {
+            neoHelper.style.animation = '';
+        }, 500);
+    }
 }
 
-function reportBug(error) {
-    const subject = 'Bug Report from NeoGen';
-    const body = `Error Details:\n${error.toString()}\n\nPage: ${window.location.href}\nUser Agent: ${navigator.userAgent}\nTimestamp: ${new Date().toISOString()}`;
-    window.location.href = `mailto:support@zenithus.co.kr?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+// Navigate to home (Smart Input tab)
+function goToHome() {
+    console.log('🏠 Going to home');
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    document.querySelectorAll('.tab-content').forEach(content => {
+        content.classList.remove('active');
+    });
+
+    const smartInputBtn = document.querySelector('.tab-btn[onclick*="smart-input"]');
+    const smartInputContent = document.getElementById('smart-input');
+
+    if (smartInputBtn) smartInputBtn.classList.add('active');
+    if (smartInputContent) smartInputContent.classList.add('active');
+
+    showNeoBubble('🏠 Welcome back to NeoGen! ✨', 2000);
+}
+
+// ─── File Import ──────────────────────────────────────────────────────────────
+
+function handleFileUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    if (file.size > 10 * 1024 * 1024) {
+        alert('File size exceeds 10MB. Please select a smaller file.');
+        return;
+    }
+
+    const ext = file.name.toLowerCase().slice(file.name.lastIndexOf('.'));
+    if (!['.csv', '.xlsx', '.xls'].includes(ext)) {
+        alert('Unsupported file format. Please select a CSV or Excel file.');
+        return;
+    }
+
+    showNeoBubble('🚀 Analyzing your file...<br>Please wait a moment!', 3000);
+
+    const reader = new FileReader();
+    reader.onerror = () => alert('An error occurred while reading the file.');
+
+    if (ext === '.csv') {
+        reader.onload = function(e) {
+            try {
+                let csv = e.target.result;
+                if (csv.charCodeAt(0) === 0xFEFF) csv = csv.slice(1);
+                csv = csv.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+                const parsed = parseCSV(csv);
+                if (parsed.length === 0) { alert('No data found in the CSV file.'); return; }
+                displayCsvPreview(parsed, file.name);
+            } catch (err) {
+                alert(`Error parsing CSV file: ${err.message}`);
+            }
+        };
+        reader.readAsText(file, 'UTF-8');
+    } else {
+        reader.onload = function(e) {
+            try {
+                const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+                const ws = wb.Sheets[wb.SheetNames[0]];
+                const rows = XLSX.utils.sheet_to_json(ws, { header: 1 })
+                    .filter(r => r && r.length > 0 && r.some(c => c !== undefined && c !== ''));
+                if (rows.length < 2) { alert('Not enough data in Excel file.'); return; }
+                displayCsvPreview(rows, file.name);
+            } catch (err) {
+                alert(`Error parsing Excel file: ${err.message}`);
+            }
+        };
+        reader.readAsArrayBuffer(file);
+    }
+}
+
+function parseCSV(csvText) {
+    const lines = csvText.split('\n').filter(l => l.trim().length > 0);
+    const first = lines[0] || '';
+    let delimiter = ',';
+    let maxCols = 0;
+    for (const d of [',', ';', '\t', '|']) {
+        const count = first.split(d).length;
+        if (count > maxCols) { maxCols = count; delimiter = d; }
+    }
+    return lines.map(line => {
+        const cols = [];
+        let cur = '', inQ = false;
+        for (const ch of line) {
+            if (ch === '"') { inQ = !inQ; }
+            else if (ch === delimiter && !inQ) { cols.push(cur.trim().replace(/^"|"$/g, '')); cur = ''; }
+            else { cur += ch; }
+        }
+        cols.push(cur.trim().replace(/^"|"$/g, ''));
+        return cols;
+    }).filter(row => row.some(c => c && c.length > 0));
+}
+
+function displayCsvPreview(data, fileName) {
+    uploadedFileData = data;
+    const headers = data[0] || [];
+    const table = document.getElementById('csvPreviewTable');
+    table.querySelector('thead').innerHTML =
+        '<tr>' + headers.map(h => `<th style="background:#2563eb;color:white;padding:10px;text-align:left;">${h || '(empty)'}</th>`).join('') + '</tr>';
+    const tbody = table.querySelector('tbody');
+    tbody.innerHTML = '';
+    const maxRows = Math.min(data.length, 8);
+    for (let i = 1; i < maxRows; i++) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = data[i].map(c => `<td style="padding:8px;border-bottom:1px solid #f1f5f9;">${c ?? ''}</td>`).join('');
+        tbody.appendChild(tr);
+    }
+    document.getElementById('csvPreview').style.display = 'block';
+    const extra = data.length > 8 ? `<br>Showing first 7 of ${data.length - 1} rows.` : '';
+    showNeoBubble(`🎉 File loaded! ${headers.length} columns, ${data.length - 1} rows detected.${extra}`, 4000);
+}
+
+function processCsvData() {
+    if (!uploadedFileData || uploadedFileData.length < 2) {
+        alert('Please upload a file first.');
+        return;
+    }
+
+    const headers = uploadedFileData[0];
+    let dateCol = -1, descCol = -1, amountCol = -1, typeCol = -1;
+    headers.forEach((h, i) => {
+        const lower = (h || '').toLowerCase();
+        if (lower.includes('date')) dateCol = i;
+        else if (lower.includes('desc') || lower.includes('memo') || lower.includes('narration') || lower.includes('detail')) descCol = i;
+        else if (lower.includes('amount') || lower.includes('debit') || lower.includes('credit') || lower.includes('withdrawal') || lower.includes('deposit')) amountCol = i;
+        else if (lower.includes('type') || lower.includes('category')) typeCol = i;
+    });
+    // Fallback: positional
+    if (dateCol === -1) dateCol = 0;
+    if (descCol === -1) descCol = 1;
+    if (amountCol === -1) amountCol = 2;
+    if (typeCol === -1) typeCol = 3;
+
+    showNeoAnalyzing();
+
+    setTimeout(() => {
+        let successCount = 0, errorCount = 0;
+
+        for (let i = 1; i < uploadedFileData.length; i++) {
+            const row = uploadedFileData[i];
+            try {
+                const date = row[dateCol] || '';
+                const description = row[descCol] || '';
+                const amount = parseFloat(String(row[amountCol] || '').replace(/[^\d.-]/g, ''));
+                const typeHint = (typeCol >= 0 ? row[typeCol] || '' : '').toLowerCase();
+
+                if (!date || !description || isNaN(amount) || amount <= 0) { errorCount++; continue; }
+
+                const isExpense = typeHint.includes('expense') || typeHint.includes('debit') || typeHint.includes('withdrawal');
+                const cls = classifyTransactionFromCSV(description, isExpense);
+
+                journalEntries.push({
+                    id: currentJournalId++,
+                    date,
+                    description,
+                    entries: [
+                        { accountCode: cls.debitCode, accountName: cls.debitName, debit: amount, credit: 0 },
+                        { accountCode: cls.creditCode, accountName: cls.creditName, debit: 0, credit: amount }
+                    ]
+                });
+
+                accounts.forEach(acc => {
+                    if (acc.code === cls.debitCode) acc.balance += amount;
+                    if (acc.code === cls.creditCode) {
+                        if (['liability', 'equity', 'revenue'].includes(acc.type)) acc.balance += amount;
+                        else acc.balance -= amount;
+                    }
+                });
+
+                successCount++;
+            } catch (e) { errorCount++; }
+        }
+
+        saveData();
+        renderJournalEntries();
+        renderDashboard();
+        renderAccounts();
+        generateReports();
+        hideNeoAnalyzing();
+        showConversionResult(successCount, errorCount);
+        showNeoBubble(`🎉 Import complete!<br>${successCount} journal entries created!`, 5000);
+
+        document.getElementById('csvPreview').style.display = 'none';
+        document.getElementById('csvFileInput').value = '';
+        uploadedFileData = null;
+    }, 1500);
+}
+
+function classifyTransactionFromCSV(description, isExpense) {
+    const d = description.toLowerCase();
+    if (isExpense) {
+        if (d.includes('office') || d.includes('supplies') || d.includes('stationery'))
+            return { debitCode: '504', debitName: 'Office Supplies', creditCode: '101', creditName: 'Cash' };
+        if (d.includes('salary') || d.includes('wage') || d.includes('payroll'))
+            return { debitCode: '502', debitName: 'Salaries & Wages', creditCode: '101', creditName: 'Cash' };
+        if (d.includes('rent') || d.includes('lease'))
+            return { debitCode: '503', debitName: 'Rent Expense', creditCode: '101', creditName: 'Cash' };
+        if (d.includes('transport') || d.includes('travel') || d.includes('taxi') || d.includes('uber') || d.includes('bus') || d.includes('subway'))
+            return { debitCode: '507', debitName: 'Travel Expense', creditCode: '101', creditName: 'Cash' };
+        if (d.includes('phone') || d.includes('internet') || d.includes('telecom') || d.includes('communication'))
+            return { debitCode: '505', debitName: 'Communication Expense', creditCode: '101', creditName: 'Cash' };
+        if (d.includes('utility') || d.includes('electric') || d.includes('water') || d.includes('gas'))
+            return { debitCode: '506', debitName: 'Interest Expense', creditCode: '101', creditName: 'Cash' };
+        if (d.includes('meal') || d.includes('food') || d.includes('lunch') || d.includes('dinner') || d.includes('restaurant'))
+            return { debitCode: '504', debitName: 'Office Supplies', creditCode: '101', creditName: 'Cash' };
+        if (d.includes('book') || d.includes('training') || d.includes('education') || d.includes('course'))
+            return { debitCode: '504', debitName: 'Office Supplies', creditCode: '101', creditName: 'Cash' };
+        return { debitCode: '504', debitName: 'Office Supplies', creditCode: '101', creditName: 'Cash' };
+    } else {
+        if (d.includes('membership') || d.includes('fee') || d.includes('dues') || d.includes('subscription'))
+            return { debitCode: '101', debitName: 'Cash', creditCode: '401', creditName: 'Sales Revenue' };
+        if (d.includes('donation') || d.includes('sponsor') || d.includes('grant'))
+            return { debitCode: '101', debitName: 'Cash', creditCode: '402', creditName: 'Other Revenue' };
+        if (d.includes('interest') || d.includes('savings') || d.includes('deposit'))
+            return { debitCode: '101', debitName: 'Cash', creditCode: '403', creditName: 'Interest Income' };
+        return { debitCode: '101', debitName: 'Cash', creditCode: '401', creditName: 'Sales Revenue' };
+    }
+}
+
+function cancelCsvImport() {
+    uploadedFileData = null;
+    document.getElementById('csvPreview').style.display = 'none';
+    document.getElementById('csvFileInput').value = '';
+    showNeoBubble('Import cancelled. Select a file to try again. 📁', 2000);
+}
+
+function showConversionResult(successCount, errorCount) {
+    const resultDiv = document.getElementById('conversionResult');
+    if (!resultDiv) return;
+    resultDiv.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:20px;text-align:center;padding:20px;background:var(--card-bg);border-radius:12px;margin-top:20px;">
+            <div>
+                <div style="font-size:28px;font-weight:700;color:#10b981;">${successCount}</div>
+                <div style="color:var(--neutral-gray);">Imported</div>
+            </div>
+            <div>
+                <div style="font-size:28px;font-weight:700;color:#ef4444;">${errorCount}</div>
+                <div style="color:var(--neutral-gray);">Skipped</div>
+            </div>
+            <div>
+                <div style="font-size:28px;font-weight:700;color:var(--primary-blue);">${successCount + errorCount}</div>
+                <div style="color:var(--neutral-gray);">Total</div>
+            </div>
+        </div>
+        <p style="text-align:center;color:var(--neutral-gray);margin-top:10px;">🤖 AI automatically classified transactions into journal entries!</p>
+    `;
+    resultDiv.style.display = 'block';
+}
+
+// ─── Reports Download ──────────────────────────────────────────────────────────
+
+function downloadPDF() {
+    exportToPDF();
+}
+
+function downloadExcel() {
+    exportToExcel();
+}
+
+// ─── Feedback ─────────────────────────────────────────────────────────────────
+
+function handleFeedbackSubmit(event) {
+    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+        event.preventDefault();
+        const name = event.target.name?.value || '';
+        const category = event.target.category?.value || '';
+        const message = event.target.message?.value || '';
+        alert(`Thank you for your feedback!\n\nName: ${name}\nCategory: ${category}\nMessage: ${message.substring(0, 80)}...`);
+        event.target.reset();
+        return false;
+    }
+    return true;
+}
+
+// Feedback functions
+function scrollToFeedback() {
+    const el = document.getElementById('feedback-section');
+    if (el) el.scrollIntoView({ behavior: 'smooth' });
 }
 
 // Safe DOM utility function

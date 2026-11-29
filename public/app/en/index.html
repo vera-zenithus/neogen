@@ -12,8 +12,6 @@
     <title>NeoGen - Smart AI Bookkeeping Assistant</title>
     <link rel="stylesheet" href="../styles.css">
     
-    <!-- Google AdSense (to be activated from beta version) -->
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-YOUR_PUBLISHER_ID" crossorigin="anonymous"></script>
     
     <!-- jsPDF library for PDF generation -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -27,19 +25,171 @@
     
     <!-- Multilingual support system -->
     <script src="../i18n.js"></script>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+    <script src="../modules/firebase-config.js"></script>
 </head>
 <body>
+    <!-- Login Modal -->
+    <div id="loginScreen" style="display:none; position:fixed; inset:0; z-index:9999;
+         background:var(--neo-navy); align-items:center; justify-content:center;
+         flex-direction:column; gap:0;">
+
+        <div style="position:absolute; inset:0; pointer-events:none;
+             background: radial-gradient(ellipse 60% 60% at 50% 40%, rgba(6,182,212,0.12) 0%, transparent 70%);"></div>
+
+        <div style="background:var(--neo-navy-mid); border:1px solid rgba(6,182,212,0.2);
+             border-radius:24px; padding:40px 36px; width:100%; max-width:400px;
+             box-shadow:0 24px 60px rgba(0,0,0,0.5); position:relative; z-index:1; text-align:center;">
+
+            <button onclick="closeLoginModal()"
+                    style="position:absolute; top:16px; right:16px; background:rgba(255,255,255,0.08);
+                           border:none; color:rgba(255,255,255,0.5); width:30px; height:30px;
+                           border-radius:50%; cursor:pointer; font-size:16px; line-height:1;
+                           display:flex; align-items:center; justify-content:center; transition:background 0.2s;"
+                    onmouseover="this.style.background='rgba(255,255,255,0.15)'"
+                    onmouseout="this.style.background='rgba(255,255,255,0.08)'">&#x2715;</button>
+
+            <img src="../neo-character1.png" alt="Neo"
+                 style="width:90px; height:90px; margin-bottom:8px;
+                        filter:drop-shadow(0 0 20px rgba(6,182,212,0.5));
+                        animation:neoFloat 4s ease-in-out infinite;">
+
+            <h1 style="color:white; font-size:1.6rem; font-weight:700; letter-spacing:-0.5px; margin-bottom:4px;">
+                NeoGen
+            </h1>
+            <p style="color:rgba(255,255,255,0.4); font-size:13px; margin-bottom:28px;">
+                AI Accounting Assistant by Zenithus Labs
+            </p>
+
+            <button id="googleLoginBtn" onclick="signInWithGoogle()"
+                    style="width:100%; padding:13px; border-radius:10px; border:1px solid rgba(255,255,255,0.12);
+                           background:rgba(255,255,255,0.06); color:white; font-size:14px; font-weight:600;
+                           cursor:pointer; display:flex; align-items:center; justify-content:center; gap:10px;
+                           transition:all 0.2s; margin-bottom:16px; font-family:inherit;"
+                    onmouseover="this.style.background='rgba(255,255,255,0.12)'"
+                    onmouseout="this.style.background='rgba(255,255,255,0.06)'">
+                <svg width="18" height="18" viewBox="0 0 48 48">
+                    <path fill="#FFC107" d="M43.6 20H24v8h11.3C33.6 33.2 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.7 1.1 7.8 2.9l5.7-5.7C33.8 6.5 29.2 4.5 24 4.5 12.7 4.5 3.5 13.7 3.5 25S12.7 45.5 24 45.5c11 0 20.5-8 20.5-20.5 0-1.4-.1-2.7-.4-4z"/>
+                    <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.5 15.1 18.9 12 24 12c3 0 5.7 1.1 7.8 2.9l5.7-5.7C33.8 6.5 29.2 4.5 24 4.5c-7.7 0-14.4 4.4-17.7 10.2z"/>
+                    <path fill="#4CAF50" d="M24 45.5c5.2 0 9.8-1.9 13.4-5l-6.2-5.2C29.3 37 26.8 38 24 38c-5.3 0-9.8-3.4-11.4-8.2L6 35.3C9.3 41.3 16.1 45.5 24 45.5z"/>
+                    <path fill="#1976D2" d="M43.6 20H24v8h11.3c-.8 2.3-2.3 4.3-4.3 5.8l6.2 5.2C40.9 35.6 44 30.7 44 25c0-1.7-.2-3.4-.4-5z"/>
+                </svg>
+                Continue with Google
+            </button>
+
+            <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px;">
+                <div style="flex:1; height:1px; background:rgba(255,255,255,0.1);"></div>
+                <span style="color:rgba(255,255,255,0.3); font-size:12px;">or</span>
+                <div style="flex:1; height:1px; background:rgba(255,255,255,0.1);"></div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:12px;">
+                <input id="loginEmail" type="email" placeholder="Email"
+                       style="padding:12px 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.1);
+                              background:rgba(255,255,255,0.06); color:white; font-size:14px; font-family:inherit;
+                              outline:none; transition:border-color 0.2s;"
+                       onfocus="this.style.borderColor='rgba(6,182,212,0.5)'"
+                       onblur="this.style.borderColor='rgba(255,255,255,0.1)'">
+                <input id="loginPassword" type="password" placeholder="Password"
+                       style="padding:12px 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.1);
+                              background:rgba(255,255,255,0.06); color:white; font-size:14px; font-family:inherit;
+                              outline:none; transition:border-color 0.2s;"
+                       onfocus="this.style.borderColor='rgba(6,182,212,0.5)'"
+                       onblur="this.style.borderColor='rgba(255,255,255,0.1)'"
+                       onkeydown="if(event.key==='Enter') signInWithEmail()">
+            </div>
+
+            <div id="loginMode" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
+                <button id="emailLoginBtn" onclick="signInWithEmail()"
+                        style="width:100%; padding:12px; border-radius:10px; border:none;
+                               background:var(--neo-cyan); color:var(--neo-navy); font-size:14px; font-weight:700;
+                               cursor:pointer; font-family:inherit; transition:opacity 0.2s;"
+                        onmouseover="this.style.opacity='0.85'" onmouseout="this.style.opacity='1'">
+                    Sign In
+                </button>
+                <button onclick="toggleAuthMode()"
+                        style="background:none; border:none; color:rgba(255,255,255,0.4); font-size:13px;
+                               cursor:pointer; font-family:inherit; padding:4px;">
+                    No account yet? <span style="color:var(--neo-cyan);">Sign Up</span>
+                </button>
+            </div>
+
+            <div id="signupMode" style="display:none; flex-direction:column; gap:8px; margin-bottom:12px;">
+                <button onclick="signUpWithEmail()"
+                        style="width:100%; padding:12px; border-radius:10px; border:none;
+                               background:var(--neo-cyan); color:var(--neo-navy); font-size:14px; font-weight:700;
+                               cursor:pointer; font-family:inherit; transition:opacity 0.2s;"
+                        onmouseover="this.style.opacity='0.85'" onmouseout="this.style.opacity='1'">
+                    Sign Up
+                </button>
+                <button onclick="toggleAuthMode()"
+                        style="background:none; border:none; color:rgba(255,255,255,0.4); font-size:13px;
+                               cursor:pointer; font-family:inherit; padding:4px;">
+                    Already have an account? <span style="color:var(--neo-cyan);">Sign In</span>
+                </button>
+            </div>
+
+            <button onclick="resetPassword()"
+                    style="background:none; border:none; color:rgba(255,255,255,0.25); font-size:12px;
+                           cursor:pointer; font-family:inherit; margin-bottom:16px;">
+                Forgot your password?
+            </button>
+
+            <div id="loginError"
+                 style="display:none; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3);
+                        color:#fca5a5; padding:10px 14px; border-radius:8px; font-size:13px; text-align:left;">
+            </div>
+        </div>
+    </div>
+
     <div class="container">
         <header class="header">
-            <div class="header-controls">
+            <div class="header-controls" style="display:flex; gap:12px; align-items:center;">
                 <div class="language-switcher">
                     <a href="../index.html" class="lang-link">🇰🇷 한국어</a>
                     <span class="lang-separator">/</span>
                     <span class="lang-current">🇺🇸 English</span>
                 </div>
+
+                <button id="headerLoginBtn" onclick="openLoginModal()"
+                        style="display:flex; align-items:center; gap:8px; padding:7px 16px;
+                               background:var(--neo-cyan); border:none; border-radius:99px;
+                               color:var(--neo-navy); font-size:13px; font-weight:700;
+                               cursor:pointer; font-family:inherit; transition:opacity 0.2s;"
+                        onmouseover="this.style.opacity='0.85'" onmouseout="this.style.opacity='1'">
+                    Sign In
+                </button>
+
+                <div id="userInfoBar" style="display:none; align-items:center; gap:10px;
+                     background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.12);
+                     padding:6px 14px; border-radius:99px;">
+                    <img id="userPhoto" src="../neo-character.png" alt="user"
+                         style="width:24px; height:24px; border-radius:50%; object-fit:cover;">
+                    <span id="userName" style="font-size:13px; color:white; font-weight:500; max-width:120px;
+                          overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Loading...</span>
+                    <button onclick="signOut()"
+                            style="background:none; border:none; color:rgba(255,255,255,0.4); font-size:12px;
+                                   cursor:pointer; font-family:inherit; padding:0; transition:color 0.2s;"
+                            onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.4)'">
+                        Sign Out
+                    </button>
+                    <button onclick="deleteAccount()"
+                            style="background:none; border:none; color:rgba(255,100,100,0.5); font-size:11px;
+                                   cursor:pointer; font-family:inherit; padding:0; transition:color 0.2s;"
+                            onmouseover="this.style.color='#ff6b6b'" onmouseout="this.style.color='rgba(255,100,100,0.5)'">
+                        Delete Account
+                    </button>
+                </div>
             </div>
             
-            <h1 onclick="goToHome()" style="cursor: pointer; transition: color 0.3s ease;" onmouseover="this.style.color='#6366f1'" onmouseout="this.style.color='inherit'"><img src="../neo-character.png?v=2" alt="Neo" style="width: 40px; height: 40px; vertical-align: middle; margin-right: 10px;"> NeoGen</h1>
+            <h1 onclick="goToHome()" style="cursor:pointer; transition:color 0.3s ease;" onmouseover="this.style.color='#6366f1'" onmouseout="this.style.color='inherit'">
+                <img src="../neo-character.png?v=2" alt="Neo" style="width:40px; height:40px; vertical-align:middle; margin-right:10px;">
+                NeoGen
+            </h1>
             <p>Smart AI Bookkeeping Assistant</p>
             <div class="intro-section" style="margin: 20px 0; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 10px; backdrop-filter: blur(10px);">
                 <p style="font-size: 1.1em; margin-bottom: 10px; color: rgba(255,255,255,0.9);">Transparent financial management solution for institutions, organizations, corporations & individuals</p>
@@ -47,12 +197,6 @@
             </div>
         </header>
         
-        <!-- AdSense banner (to be activated after approval) -->
-        <div class="ad-container" style="text-align: center; margin: 20px 0; padding: 10px;">
-            <div style="background: #f8f9fa; border: 2px dashed #dee2e6; padding: 20px; border-radius: 8px; color: #6c757d;">
-                📊 <strong>Advertisement Area</strong> (Waiting for AdSense approval)
-            </div>
-        </div>
 
         <nav class="nav-tabs">
             <button class="tab-btn active" onclick="showTab('smart-input', this)">🤖 Smart Input</button>
@@ -566,6 +710,40 @@
     </div>
 
     <!-- Load JavaScript -->
-    <script src="script-en.js"></script>
+    <script src="script-en.js?v=20260607"></script>
+    <script src="../modules/auth-en.js?v=20260607"></script>
+
+    <!-- Inline fallback for critical functions -->
+    <script>
+    if (typeof goToHome === 'undefined') {
+        function goToHome() {
+            document.querySelectorAll('.tab-btn').forEach(function(b) { b.classList.remove('active'); });
+            document.querySelectorAll('.tab-content').forEach(function(c) { c.classList.remove('active'); });
+            var btn = document.querySelector('.tab-btn');
+            var tab = document.getElementById('smart-input');
+            if (btn) btn.classList.add('active');
+            if (tab) tab.classList.add('active');
+        }
+    }
+    if (typeof showComingSoon === 'undefined') {
+        function showComingSoon(feature) {
+            var bubble = document.getElementById('neoBubble');
+            if (bubble) {
+                bubble.innerHTML = '🚧 Coming soon!';
+                bubble.classList.add('show');
+                setTimeout(function() { bubble.classList.remove('show'); }, 3000);
+            }
+        }
+    }
+    if (typeof showTab === 'undefined') {
+        function showTab(tabName, btn) {
+            document.querySelectorAll('.tab-btn').forEach(function(b) { b.classList.remove('active'); });
+            document.querySelectorAll('.tab-content').forEach(function(c) { c.classList.remove('active'); });
+            if (btn && btn.classList) btn.classList.add('active');
+            var tab = document.getElementById(tabName);
+            if (tab) tab.classList.add('active');
+        }
+    }
+    </script>
 </body>
 </html>

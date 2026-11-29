@@ -3,7 +3,8 @@ const translations = {
         nav: {
             features: '기능',
             pricing: '요금제',
-            docs: '문서',
+            guide: '가이드',
+            about: '소개',
             startFree: '무료 시작',
         },
         hero: {
@@ -117,7 +118,10 @@ const translations = {
                 docs: '문서',
                 changelog: '변경 이력',
                 company: '회사',
+                aboutNeogen: 'NeoGen 소개',
+                guide: '회계 가이드',
                 about: 'ZenithUs Labs',
+                contact: '문의하기',
                 blog: '블로그',
                 legal: '법률',
                 privacy: '개인정보처리방침',
@@ -130,7 +134,8 @@ const translations = {
         nav: {
             features: 'Features',
             pricing: 'Pricing',
-            docs: 'Docs',
+            guide: 'Guide',
+            about: 'About',
             startFree: 'Start Free',
         },
         hero: {
@@ -244,7 +249,10 @@ const translations = {
                 docs: 'Docs',
                 changelog: 'Changelog',
                 company: 'Company',
+                aboutNeogen: 'About NeoGen',
+                guide: 'Accounting Guide',
                 about: 'ZenithUs Labs',
+                contact: 'Contact',
                 blog: 'Blog',
                 legal: 'Legal',
                 privacy: 'Privacy Policy',
