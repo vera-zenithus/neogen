@@ -12,24 +12,31 @@ service cloud.firestore {
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId;
     }
+    // 이메일/비밀번호 가입자는 이메일 인증 후에만 클라우드에 저장할 수 있다 (봇 가입 차단).
+    // Google 로그인은 인증된 이메일로 간주된다.
+    function isVerified() {
+      return request.auth.token.firebase.sign_in_provider != 'password'
+        || request.auth.token.email_verified == true;
+    }
 
     match /users/{userId} {
       allow read: if isOwner(userId);
       // 신규 가입: free 플랜으로만 만들 수 있음
-      allow create: if isOwner(userId)
+      allow create: if isOwner(userId) && isVerified()
         && request.resource.data.plan == 'free'
         && !request.resource.data.keys().hasAny(
              ['status', 'plan_expires_at', 'payment_provider',
               'paddle_subscription_id', 'next_billing_date',
               'last_order_id', 'last_payment_key']);
       // 수정: 결제 관련 필드는 건드릴 수 없음
-      allow update: if isOwner(userId)
+      allow update: if isOwner(userId) && isVerified()
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(billingFields());
       allow delete: if isOwner(userId);
     }
 
     match /userData/{userId} {
-      allow read, write: if isOwner(userId);
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isVerified();
     }
 
     // 결제 주문: 클라이언트 접근 금지 (서버 전용)

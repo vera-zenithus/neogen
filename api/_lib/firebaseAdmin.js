@@ -40,6 +40,8 @@ export async function requireUser(req) {
     if (!token) return null;
     try {
         const decoded = await adminAuth.verifyIdToken(token);
+        // 이메일/비밀번호 가입자는 이메일 인증을 마쳐야 결제·주문 가능 (봇 가입 차단)
+        if (decoded.firebase?.sign_in_provider === 'password' && decoded.email_verified !== true) return null;
         return decoded;
     } catch {
         return null;

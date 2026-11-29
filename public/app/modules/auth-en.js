@@ -3,7 +3,20 @@
 let currentUser = null;
 
 // Auth state listener
+// 이메일/비밀번호로 가입한 계정은 이메일 인증을 마쳐야 클라우드 저장·결제를 쓸 수 있다 (봇 가입 차단).
+function needsEmailVerification(user) {
+    return !!user && !user.emailVerified &&
+        (user.providerData || []).some((p) => p.providerId === 'password');
+}
+
 auth.onAuthStateChanged(async (user) => {
+    if (user && needsEmailVerification(user)) {
+        currentUser = null;
+        onUserLoggedOut();
+        showVerifyEmailModal(user);
+        return;
+    }
+    document.getElementById('verifyEmailModal')?.remove();
     if (user) {
         currentUser = user;
         await onUserLoggedIn(user);
@@ -12,6 +25,46 @@ auth.onAuthStateChanged(async (user) => {
         onUserLoggedOut();
     }
 });
+
+function showVerifyEmailModal(user) {
+    closeLoginModal();
+    document.getElementById('verifyEmailModal')?.remove();
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    const m = document.createElement('div');
+    m.id = 'verifyEmailModal';
+    m.style.cssText = 'position:fixed;inset:0;z-index:9500;background:rgba(5,10,30,.85);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:20px;';
+    m.innerHTML = `
+      <div style="background:#0f1f3d;border:1px solid rgba(6,182,212,.25);border-radius:22px;padding:30px 24px;max-width:380px;width:100%;color:#fff;text-align:center;">
+        <h3 style="margin:0 0 12px;">📧 Please verify your email</h3>
+        <p style="margin:0 0 20px;font-size:14px;line-height:1.7;color:rgba(255,255,255,.75);">We sent a verification email to <b>${esc(user.email)}</b>. Click the link in that email, then press <b>Done</b> below.<br><span style="opacity:.6;font-size:12px">Please check your spam folder if you do not see it.</span></p>
+        <div id="verifyMsg" style="min-height:18px;font-size:12px;color:#fcd34d;margin-bottom:10px;"></div>
+        <button id="verifyDone" style="width:100%;padding:13px;border-radius:12px;border:none;background:#06b6d4;color:#0a1628;font-weight:700;cursor:pointer;font-family:inherit;margin-bottom:8px;">Done</button>
+        <button id="verifyResend" style="width:100%;padding:11px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:transparent;color:#fff;cursor:pointer;font-family:inherit;margin-bottom:8px;">Resend email</button>
+        <button id="verifyOut" style="background:none;border:none;color:rgba(255,255,255,.4);cursor:pointer;font-family:inherit;font-size:13px;">Use another account</button>
+      </div>`;
+    document.body.appendChild(m);
+    const msg = (t) => { m.querySelector('#verifyMsg').textContent = t; };
+    m.querySelector('#verifyDone').onclick = async () => {
+        try {
+            await user.reload();
+            const fresh = auth.currentUser;
+            if (fresh && fresh.emailVerified) {
+                await fresh.getIdToken(true); // 서버·보안규칙이 인증 상태를 알도록 토큰 갱신
+                m.remove();
+                currentUser = fresh;
+                await onUserLoggedIn(fresh);
+            } else {
+                msg('Not verified yet. Please click the link in the email first.');
+            }
+        } catch (e) { msg('Please try again in a moment.'); }
+    };
+    m.querySelector('#verifyResend').onclick = async () => {
+        try { await user.sendEmailVerification(); msg('Verification email sent again.'); }
+        catch (e) { msg('Please try again in a moment.'); }
+    };
+    m.querySelector('#verifyOut').onclick = async () => { m.remove(); await auth.signOut(); openLoginModal(); };
+}
+
 
 function openLoginModal() {
     const modal = document.getElementById('loginScreen');
@@ -93,7 +146,10 @@ async function signUpWithEmail() {
 
     try {
         setLoginLoading(true);
-        await auth.createUserWithEmailAndPassword(email, password);
+        const cred = await auth.createUserWithEmailAndPassword(email, password);
+        try { await cred.user.sendEmailVerification(); } catch (e) { console.error('verification email error:', e); }
+        setLoginLoading(false);
+        showVerifyEmailModal(cred.user);
     } catch (error) {
         console.error('Sign-up error:', error);
         showLoginError(getAuthErrorMessage(error.code));
