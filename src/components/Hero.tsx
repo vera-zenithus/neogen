@@ -11,7 +11,7 @@ const Hero: React.FC = () => {
   const stats = [
     { label: lang === 'ko' ? '앱·웹 실시간 동기화' : 'App & web sync', value: 'iOS + Web' },
     { label: lang === 'ko' ? '자동 분개 추천' : 'Auto journal entries', value: 'AI' },
-    { label: lang === 'ko' ? '월 100건까지' : 'Up to 100 entries/mo', value: lang === 'ko' ? '무료' : 'Free' },
+    { label: lang === 'ko' ? '월 30건까지' : 'Up to 30 entries/mo', value: lang === 'ko' ? '무료' : 'Free' },
   ]
 
   return (

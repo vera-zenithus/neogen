@@ -65,7 +65,7 @@ const translations = {
                     description: '개인 및 소규모 사업자를 위한 기본 플랜',
                     features: [
                         '기본 복식부기',
-                        '월 100건 분개',
+                        '월 30건 분개',
                         '1개 통화 지원',
                         '기본 재무 보고서',
                         '이메일 지원',
@@ -197,7 +197,7 @@ const translations = {
                     description: 'For individuals and small businesses',
                     features: [
                         'Basic double-entry bookkeeping',
-                        '100 journal entries/month',
+                        '30 journal entries/month',
                         '1 currency',
                         'Basic financial reports',
                         'Email support',

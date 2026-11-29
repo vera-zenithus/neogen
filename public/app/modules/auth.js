@@ -275,8 +275,8 @@ function isPremium() {
     return true;
 }
 
-// ── Free 플랜: 월 100건 분개 한도 ──────────────────────────────
-const FREE_MONTHLY_JOURNAL_LIMIT = 100;
+// ── Free 플랜: 월 30건 분개 한도 ──────────────────────────────
+const FREE_MONTHLY_JOURNAL_LIMIT = 30;
 
 function countJournalEntriesInMonth(dateStr) {
     const month = String(dateStr || new Date().toISOString()).slice(0, 7); // YYYY-MM
