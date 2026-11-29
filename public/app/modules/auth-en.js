@@ -217,6 +217,8 @@ async function checkUserPlan(uid) {
         const doc = await db.collection('users').doc(uid).get();
         if (doc.exists) {
             window.userPlan = doc.data().plan || 'free';
+            const exp = doc.data().plan_expires_at;
+            window.userPlanExpiresAt = exp && exp.toDate ? exp.toDate() : null;
         } else {
             await db.collection('users').doc(uid).set({
                 plan: 'free',
@@ -281,7 +283,36 @@ function saveData() {
 }
 
 function isPremium() {
-    return window.userPlan === 'pro' || window.userPlan === 'organization';
+    const paid = window.userPlan === 'pro' || window.userPlan === 'organization';
+    if (!paid) return false;
+    if (window.userPlanExpiresAt && window.userPlanExpiresAt.getTime() < Date.now()) return false;
+    return true;
+}
+
+// ── Free plan: 30 journal entries per month (same rule as the Korean app) ──
+const FREE_MONTHLY_JOURNAL_LIMIT = 30;
+const UPGRADE_URL = '/app/?upgrade=pro_monthly';
+
+function showUpgradeNotice(text) {
+    showNeoBubble(`${text}<br><a href="${UPGRADE_URL}" style="color:#06b6d4;font-weight:700;">Upgrade to Pro →</a>`, 7000);
+}
+
+function countJournalEntriesInMonth(dateStr) {
+    const month = String(dateStr || new Date().toISOString()).slice(0, 7);
+    return (journalEntries || []).filter(e => String(e.date || '').slice(0, 7) === month).length;
+}
+
+function canAddJournalEntry(dateStr, silent = false) {
+    if (isPremium()) return true;
+    if (countJournalEntriesInMonth(dateStr) < FREE_MONTHLY_JOURNAL_LIMIT) return true;
+    if (!silent) showUpgradeNotice(`📊 The Free plan allows ${FREE_MONTHLY_JOURNAL_LIMIT} journal entries per month.`);
+    return false;
+}
+
+function requirePremium(featureName) {
+    if (isPremium()) return true;
+    showUpgradeNotice(`⚡ "${featureName}" is a Pro feature.`);
+    return false;
 }
 
 function updateHeaderAuthState(isLoggedIn) {

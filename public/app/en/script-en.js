@@ -841,6 +841,9 @@ function addJournalEntry(event) {
         alert('Selected accounts not found!');
         return;
     }
+
+    // Free plan monthly limit
+    if (!canAddJournalEntry(date)) return;
     
     // Create journal entry
     const entry = {
@@ -1339,6 +1342,7 @@ function generateSocietyReport() {
 
 // Export functions
 function exportToPDF() {
+    if (!requirePremium('PDF export')) return;
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF();
     
@@ -1389,6 +1393,7 @@ function exportToPDF() {
 }
 
 function exportToExcel() {
+    if (!requirePremium('Excel export')) return;
     const wb = XLSX.utils.book_new();
     
     // Accounts sheet
@@ -2111,6 +2116,8 @@ function displayRecommendation(debitAccount, creditAccount, confidence) {
 
 function applyRecommendation() {
     if (!currentRecommendation) return;
+    // Free plan monthly limit
+    if (!canAddJournalEntry(new Date().toISOString().split('T')[0])) return;
     
     const debitAccount = accounts.find(acc => acc.code === currentRecommendation.debitAccount);
     const creditAccount = accounts.find(acc => acc.code === currentRecommendation.creditAccount);
@@ -2444,6 +2451,7 @@ function createAnnualReportHTML(orgName, year, type, president, treasurer) {
 }
 
 function downloadAnnualHTML() {
+    if (!requirePremium('Annual report download')) return;
     if (!window.generatedAnnualReport) {
         alert('Please generate an annual report first using the form above.');
         return;
@@ -2644,7 +2652,7 @@ function processCsvData() {
     showNeoAnalyzing();
 
     setTimeout(() => {
-        let successCount = 0, errorCount = 0;
+        let successCount = 0, errorCount = 0, limitReached = false;
 
         for (let i = 1; i < uploadedFileData.length; i++) {
             const row = uploadedFileData[i];
@@ -2655,6 +2663,8 @@ function processCsvData() {
                 const typeHint = (typeCol >= 0 ? row[typeCol] || '' : '').toLowerCase();
 
                 if (!date || !description || isNaN(amount) || amount <= 0) { errorCount++; continue; }
+                // Free plan monthly limit (notice shown once after the loop)
+                if (!canAddJournalEntry(date, true)) { limitReached = true; break; }
 
                 const isExpense = typeHint.includes('expense') || typeHint.includes('debit') || typeHint.includes('withdrawal');
                 const cls = classifyTransactionFromCSV(description, isExpense);
@@ -2688,7 +2698,11 @@ function processCsvData() {
         generateReports();
         hideNeoAnalyzing();
         showConversionResult(successCount, errorCount);
-        showNeoBubble(`🎉 Import complete!<br>${successCount} journal entries created!`, 5000);
+        if (limitReached) {
+            showUpgradeNotice(`📊 Free plan limit reached: imported ${successCount} entries this month.`);
+        } else {
+            showNeoBubble(`🎉 Import complete!<br>${successCount} journal entries created!`, 5000);
+        }
 
         document.getElementById('csvPreview').style.display = 'none';
         document.getElementById('csvFileInput').value = '';
