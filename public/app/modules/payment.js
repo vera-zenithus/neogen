@@ -60,7 +60,15 @@ function isCardPaymentReady() {
     return typeof TOSS_CLIENT_KEY === 'string' && !TOSS_CLIENT_KEY.includes('REPLACE_ME');
 }
 
+// 통신판매업 신고번호가 나오기 전에는 실제 판매를 열지 않는다. 신고번호를 받으면 true 로 바꾸고 배포.
+const SALES_OPEN = false;
+
 async function startCheckout(plan) {
+    if (!SALES_OPEN) {
+        closeUpgradeModal();
+        showNeoBubble('💎 Pro 이용권 판매를 준비하고 있어요.<br>곧 오픈할게요! 그동안 무료 플랜으로 이용해 주세요.', 5000);
+        return;
+    }
     if (!currentUser) {
         closeUpgradeModal();
         openLoginModal();
