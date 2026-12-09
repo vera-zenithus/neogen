@@ -133,9 +133,19 @@ const Footer: React.FC = () => {
 
         {/* Bottom bar */}
         <div className="pt-8 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="text-sm text-slate-600">
-            &copy; {currentYear} {t.copyright}
-          </p>
+          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4">
+            <p className="text-sm text-slate-600">
+              &copy; {currentYear} {t.copyright}
+            </p>
+            <nav className="flex items-center gap-3 text-xs">
+              <a href="/terms" className="text-slate-500 hover:text-slate-200 transition-colors">{t.links.terms}</a>
+              <span className="text-slate-700">·</span>
+              {/* 개인정보처리방침은 다른 링크보다 눈에 띄게 표시한다 */}
+              <a href="/privacy" className="font-semibold text-slate-300 hover:text-white transition-colors">{t.links.privacy}</a>
+              <span className="text-slate-700">·</span>
+              <a href="/app/refund-policy.html" className="text-slate-500 hover:text-slate-200 transition-colors">{(t.links as any).refund || '환불정책'}</a>
+            </nav>
+          </div>
           <a
             href="https://zenithuslabs.com"
             target="_blank"
