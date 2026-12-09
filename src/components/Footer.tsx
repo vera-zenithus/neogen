@@ -11,7 +11,7 @@ const BUSINESS_INFO: { label: string; value: string }[] = [
   { label: '대표자', value: '이혜윤' },
   { label: '사업자등록번호', value: '579-45-01317' },
   { label: '통신판매업 신고번호', value: '제2026-서울강남-06939호' },
-  { label: '주소', value: '서울특별시 강남구 영동대로 602, 6층 2293호 (삼성동, 미켈란107)' },
+  { label: '주소', value: '서울특별시 강남구 영동대로 602, 6층 z293호 (삼성동, 미켈란107)' },
   { label: '대표전화', value: '070-8098-1626' },
   { label: '호스팅제공자', value: 'Vercel Inc.' },
   { label: '고객문의', value: 'support@neogenworld.com' },
