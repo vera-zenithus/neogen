@@ -6,14 +6,13 @@ import { useLang } from '../context/LangContext'
 import translations from '../i18n/translations'
 
 // 사업자 정보 (전자상거래법상 표시 항목). 빈 값은 화면에 표시하지 않는다.
-// 🔴 배포 전 사업자등록번호·통신판매업 신고번호·주소를 채워야 한다.
 const BUSINESS_INFO: { label: string; value: string }[] = [
-  { label: '상호', value: 'ZenithUs Labs (제니스어스 랩스)' },
+  { label: '상호', value: '제니스어스랩 (Zenith Us Labs)' },
   { label: '대표자', value: '이혜윤' },
   { label: '사업자등록번호', value: '579-45-01317' },
-  { label: '통신판매업 신고번호', value: '' },
-  { label: '주소', value: '' },
-  { label: '대표전화', value: '' },
+  { label: '통신판매업 신고번호', value: '제2026-서울강남-06939호' },
+  { label: '주소', value: '서울특별시 강남구 영동대로 602, 6층 2293호 (삼성동, 미켈란107)' },
+  { label: '대표전화', value: '070-8098-1626' },
   { label: '호스팅제공자', value: 'Vercel Inc.' },
   { label: '고객문의', value: 'support@neogenworld.com' },
 ]

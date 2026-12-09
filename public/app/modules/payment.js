@@ -61,7 +61,7 @@ function isCardPaymentReady() {
 }
 
 // 통신판매업 신고번호가 나오기 전에는 실제 판매를 열지 않는다. 신고번호를 받으면 true 로 바꾸고 배포.
-const SALES_OPEN = false;
+const SALES_OPEN = true;
 
 async function startCheckout(plan) {
     if (!SALES_OPEN) {
