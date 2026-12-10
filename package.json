@@ -20,6 +20,9 @@
     "react-dom": "^18.2.0",
     "react-router-dom": "^6.8.0"
   },
+  "overrides": {
+    "jose": "^4.15.9"
+  },
   "devDependencies": {
     "@types/react": "^18.2.15",
     "@types/react-dom": "^18.2.7",
