@@ -35,7 +35,9 @@ export default async function handler(req, res) {
         if (!tossKey) return res.status(503).json({ error: 'TOSS_SECRET_KEY_NOT_SET' });
         const basic = Buffer.from(`${tossKey}:`).toString('base64');
         try {
-            const r = await fetch('https://api.tosspayments.com/v1/payments?limit=1', {
+            // /v1/payments/orders/{orderId} — test_sk_ 지원 엔드포인트
+            // 존재하지 않는 orderId → 404(NOT_FOUND) 이면 키/IP 정상, 403이면 IP 차단 중
+            const r = await fetch('https://api.tosspayments.com/v1/payments/orders/__connection_test__', {
                 headers: { Authorization: `Basic ${basic}` },
             });
             const text = await r.text();
