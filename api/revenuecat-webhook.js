@@ -75,9 +75,9 @@ export default async function handler(req, res) {
     try {
         await db.runTransaction(async (tx) => {
             const [logSnap, userSnap] = await Promise.all([tx.get(logRef), tx.get(userRef)]);
-            if (logSnap.exists()) return; // 같은 이벤트 중복 수신 방지
+            if (logSnap.exists) return; // 같은 이벤트 중복 수신 방지
 
-            const currentData = userSnap.exists() ? userSnap.data() : {};
+            const currentData = userSnap.exists ? userSnap.data() : {};
 
             if (GRANT.has(ev.type) && expiresMs) {
                 // 앱 플랫폼별 entitlement 업데이트
@@ -134,7 +134,7 @@ export default async function handler(req, res) {
         } else if (REVOKE.has(ev.type)) {
             // 웹 구독이 살아 있으면 KV는 유지 (외부에서 aggregate로 판단)
             const snap = await userRef.get();
-            const d = snap.exists() ? snap.data() : {};
+            const d = snap.exists ? snap.data() : {};
             const webEnt = d.web_entitlement;
             const webActive = webEnt?.status === 'active'
                 && webEnt?.expires_at?.toDate?.()?.getTime?.() > Date.now();

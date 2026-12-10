@@ -98,7 +98,7 @@ async function _syncAggregateOutsideTx(uid) {
     const ref = db.collection('users').doc(uid);
     await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
-        if (!snap.exists()) return;
+        if (!snap.exists) return;
         const d = snap.data();
         const agg = computeAggregate({
             web_entitlement: d.web_entitlement,
@@ -192,7 +192,7 @@ export async function recalcPlanFromOrders(uid) {
 // platform: 'web' | 'ios' | 'android' | undefined(전체)
 export async function verifyEntitlement(uid, platform) {
     const snap = await db.collection('users').doc(uid).get();
-    if (!snap.exists()) return { ok: false, reason: 'no_user' };
+    if (!snap.exists) return { ok: false, reason: 'no_user' };
     const d = snap.data();
 
     const checkPlatform = (ent) => {

@@ -162,7 +162,7 @@ export default async function handler(req, res) {
                 // toss-confirm.js가 메인 처리. Webhook은 누락 복구용.
                 await db.runTransaction(async (tx) => {
                     const snap = await tx.get(orderRef);
-                    if (!snap.exists()) return;
+                    if (!snap.exists) return;
                     const o = snap.data();
                     if (o.status === 'done') return;        // 이미 처리됨 — 중복 연장 방지
                     if (o.status === 'confirming') return;  // toss-confirm 처리 중 — 충돌 방지
@@ -178,7 +178,7 @@ export default async function handler(req, res) {
                 // 전체 취소
                 await db.runTransaction(async (tx) => {
                     const snap = await tx.get(orderRef);
-                    if (!snap.exists()) return;
+                    if (!snap.exists) return;
                     const o = snap.data();
                     if (o.status === 'cancelled') return; // 중복
 
@@ -192,7 +192,7 @@ export default async function handler(req, res) {
 
                 // Pro 권한 재산정 (다른 유효 주문이 있으면 유지)
                 const snap = await orderRef.get();
-                if (snap.exists() && snap.data().uid) {
+                if (snap.exists && snap.data().uid) {
                     await recalcWebProAfterCancel(snap.data().uid);
                     await recalcPlanFromOrders(snap.data().uid);
                 }
@@ -217,7 +217,7 @@ export default async function handler(req, res) {
 
             const orderRef = db.collection('orders').doc(orderId);
             const snap = await orderRef.get();
-            if (!snap.exists()) return res.status(200).json({ ok: true, skipped: 'unknown order' });
+            if (!snap.exists) return res.status(200).json({ ok: true, skipped: 'unknown order' });
 
             const o = snap.data();
 
@@ -240,7 +240,7 @@ export default async function handler(req, res) {
                 const { applyPaidOrder } = await import('./_lib/firebaseAdmin.js');
                 await db.runTransaction(async (tx) => {
                     const freshSnap = await tx.get(orderRef);
-                    if (!freshSnap.exists() || freshSnap.data().status !== 'pending') return;
+                    if (!freshSnap.exists || freshSnap.data().status !== 'pending') return;
                     await applyPaidOrder(tx, {
                         uid: o.uid,
                         plan: o.plan,
