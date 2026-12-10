@@ -2,32 +2,20 @@
 // PADDLE_API_KEY를 클라이언트에 노출하지 않기 위해 서버에서 Paddle REST API를 호출한다.
 // x-vercel-ip-country 헤더에서 국가 코드를 추출해 현지화 가격을 반환한다.
 //
-// 환경변수: PADDLE_API_KEY, PADDLE_ENVIRONMENT
+// 환경변수: PADDLE_API_KEY(prod) / PADDLE_API_KEY_2(sandbox), PADDLE_ENVIRONMENT
 // POST /api/paddle-price-preview { priceIds: ['pri_xxx', 'pri_yyy'] }
 
 import { applyCors } from './_lib/firebaseAdmin.js';
-
-function paddleBase() {
-    return process.env.PADDLE_ENVIRONMENT === 'sandbox'
-        ? 'https://sandbox-api.paddle.com'
-        : 'https://api.paddle.com';
-}
-
-// Sandbox 환경에서는 PADDLE_API_KEY_2 전용 사용 — Live 키로 폴백 없음
-function resolveApiKey() {
-    if (process.env.PADDLE_ENVIRONMENT === 'sandbox') {
-        return process.env.PADDLE_API_KEY_2 || '';
-    }
-    return process.env.PADDLE_API_KEY || '';
-}
+import { resolvePaddleConfig } from './_lib/paddleEnv.js';
 
 export default async function handler(req, res) {
     applyCors(req, res);
     if (req.method === 'OPTIONS') return res.status(204).end();
     if (req.method !== 'POST') return res.status(405).end();
 
-    const apiKey = resolveApiKey();
-    if (!apiKey) return res.status(503).json({ error: 'paddle_not_configured' });
+    const cfg = resolvePaddleConfig();
+    if (cfg.error) return res.status(503).json({ error: 'paddle_not_configured', detail: cfg.error });
+    const { apiKey, base } = cfg;
 
     const { priceIds } = req.body || {};
     if (!Array.isArray(priceIds) || priceIds.length === 0) {
@@ -47,7 +35,7 @@ export default async function handler(req, res) {
     }
 
     try {
-        const r = await fetch(`${paddleBase()}/pricing-preview`, {
+        const r = await fetch(`${base}/pricing-preview`, {
             method: 'POST',
             headers: {
                 Authorization: `Bearer ${apiKey}`,

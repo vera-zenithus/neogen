@@ -21,6 +21,15 @@ import { db, admin, applyPaidOrder, addCalendarPeriod } from './_lib/firebaseAdm
 import { writeKvPlan, clearKvPlan } from './_lib/kvHelper.js';
 import { expireAppEntitlementInTx } from './_lib/entitlement.js';
 
+// 환경 검증: PADDLE_ENVIRONMENT 미설정 시 Webhook 처리 거부
+function validateWebhookEnv() {
+    const env = process.env.PADDLE_ENVIRONMENT || '';
+    if (env !== 'sandbox' && env !== 'production') return false;
+    const vercelEnv = process.env.VERCEL_ENV || '';
+    if (vercelEnv === 'preview' && env === 'production') return false;
+    return true;
+}
+
 // raw body 읽기 (bodyParser: false)
 async function readRawBody(req) {
     const chunks = [];
@@ -87,6 +96,11 @@ function resolvePlanExpiry(data, plan) {
 
 export default async function handler(req, res) {
     if (req.method !== 'POST') return res.status(405).end();
+
+    if (!validateWebhookEnv()) {
+        console.error('[paddle-webhook] PADDLE_ENVIRONMENT 미설정 — 처리 거부');
+        return res.status(503).json({ error: 'paddle_env_not_configured' });
+    }
 
     const rawBody = await readRawBody(req);
     const sigHeader = req.headers['paddle-signature'] || '';

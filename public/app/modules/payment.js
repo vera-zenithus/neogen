@@ -215,9 +215,9 @@ async function _startPaddleCheckout(plan) {
             customData: { uid: currentUser.uid, plan },
         });
     } catch (err) {
+        // Paddle 활성 시 Toss/계좌이체 자동 폴백 차단 — 명시적 오류만 표시
         console.error('[payment] Paddle Checkout 오류:', err);
-        if (isTossReady()) showCheckoutMethodModal(plan);
-        else await startBankTransfer(plan);
+        showNeoBubble('결제를 처리하지 못했어요. 잠시 후 다시 시도해 주세요.', 4000);
     }
 }
 
