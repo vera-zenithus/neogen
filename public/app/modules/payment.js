@@ -1,8 +1,20 @@
 // === NeoGen: Payment Module (토스페이먼츠) ===
-// 토스 개발자센터의 '클라이언트 키'(test_ck_... 또는 live_ck_...)를 넣는다. 공개돼도 되는 키다.
+// 클라이언트 키는 /api/config 에서 로드한다 (Vite public 폴더는 env 주입 불가).
 // 시크릿 키(test_sk_/live_sk_)는 절대 여기에 넣지 말고 Vercel 환경변수 TOSS_SECRET_KEY 에만 넣는다.
-const TOSS_CLIENT_KEY = 'test_ck_REPLACE_ME';
+let TOSS_CLIENT_KEY = '';
 const TOSS_SDK_URL = 'https://js.tosspayments.com/v2/standard';
+
+// 앱 초기화 시 한 번 로드 (캐시됨)
+(async function loadConfig() {
+    try {
+        const res = await fetch('/api/config');
+        if (!res.ok) return;
+        const cfg = await res.json();
+        if (cfg.toss_client_key) TOSS_CLIENT_KEY = cfg.toss_client_key;
+    } catch (e) {
+        console.warn('[payment] 설정 로드 실패:', e?.message);
+    }
+})();
 
 window._upgradePlan = 'pro_monthly';
 

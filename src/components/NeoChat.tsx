@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { MessageCircle, X, Send, Bot, Loader2 } from 'lucide-react'
 import { useLang } from '../context/LangContext'
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://neogen-api.neogenworld.workers.dev'
+const API_URL = import.meta.env.VITE_API_URL || 'https://neogen-api.zenithuslabs.workers.dev'
 
 interface Message {
   role: 'user' | 'assistant'
@@ -44,11 +44,18 @@ const NeoChat: React.FC = () => {
     setLoading(true)
 
     try {
-      const res = await fetch(`${API_URL}/v1/chat`, {
+      const res = await fetch(`${API_URL}/v1/chat/demo`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: newMessages }),
       })
+      if (res.status === 429) {
+        const limitMsg = lang === 'ko'
+          ? '오늘의 데모 한도에 도달했습니다. NeoGen에 가입하시면 무제한으로 이용하실 수 있어요.'
+          : 'You\'ve reached today\'s demo limit. Sign up for NeoGen to continue.'
+        setMessages([...newMessages, { role: 'assistant', content: limitMsg }])
+        return
+      }
       const data = await res.json() as { content?: Array<{ text: string }>; error?: string }
       const reply = data.content?.[0]?.text ?? data.error ?? 'Error'
       setMessages([...newMessages, { role: 'assistant', content: reply }])

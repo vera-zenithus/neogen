@@ -56,6 +56,7 @@ export default async function handler(req, res) {
         plan,
         amount: price.amount,
         provider: 'bank',
+        source: 'bank_manual',  // toss 가상계좌(source:'toss_virtual')와 구분
         status: 'awaiting_deposit',
         depositCode,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),

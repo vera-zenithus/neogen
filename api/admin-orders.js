@@ -3,6 +3,8 @@
 // POST : { orderId, action: 'confirm' | 'cancel' }
 // 관리자(ADMIN_EMAILS에 등록된, 이메일 인증된 계정)만 호출 가능.
 import { db, admin, applyCors, requireAdmin, applyPaidOrder } from './_lib/firebaseAdmin.js';
+import { writeKvPlan } from './_lib/kvHelper.js';
+import { recalcPlanFromOrders } from './_lib/entitlement.js';
 
 export default async function handler(req, res) {
     applyCors(req, res);
@@ -52,11 +54,16 @@ export default async function handler(req, res) {
                 return { status: 'cancelled' };
             }
             const expires = await applyPaidOrder(tx, {
-                uid: o.uid, plan: o.plan, orderRef, provider: 'bank',
+                uid: o.uid, plan: o.plan, orderRef, provider: 'bank_manual',
                 extra: { confirmedBy: adminUser.email },
             });
-            return { status: 'done', expiresAt: expires.toISOString() };
+            return { status: 'done', uid: o.uid, expiresAt: expires.toISOString() };
         });
+        // KV Pro 플래그 갱신 (실패해도 Firestore는 이미 반영됨)
+        if (result.status === 'done') {
+            await writeKvPlan(result.uid, 'pro', new Date(result.expiresAt)).catch(() => {});
+            await recalcPlanFromOrders(result.uid).catch(() => {});
+        }
         return res.status(200).json({ ok: true, ...result });
     } catch (e) {
         const map = {

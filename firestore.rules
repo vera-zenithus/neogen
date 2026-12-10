@@ -7,7 +7,8 @@ service cloud.firestore {
     function billingFields() {
       return ['plan', 'status', 'plan_expires_at', 'payment_provider',
               'paddle_subscription_id', 'next_billing_date',
-              'last_order_id', 'last_payment_key'];
+              'last_order_id', 'last_payment_key',
+              'web_entitlement', 'ios_entitlement', 'android_entitlement'];
     }
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId;
@@ -21,13 +22,10 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if isOwner(userId);
-      // 신규 가입: free 플랜으로만 만들 수 있음
+      // 신규 가입: free 플랜으로만 만들 수 있음 (엔타이틀먼트 필드 포함 모든 결제 필드 차단)
       allow create: if isOwner(userId) && isVerified()
         && request.resource.data.plan == 'free'
-        && !request.resource.data.keys().hasAny(
-             ['status', 'plan_expires_at', 'payment_provider',
-              'paddle_subscription_id', 'next_billing_date',
-              'last_order_id', 'last_payment_key']);
+        && !request.resource.data.keys().hasAny(billingFields());
       // 수정: 결제 관련 필드는 건드릴 수 없음
       allow update: if isOwner(userId) && isVerified()
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(billingFields());

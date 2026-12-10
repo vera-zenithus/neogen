@@ -2,5 +2,7 @@ node_modules/
 dist/
 .env.local
 .env.production
+.env*.dry
 .DS_Store
 .vercel
+.env*.local
