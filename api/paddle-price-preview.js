@@ -13,12 +13,20 @@ function paddleBase() {
         : 'https://api.paddle.com';
 }
 
+// Sandbox 환경에서는 PADDLE_API_KEY_2 전용 사용 — Live 키로 폴백 없음
+function resolveApiKey() {
+    if (process.env.PADDLE_ENVIRONMENT === 'sandbox') {
+        return process.env.PADDLE_API_KEY_2 || '';
+    }
+    return process.env.PADDLE_API_KEY || '';
+}
+
 export default async function handler(req, res) {
     applyCors(req, res);
     if (req.method === 'OPTIONS') return res.status(204).end();
     if (req.method !== 'POST') return res.status(405).end();
 
-    const apiKey = process.env.PADDLE_API_KEY || '';
+    const apiKey = resolveApiKey();
     if (!apiKey) return res.status(503).json({ error: 'paddle_not_configured' });
 
     const { priceIds } = req.body || {};

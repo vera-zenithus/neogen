@@ -51,6 +51,53 @@ export default async function handler(req, res) {
         }
     }
 
+    // test-paddle-connection: Paddle Sandbox API 연결 + 자산 목록 확인
+    if (action === 'test-paddle-connection') {
+        const env = process.env.PADDLE_ENVIRONMENT || 'NOT_SET';
+        // Sandbox에서는 PADDLE_API_KEY_2 전용 — Live 키로 폴백 없음
+        const apiKey = env === 'sandbox'
+            ? (process.env.PADDLE_API_KEY_2 || '')
+            : (process.env.PADDLE_API_KEY || '');
+        if (!apiKey) return res.status(503).json({ error: 'paddle_api_key_not_set', env });
+
+        const base = env === 'sandbox'
+            ? 'https://sandbox-api.paddle.com'
+            : 'https://api.paddle.com';
+
+        try {
+            const [productsR, pricesR] = await Promise.all([
+                fetch(`${base}/products?per_page=10`, { headers: { Authorization: `Bearer ${apiKey}` } }),
+                fetch(`${base}/prices?per_page=10`,   { headers: { Authorization: `Bearer ${apiKey}` } }),
+            ]);
+            const [products, prices] = await Promise.all([productsR.json(), pricesR.json()]);
+
+            const envVarCheck = {
+                PADDLE_ENVIRONMENT:      env,
+                PADDLE_API_KEY_2:        apiKey ? 'SET' : 'NOT_SET',
+                PADDLE_CLIENT_TOKEN:     process.env.PADDLE_CLIENT_TOKEN     ? 'SET' : 'NOT_SET',
+                PADDLE_WEBHOOK_SECRET:   process.env.PADDLE_WEBHOOK_SECRET   ? 'SET' : 'NOT_SET',
+                PADDLE_PRICE_PRO_MONTHLY: process.env.PADDLE_PRICE_PRO_MONTHLY || 'NOT_SET',
+                PADDLE_PRICE_PRO_YEARLY:  process.env.PADDLE_PRICE_PRO_YEARLY  || 'NOT_SET',
+            };
+
+            return res.status(200).json({
+                ok: productsR.ok,
+                env_vars: envVarCheck,
+                products: productsR.ok
+                    ? (products.data || []).map(p => ({ id: p.id, name: p.name, status: p.status }))
+                    : { error: products.error },
+                prices: pricesR.ok
+                    ? (prices.data || []).map(p => ({
+                        id: p.id, product_id: p.product_id,
+                        billing_cycle: p.billing_cycle, unit_price: p.unit_price, status: p.status,
+                      }))
+                    : { error: prices.error },
+            });
+        } catch (err) {
+            return res.status(502).json({ error: err.message });
+        }
+    }
+
     if (!email || !ALLOWED.test(email)) return res.status(400).json({ error: 'invalid_email' });
     try {
         const userRecord = await adminAuth.getUserByEmail(email);

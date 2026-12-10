@@ -20,6 +20,14 @@ function portalBase() {
         : 'https://customer.paddle.com';
 }
 
+// Sandbox 환경에서는 PADDLE_API_KEY_2 전용 사용 — Live 키로 폴백 없음
+function resolveApiKey() {
+    if (process.env.PADDLE_ENVIRONMENT === 'sandbox') {
+        return process.env.PADDLE_API_KEY_2 || '';
+    }
+    return process.env.PADDLE_API_KEY || '';
+}
+
 export default async function handler(req, res) {
     applyCors(req, res);
     if (req.method === 'OPTIONS') return res.status(204).end();
@@ -28,7 +36,7 @@ export default async function handler(req, res) {
     const user = await requireUser(req);
     if (!user) return res.status(401).json({ error: '로그인이 필요합니다.' });
 
-    const apiKey = process.env.PADDLE_API_KEY || '';
+    const apiKey = resolveApiKey();
     if (!apiKey) return res.status(503).json({ error: 'paddle_not_configured' });
 
     // Firestore에서 paddle_customer_id 조회
