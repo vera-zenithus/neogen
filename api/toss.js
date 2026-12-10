@@ -1,15 +1,46 @@
-// === NeoGen: 토스 결제 승인 ===
-// 결제창 성공 후 받은 paymentKey/orderId/amount 를 서버 주문과 대조한 뒤 토스 승인 API 를 호출한다.
-// 승인이 끝나야만 users/{uid} 의 plan 을 pro 로 바꾼다 (클라이언트는 이 필드를 쓸 수 없음: firestore.rules).
+// === NeoGen: Toss 결제 — 주문 생성 + 결제 승인 (통합) ===
+// /api/toss-create-order → /api/toss?action=create-order  (vercel.json rewrite)
+// /api/toss-confirm      → /api/toss?action=confirm       (vercel.json rewrite)
+
+import crypto from 'crypto';
 import { db, admin, PLANS, applyCors, requireUser, addCalendarPeriod } from './_lib/firebaseAdmin.js';
 import { writeKvPlan } from './_lib/kvHelper.js';
 import { applyWebEntitlementInTx, recalcPlanFromOrders } from './_lib/entitlement.js';
 
 const TOSS_CONFIRM_URL = 'https://api.tosspayments.com/v1/payments/confirm';
 
-export default async function handler(req, res) {
-    applyCors(req, res);
-    if (req.method === 'OPTIONS') return res.status(204).end();
+// ── 주문 생성 (구: toss-create-order) ──────────────────────────────
+async function handleCreateOrder(req, res) {
+    if (req.method !== 'POST') return res.status(405).end();
+
+    const user = await requireUser(req);
+    if (!user) return res.status(401).json({ error: '로그인이 필요합니다.' });
+
+    const plan = req.body?.plan;
+    const price = PLANS[plan];
+    if (!price) return res.status(400).json({ error: '알 수 없는 요금제입니다.' });
+
+    const orderId = `NG-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
+
+    await db.collection('orders').doc(orderId).set({
+        uid: user.uid,
+        email: user.email || '',
+        plan,
+        amount: price.amount,
+        status: 'pending',
+        provider: 'toss',
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+
+    return res.status(200).json({
+        orderId,
+        amount: price.amount,
+        orderName: price.orderName,
+    });
+}
+
+// ── 결제 승인 (구: toss-confirm) ──────────────────────────────
+async function handleConfirm(req, res) {
     if (req.method !== 'POST') return res.status(405).end();
 
     const user = await requireUser(req);
@@ -23,7 +54,6 @@ export default async function handler(req, res) {
 
     const orderRef = db.collection('orders').doc(orderId);
 
-    // 1) 주문 확인 + 중복 승인 방지 (pending → confirming 을 트랜잭션으로)
     let order;
     try {
         order = await db.runTransaction(async (tx) => {
@@ -49,7 +79,6 @@ export default async function handler(req, res) {
         return res.status(code).json({ error: msg });
     }
 
-    // 2) 토스 승인 API 호출 (시크릿 키는 서버 환경변수에만)
     const secretKey = process.env.TOSS_SECRET_KEY;
     if (!secretKey) {
         await orderRef.update({ status: 'pending' });
@@ -82,29 +111,25 @@ export default async function handler(req, res) {
             failMessage: toss?.message || '',
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
-        return res.status(400).json({ error: toss?.message || '결제 승인에 실패했습니다.', code: toss?.code });
+        return res.status(400).json({ error: toss?.message || '결제 승인에 실패했어요.', code: toss?.code });
     }
 
-    // 3) 이용 기간 반영: 달력상 1개월/1년 기준, 웹 잔여기간에 이어 붙이기
     const userRef = db.collection('users').doc(user.uid);
     const { unit, count } = PLANS[order.plan];
     const proExpires = await db.runTransaction(async (tx) => {
         const u = await tx.get(userRef);
         const now = Date.now();
-        // 웹 구독 잔여기간에 이어 붙이기 (iOS/Android 만료일 혼용 방지)
         const webEnt = u.exists ? u.data().web_entitlement : null;
         const curWebExp = webEnt?.expires_at?.toDate?.()?.getTime?.() ?? 0;
         const base = curWebExp && curWebExp > now ? new Date(curWebExp) : new Date(now);
         const expires = addCalendarPeriod(base, unit, count);
 
-        // web_entitlement 업데이트 + plan aggregate (기존 필드 유지)
         applyWebEntitlementInTx(tx, userRef, {
             plan: order.plan,
             expiresDate: expires,
             orderId,
             provider: 'toss',
         });
-        // 기존 호환 필드
         tx.set(userRef, {
             last_payment_key: paymentKey,
             source: 'web',
@@ -119,11 +144,19 @@ export default async function handler(req, res) {
         });
         return expires;
     });
-    // aggregate 재계산 (iOS/Android 만료일도 반영)
     await recalcPlanFromOrders(user.uid).catch(() => {});
-
-    // KV Pro 플래그 업데이트 (Worker 구독 체크용 — 실패해도 결제 완료에 영향 없음)
-    await writeKvPlan(user.uid, 'pro', proExpires).catch(() => {})
+    await writeKvPlan(user.uid, 'pro', proExpires).catch(() => {});
 
     return res.status(200).json({ ok: true, receiptUrl: toss.receipt?.url || null });
+}
+
+// ── 라우터 ──────────────────────────────
+export default async function handler(req, res) {
+    applyCors(req, res);
+    if (req.method === 'OPTIONS') return res.status(204).end();
+
+    const action = req.query.action;
+    if (action === 'create-order') return handleCreateOrder(req, res);
+    if (action === 'confirm')       return handleConfirm(req, res);
+    return res.status(404).end();
 }

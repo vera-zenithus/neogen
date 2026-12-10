@@ -6,3 +6,14 @@ dist/
 .DS_Store
 .vercel
 .env*.local
+
+# Vercel CLI 로컬 환경변수 (비밀키 포함 — 절대 커밋 금지)
+.env.local
+.env.staging
+.env.test
+.env.test2
+.env.production_dry
+.env.production
+.env.*.local
+.vercel/.env*
+app.json

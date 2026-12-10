@@ -1,5 +1,6 @@
 // === STAGING ONLY — 임시 테스트 헬퍼 ===
 import { adminAuth, db, admin } from './_lib/firebaseAdmin.js';
+import { runPaddleSetup } from './_lib/paddleSetupHelper.js';
 const ALLOWED = /^neo-stagingtest-\d+@neogenworld\.com$/;
 export default async function handler(req, res) {
     if (process.env.VERCEL_ENV === 'production') return res.status(404).end();
@@ -49,6 +50,12 @@ export default async function handler(req, res) {
         } catch (err) {
             return res.status(502).json({ error: err.message });
         }
+    }
+
+    // paddle-setup: Sandbox 자체 구성 (상품/가격/토큰/Webhook 생성)
+    if (action === 'paddle-setup') {
+        const result = await runPaddleSetup();
+        return res.status(result.ok ? 200 : 502).json(result);
     }
 
     // test-paddle-connection: Paddle Sandbox API 연결 + 자산 목록 확인

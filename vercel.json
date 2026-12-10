@@ -44,6 +44,10 @@
     {
       "source": "/terms",
       "destination": "/app/terms-of-service.html"
-    }
+    },
+    { "source": "/api/toss-create-order",    "destination": "/api/toss?action=create-order" },
+    { "source": "/api/toss-confirm",         "destination": "/api/toss?action=confirm" },
+    { "source": "/api/toss-webhook",         "destination": "/api/webhooks?source=toss" },
+    { "source": "/api/revenuecat-webhook",   "destination": "/api/webhooks?source=revenuecat" }
   ]
 }
