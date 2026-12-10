@@ -8,14 +8,26 @@
 //   알고리즘: HMAC-SHA256({PAYLOAD}:{transmission-time}) → Base64 → v1: 접두사 비교
 // 환경변수: TOSS_WEBHOOK_SECRET (토스 대시보드에서 발급)
 
+// Vercel 자동 JSON 파싱 비활성화 — 서명 검증은 원본 요청 본문(raw bytes) 대상
+export const config = { api: { bodyParser: false } };
+
 import crypto from 'crypto';
 import { db, admin } from './_lib/firebaseAdmin.js';
 import { clearKvPlan } from './_lib/kvHelper.js';
 import { recalcPlanFromOrders, updateWebEntitlement } from './_lib/entitlement.js';
 
+// 원본 요청 본문 읽기 (bodyParser: false 설정 시 req는 ReadableStream)
+async function readRawBody(req) {
+    const chunks = [];
+    for await (const chunk of req) {
+        chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+    }
+    return Buffer.concat(chunks).toString('utf8');
+}
+
 // 공식 서명 검증
 // - sigHeader: 'v1:BASE64,v1:BASE64,...' (여러 서명 가능)
-// - body: 요청 JSON 문자열 (raw)
+// - body: 요청 JSON 문자열 (raw — 재직렬화 아님)
 // - transmissionTime: tosspayments-webhook-transmission-time 헤더
 function verifyTossSignature(sigHeader, body, transmissionTime) {
     const secret = process.env.TOSS_WEBHOOK_SECRET || '';
@@ -51,6 +63,25 @@ function isTransmissionFresh(transmissionTime) {
     if (!transmissionTime) return false;
     const diff = Math.abs(Date.now() - new Date(transmissionTime).getTime());
     return diff <= 5 * 60 * 1000;
+}
+
+// 토스 결제 조회 API 교차 검증 (서버 → 토스 직접 조회)
+// orderId, 금액, 결제 상태를 웹훅 페이로드에 의존하지 않고 독립 검증한다.
+async function verifyTossPayment(orderId, expectedAmount) {
+    const secretKey = process.env.TOSS_SECRET_KEY || '';
+    if (!secretKey) return false;
+    try {
+        const basic = Buffer.from(`${secretKey}:`).toString('base64');
+        const r = await fetch(
+            `https://api.tosspayments.com/v1/payments/orders/${encodeURIComponent(orderId)}`,
+            { headers: { Authorization: `Basic ${basic}` } },
+        );
+        if (!r.ok) return false;
+        const payment = await r.json();
+        return payment.status === 'DONE' && Number(payment.totalAmount) === expectedAmount;
+    } catch {
+        return false;
+    }
 }
 
 // 취소 후 남은 유효 주문으로 Pro 만료일 재산정
@@ -89,12 +120,22 @@ async function recalcWebProAfterCancel(uid) {
 export default async function handler(req, res) {
     if (req.method !== 'POST') return res.status(405).end();
 
+    // 원본 요청 본문 (서명 검증 대상 — JSON 재직렬화 없이 raw bytes 그대로 사용)
+    const rawBody = await readRawBody(req);
+
+    // JSON 파싱 — 실패 시 400
+    let parsedBody;
+    try {
+        parsedBody = JSON.parse(rawBody);
+    } catch {
+        return res.status(400).json({ error: 'invalid json' });
+    }
+
     // 헤더 추출
     const sigHeader = req.headers['tosspayments-webhook-signature'] || '';
     const transmissionTime = req.headers['tosspayments-webhook-transmission-time'] || '';
-    const rawBody = JSON.stringify(req.body); // Vercel이 JSON 파싱 후이므로 재직렬화
 
-    // 서명 검증
+    // 서명 검증 (원본 rawBody 사용)
     if (!verifyTossSignature(sigHeader, rawBody, transmissionTime)) {
         return res.status(401).json({ error: 'invalid signature' });
     }
@@ -104,7 +145,7 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'stale transmission' });
     }
 
-    const { eventType, createdAt, data } = req.body || {};
+    const { eventType, createdAt, data } = parsedBody || {};
     if (!eventType || !data) return res.status(400).json({ error: 'bad payload' });
 
     try {
@@ -123,13 +164,14 @@ export default async function handler(req, res) {
                     const snap = await tx.get(orderRef);
                     if (!snap.exists()) return;
                     const o = snap.data();
-                    // 이미 처리된 주문은 건너뜀
-                    if (o.status === 'done') return;
-                    // confirming 상태이면 토스 승인 API 재조회 후 처리
+                    if (o.status === 'done') return;        // 이미 처리됨 — 중복 연장 방지
+                    if (o.status === 'confirming') return;  // toss-confirm 처리 중 — 충돌 방지
                     tx.update(orderRef, {
                         status: 'webhook_pending_review',
                         webhookDone: true,
                         webhookAt: admin.firestore.FieldValue.serverTimestamp(),
+                        webhookPaymentKey: paymentKey || null,
+                        webhookTotalAmount: totalAmount || null,
                     });
                 });
             } else if (status === 'CANCELED') {
@@ -186,17 +228,25 @@ export default async function handler(req, res) {
             }
 
             if (status === 'DONE' && o.status === 'pending') {
-                // 가상계좌 입금 완료 → Pro 활성화 (toss-confirm과 동일 로직)
+                // 가상계좌 입금 완료 — 토스 결제 조회 API로 주문번호·금액·상태 교차 검증
+                const verified = await verifyTossPayment(orderId, o.amount);
+                if (!verified) {
+                    console.error('[toss-webhook] DEPOSIT_CALLBACK cross-validation failed', orderId);
+                    // 500 반환 → 토스가 재시도 (최대 7회). 검증 실패는 일시적 오류 가능성 있음.
+                    return res.status(500).json({ error: 'cross_validation_failed' });
+                }
+
+                // Pro 활성화 (toss-confirm과 동일 로직)
                 const { applyPaidOrder } = await import('./_lib/firebaseAdmin.js');
                 await db.runTransaction(async (tx) => {
                     const freshSnap = await tx.get(orderRef);
                     if (!freshSnap.exists() || freshSnap.data().status !== 'pending') return;
-                    tx.update(orderRef, { status: 'confirming', depositSecret });
                     await applyPaidOrder(tx, {
                         uid: o.uid,
                         plan: o.plan,
                         orderRef,
                         provider: 'toss_virtual',
+                        extra: { depositSecret },
                     });
                 });
             } else if (status === 'CANCELED') {

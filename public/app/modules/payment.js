@@ -9,7 +9,8 @@ const TOSS_SDK_URL = 'https://js.tosspayments.com/v2/standard';
     try {
         const res = await fetch('/api/config');
         if (!res.ok) return;
-        const cfg = await res.json();
+        let cfg;
+        try { cfg = await res.json(); } catch { return; }
         if (cfg.toss_client_key) TOSS_CLIENT_KEY = cfg.toss_client_key;
     } catch (e) {
         console.warn('[payment] 설정 로드 실패:', e?.message);
@@ -120,7 +121,8 @@ async function startBankTransfer(plan) {
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
             body: JSON.stringify({ plan })
         });
-        const data = await res.json();
+        let data;
+        try { data = await res.json(); } catch { throw new Error(`서버 응답 오류 (${res.status})`); }
         if (!res.ok) throw new Error(data.error || '주문을 만들지 못했어요.');
         closeUpgradeModal();
         showBankTransferModal(data);
@@ -197,7 +199,8 @@ async function startCardCheckout(plan) {
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
             body: JSON.stringify({ plan })
         });
-        const order = await res.json();
+        let order;
+        try { order = await res.json(); } catch { throw new Error(`서버 응답 오류 (${res.status})`); }
         if (!res.ok || !order.orderId) throw new Error(order.error || '주문을 만들지 못했어요.');
 
         // 2) 토스 결제창 호출

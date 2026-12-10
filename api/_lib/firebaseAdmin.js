@@ -1,16 +1,35 @@
 // === NeoGen: Firebase Admin (서버 전용) ===
 // 환경변수 FIREBASE_SERVICE_ACCOUNT 에 서비스 계정 JSON 전체를 넣는다 (Vercel 환경변수).
-import admin from 'firebase-admin';
+//
+// firebase-admin v11+ + package.json "type":"module" 호환 주의:
+//   import admin from 'firebase-admin' — root entry default export는 modular API만 포함.
+//   apps, credential, firestore(), auth() 등 compat API가 root에 없어 undefined 오류 발생.
+//   firebase-admin/app, /firestore, /auth 서브패키지를 직접 import해야 한다.
 
-if (!admin.apps.length) {
-    admin.initializeApp({
-        credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)),
+import { initializeApp, getApps, cert } from 'firebase-admin/app';
+import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
+
+if (!getApps().length) {
+    const serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT;
+    if (!serviceAccount) {
+        // 명시적 오류 메시지 — 환경변수 미설정 시 "Cannot read properties of undefined" 대신 명확한 원인 출력
+        throw new Error('[firebaseAdmin] FIREBASE_SERVICE_ACCOUNT is not set — check Vercel env vars');
+    }
+    initializeApp({
+        credential: cert(JSON.parse(serviceAccount)),
     });
 }
 
-export const db = admin.firestore();
-export const adminAuth = admin.auth();
-export { admin };
+export const db = getFirestore();
+export const adminAuth = getAuth();
+
+// 기존 API 파일 호환 shim — admin.firestore.FieldValue/Timestamp, admin.auth() 패턴 유지
+// 각 API 파일에서 import { admin } from './firebaseAdmin' 으로 사용하는 코드 변경 불필요
+export const admin = {
+    firestore: { FieldValue, Timestamp },
+    auth: () => adminAuth,
+};
 
 // 요금표는 서버에만 둔다. 클라이언트가 보낸 금액은 절대 믿지 않는다.
 // unit: 'month' | 'year' — 달력상 1개월/1년 (31일/365일 고정 금지)
@@ -120,8 +139,8 @@ export async function applyPaidOrder(tx, { uid, plan, orderRef, provider, extra 
     applyWebEntitlementInTx(tx, userRef, { plan, expiresDate: expires, orderId: orderRef.id, provider });
     tx.update(orderRef, {
         status: 'done',
-        paidAt: admin.firestore.FieldValue.serverTimestamp(),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        paidAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
         source: 'web',
         ...extra,
     });
