@@ -1,8 +1,30 @@
-// === NeoGen: Payment Module (토스페이먼츠) ===
-// 클라이언트 키는 /api/config 에서 로드한다 (Vite public 폴더는 env 주입 불가).
-// 시크릿 키(test_sk_/live_sk_)는 절대 여기에 넣지 말고 Vercel 환경변수 TOSS_SECRET_KEY 에만 넣는다.
-let TOSS_CLIENT_KEY = '';
-const TOSS_SDK_URL = 'https://js.tosspayments.com/v2/standard';
+// === NeoGen: Payment Module (Paddle + 토스페이먼츠 보존) ===
+// 클라이언트 토큰/키는 /api/config 에서 로드한다 (Vite public 폴더는 env 주입 불가).
+// 시크릿 키는 절대 여기에 넣지 말고 Vercel 환경변수에만 넣는다.
+
+const PADDLE_SDK_URL = 'https://cdn.paddle.com/paddle/v2/paddle.js';
+const TOSS_SDK_URL   = 'https://js.tosspayments.com/v2/standard';
+
+let PADDLE_CLIENT_TOKEN  = '';
+let PADDLE_ENVIRONMENT   = '';
+let PADDLE_PRICE_MONTHLY = '';
+let PADDLE_PRICE_YEARLY  = '';
+let TOSS_CLIENT_KEY      = '';
+
+// Paddle 가격 미리보기 결과 (국가별 현지화)
+let _paddlePriceMonthly = '';
+let _paddlePriceYearly  = '';
+
+function isPaddleReady() {
+    return PADDLE_CLIENT_TOKEN.length > 0 && PADDLE_ENVIRONMENT.length > 0
+        && PADDLE_PRICE_MONTHLY.length > 0 && PADDLE_PRICE_YEARLY.length > 0;
+}
+
+function isTossReady() {
+    return typeof TOSS_CLIENT_KEY === 'string'
+        && TOSS_CLIENT_KEY.length > 0
+        && !TOSS_CLIENT_KEY.includes('REPLACE_ME');
+}
 
 // 앱 초기화 시 한 번 로드 (캐시됨)
 (async function loadConfig() {
@@ -11,11 +33,94 @@ const TOSS_SDK_URL = 'https://js.tosspayments.com/v2/standard';
         if (!res.ok) return;
         let cfg;
         try { cfg = await res.json(); } catch { return; }
+
+        // Paddle
+        if (cfg.paddle_client_token)  PADDLE_CLIENT_TOKEN  = cfg.paddle_client_token;
+        if (cfg.paddle_environment)   PADDLE_ENVIRONMENT   = cfg.paddle_environment;
+        if (cfg.paddle_price_monthly) PADDLE_PRICE_MONTHLY = cfg.paddle_price_monthly;
+        if (cfg.paddle_price_yearly)  PADDLE_PRICE_YEARLY  = cfg.paddle_price_yearly;
+
+        // Toss (보존)
         if (cfg.toss_client_key) TOSS_CLIENT_KEY = cfg.toss_client_key;
+
+        if (isPaddleReady()) {
+            await loadPaddleSdk();
+            initPaddleSetup();
+            fetchPaddlePrices().catch(() => {}); // 가격 미리보기 (실패해도 무시)
+        }
     } catch (e) {
         console.warn('[payment] 설정 로드 실패:', e?.message);
     }
 })();
+
+// ── Paddle SDK 로드 ──────────────────────────────
+function loadPaddleSdk() {
+    if (window.Paddle) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+        const el = document.createElement('script');
+        el.src = PADDLE_SDK_URL;
+        el.onload = () => resolve();
+        el.onerror = () => reject(new Error('Paddle 모듈을 불러오지 못했어요.'));
+        document.head.appendChild(el);
+    });
+}
+
+function initPaddleSetup() {
+    if (!window.Paddle) return;
+    if (PADDLE_ENVIRONMENT === 'sandbox') {
+        Paddle.Environment.set('sandbox');
+    }
+    Paddle.Setup({
+        token: PADDLE_CLIENT_TOKEN,
+        eventCallback(data) {
+            if (data.name === 'checkout.completed') {
+                _onPaddleCheckoutCompleted(data.data);
+            }
+        },
+    });
+}
+
+// ── Paddle 가격 미리보기 ──────────────────────────────
+async function fetchPaddlePrices() {
+    if (!PADDLE_PRICE_MONTHLY || !PADDLE_PRICE_YEARLY) return;
+    try {
+        const res = await fetch('/api/paddle-price-preview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ priceIds: [PADDLE_PRICE_MONTHLY, PADDLE_PRICE_YEARLY] }),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.ok || !Array.isArray(data.items)) return;
+
+        for (const item of data.items) {
+            const formatted = item.formattedTotals?.total;
+            if (!formatted) continue;
+            if (item.priceId === PADDLE_PRICE_MONTHLY) _paddlePriceMonthly = formatted;
+            if (item.priceId === PADDLE_PRICE_YEARLY)  _paddlePriceYearly  = formatted;
+        }
+
+        // 현재 선택된 플랜에 맞게 가격 UI 갱신
+        const currentPlan = window._upgradePlan || 'pro_monthly';
+        _updatePriceUI(currentPlan === 'pro_yearly' ? 'yearly' : 'monthly');
+    } catch (e) {
+        console.warn('[payment] 가격 미리보기 실패:', e?.message);
+    }
+}
+
+function _updatePriceUI(period) {
+    const isMonthly = period === 'monthly';
+    const priceEl   = document.getElementById('upgradePrice');
+    const labelEl   = document.getElementById('upgradePeriodLabel');
+
+    if (isMonthly) {
+        if (priceEl) priceEl.textContent = _paddlePriceMonthly || '₩20,000';
+        if (labelEl) labelEl.textContent = '/1개월';
+    } else {
+        if (priceEl) priceEl.textContent = _paddlePriceYearly || '₩140,000';
+        if (labelEl) labelEl.textContent = '/1년';
+    }
+}
 
 window._upgradePlan = 'pro_monthly';
 
@@ -33,9 +138,12 @@ function setUpgradePeriod(period) {
     const monthlyBtn   = document.getElementById('toggleMonthly');
     const yearlyBtn    = document.getElementById('toggleYearly');
 
-    if (priceEl)  priceEl.textContent  = isMonthly ? '₩20,000' : '₩140,000';
-    if (labelEl)  labelEl.textContent  = isMonthly ? '/1개월' : '/1년';
-    
+    // 현지화 가격 우선, 없으면 기본값
+    if (priceEl) priceEl.textContent = isMonthly
+        ? (_paddlePriceMonthly || '₩20,000')
+        : (_paddlePriceYearly  || '₩140,000');
+    if (labelEl) labelEl.textContent = isMonthly ? '/1개월' : '/1년';
+
     // 연간 선택 시에만 보이는 요소들
     if (savingEl)     savingEl.style.display     = isMonthly ? 'none' : 'inline-block';
     if (strikeEl)     strikeEl.style.display     = isMonthly ? 'none' : 'inline-block';
@@ -44,35 +152,20 @@ function setUpgradePeriod(period) {
 
     const activeStyle   = { background: 'var(--neo-cyan)', color: 'var(--neo-navy)', fontWeight: '800', boxShadow: '0 4px 12px rgba(6,182,212,0.3)' };
     const inactiveStyle = { background: 'transparent',     color: 'rgba(255,255,255,0.4)', fontWeight: '600', boxShadow: 'none' };
-    
     const yearlyActiveStyle = { background: '#f59e0b', color: '#000', fontWeight: '800', boxShadow: '0 4px 12px rgba(245,158,11,0.3)' };
 
-    if (isMonthly) {
-        Object.assign(monthlyBtn.style, activeStyle);
-        Object.assign(yearlyBtn.style, inactiveStyle);
-    } else {
-        Object.assign(monthlyBtn.style, inactiveStyle);
-        Object.assign(yearlyBtn.style, yearlyActiveStyle);
+    if (monthlyBtn && yearlyBtn) {
+        if (isMonthly) {
+            Object.assign(monthlyBtn.style, activeStyle);
+            Object.assign(yearlyBtn.style, inactiveStyle);
+        } else {
+            Object.assign(monthlyBtn.style, inactiveStyle);
+            Object.assign(yearlyBtn.style, yearlyActiveStyle);
+        }
     }
 }
 
 // ── 결제 시작 ──────────────────────────────
-function loadTossSdk() {
-    if (window.TossPayments) return Promise.resolve();
-    return new Promise((resolve, reject) => {
-        const el = document.createElement('script');
-        el.src = TOSS_SDK_URL;
-        el.onload = () => resolve();
-        el.onerror = () => reject(new Error('토스 결제 모듈을 불러오지 못했어요.'));
-        document.head.appendChild(el);
-    });
-}
-
-// 카드(토스) 키가 아직 설정되지 않았으면 계좌이체만 보여준다.
-function isCardPaymentReady() {
-    return typeof TOSS_CLIENT_KEY === 'string' && !TOSS_CLIENT_KEY.includes('REPLACE_ME');
-}
-
 // 통신판매업 신고번호가 나오기 전에는 실제 판매를 열지 않는다. 신고번호를 받으면 true 로 바꾸고 배포.
 const SALES_OPEN = true;
 
@@ -87,10 +180,61 @@ async function startCheckout(plan) {
         openLoginModal();
         return;
     }
-    if (!isCardPaymentReady()) return startBankTransfer(plan);
-    showCheckoutMethodModal(plan);
+    if (isPaddleReady() && window.Paddle) {
+        await _startPaddleCheckout(plan);
+    } else if (isTossReady()) {
+        showCheckoutMethodModal(plan);
+    } else {
+        await startBankTransfer(plan);
+    }
 }
 
+// ── Paddle Checkout ──────────────────────────────
+async function _startPaddleCheckout(plan) {
+    const priceId = plan === 'pro_yearly' ? PADDLE_PRICE_YEARLY : PADDLE_PRICE_MONTHLY;
+    if (!priceId) {
+        console.warn('[payment] Paddle priceId 없음, Toss로 폴백');
+        if (isTossReady()) showCheckoutMethodModal(plan);
+        else await startBankTransfer(plan);
+        return;
+    }
+
+    closeUpgradeModal();
+
+    try {
+        await Paddle.Checkout.open({
+            items: [{ priceId, quantity: 1 }],
+            settings: {
+                displayMode: 'overlay',
+                variant: 'one-page',
+                successUrl: `${location.origin}/app/payment-success.html?source=paddle`,
+                theme: 'dark',
+                locale: 'ko',
+            },
+            customer: { email: currentUser.email || undefined },
+            customData: { uid: currentUser.uid, plan },
+        });
+    } catch (err) {
+        console.error('[payment] Paddle Checkout 오류:', err);
+        if (isTossReady()) showCheckoutMethodModal(plan);
+        else await startBankTransfer(plan);
+    }
+}
+
+// Paddle checkout.completed 이벤트 콜백 (overlay 모드에서 결제 완료 시 호출)
+function _onPaddleCheckoutCompleted(data) {
+    // Webhook이 Firestore를 업데이트함. 클라이언트는 UI만 갱신.
+    if (window.Paddle) {
+        try { Paddle.Checkout.close(); } catch { /* 무시 */ }
+    }
+    showNeoBubble('🎉 결제가 완료됐어요! Pro 이용권이 적용되고 있어요. 잠시 후 새로고침해 주세요.', 7000);
+    // 3초 후 앱 메인으로 이동 (Firestore 반영 대기)
+    setTimeout(() => {
+        location.href = '/app/payment-success.html?source=paddle';
+    }, 3000);
+}
+
+// ── 결제 방법 선택 모달 (Toss 전용) ──────────────────────────────
 function showCheckoutMethodModal(plan) {
     document.getElementById('checkoutMethodModal')?.remove();
     closeUpgradeModal();
@@ -176,6 +320,17 @@ function showBankTransferModal(d) {
 }
 
 // ── 카드 결제 (토스페이먼츠) ──────────────────────────────
+function loadTossSdk() {
+    if (window.TossPayments) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+        const el = document.createElement('script');
+        el.src = TOSS_SDK_URL;
+        el.onload = () => resolve();
+        el.onerror = () => reject(new Error('토스 결제 모듈을 불러오지 못했어요.'));
+        document.head.appendChild(el);
+    });
+}
+
 async function startCardCheckout(plan) {
     if (!currentUser) {
         closeUpgradeModal();
@@ -219,7 +374,6 @@ async function startCardCheckout(plan) {
         });
         // 결제창이 열리면 페이지가 이동하므로 이후 코드는 보통 실행되지 않는다.
     } catch (err) {
-        // 사용자가 결제창을 닫은 경우는 조용히 처리
         if (err && err.code === 'USER_CANCEL') {
             showNeoBubble('결제를 취소했어요.', 2500);
         } else {

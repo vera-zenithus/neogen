@@ -46,6 +46,17 @@
     return;
   }
 
+  // Paddle overlay 결제 완료 후 리다이렉트
+  if (q.get('source') === 'paddle') {
+    history.replaceState(null, '', location.pathname);
+    // Webhook이 Firestore를 업데이트하므로 Pro 적용까지 최대 수 초 소요
+    $('icon').textContent = '🎉';
+    $('title').textContent = 'Pro 업그레이드 완료!';
+    $('msg').textContent = '결제가 처리되고 있어요. 잠시 후 Pro가 적용돼요. iOS 앱에서도 같은 계정이면 바로 적용돼요.';
+    $('back').style.display = 'inline-block';
+    return;
+  }
+
   const paymentKey = q.get('paymentKey');
   const orderId = q.get('orderId');
   const amount = q.get('amount');
