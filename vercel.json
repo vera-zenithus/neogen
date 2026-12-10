@@ -34,6 +34,10 @@
   ],
   "rewrites": [
     {
+      "source": "/app/modules/firebase-config.js",
+      "destination": "/api/firebase-config"
+    },
+    {
       "source": "/privacy",
       "destination": "/app/privacy-policy.html"
     },
