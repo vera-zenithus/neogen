@@ -8,7 +8,28 @@ export default async function handler(req, res) {
     if (!secret || req.headers['x-internal-secret'] !== secret) return res.status(401).json({ error: 'forbidden' });
     const { email, action } = req.body || {};
 
-    // test-toss-connection: email 없이 호출 가능 (Toss API 연결 테스트)
+    // key-info: 환경변수 키 타입(test/live) 및 매칭 여부 확인 (실제 값 비노출)
+    if (action === 'key-info') {
+        const sk = process.env.TOSS_SECRET_KEY || '';
+        const ck = process.env.TOSS_CLIENT_KEY || '';
+        const skMode = sk.startsWith('test_sk_') ? 'test' : sk.startsWith('live_sk_') ? 'live' : sk ? 'unknown' : 'NOT_SET';
+        const ckMode = ck.startsWith('test_ck_') ? 'test' : ck.startsWith('live_ck_') ? 'live' : ck ? 'unknown' : 'NOT_SET';
+        // 상점코드는 _sk_/_ck_ 뒤 첫 20자가 동일해야 함
+        const skShop = sk.replace(/^(test|live)_sk_/, '').slice(0, 20);
+        const ckShop = ck.replace(/^(test|live)_ck_/, '').slice(0, 20);
+        return res.status(200).json({
+            sk_mode: skMode,
+            ck_mode: ckMode,
+            mode_match: skMode === ckMode && skMode !== 'NOT_SET',
+            shop_match: skShop && ckShop && skShop === ckShop,
+            sk_prefix: sk.slice(0, 12) || null,  // e.g. "test_sk_D5PA" — 충분히 비공개
+            ck_prefix: ck.slice(0, 12) || null,
+            vercel_env: process.env.VERCEL_ENV || 'unknown',
+            node_env: process.env.NODE_ENV || 'unknown',
+        });
+    }
+
+    // test-toss-connection: email 없이 호출 가능 (Toss API 연결 테스트 + 발신 IP 반환)
     if (action === 'test-toss-connection') {
         const tossKey = process.env.TOSS_SECRET_KEY || '';
         if (!tossKey) return res.status(503).json({ error: 'TOSS_SECRET_KEY_NOT_SET' });
@@ -20,7 +41,9 @@ export default async function handler(req, res) {
             const text = await r.text();
             let body;
             try { body = JSON.parse(text); } catch { body = text; }
-            return res.status(200).json({ ok: r.ok, status: r.status, body });
+            // 차단 시 오류 메시지에서 발신 IP 추출
+            const ipMatch = text.match(/IP:\s*([\d.]+)/);
+            return res.status(200).json({ ok: r.ok, status: r.status, body, outbound_ip: ipMatch?.[1] || null });
         } catch (err) {
             return res.status(502).json({ error: err.message });
         }
