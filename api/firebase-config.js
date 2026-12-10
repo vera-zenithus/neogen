@@ -13,6 +13,14 @@
 export default function handler(req, res) {
     if (req.method !== 'GET') return res.status(405).end();
 
+    // Preview 환경에서 Firebase 설정 누락 시 운영 프로젝트로 폴백하지 않고 오류 반환.
+    // VERCEL_ENV: 'production' | 'preview' | 'development' (Vercel 자동 주입).
+    const isPreview = process.env.VERCEL_ENV === 'preview';
+    if (isPreview && !process.env.FIREBASE_PROJECT_ID) {
+        console.error('[firebase-config] Preview env missing FIREBASE_PROJECT_ID — refusing production fallback');
+        return res.status(500).json({ error: 'firebase_config_missing', env: 'preview' });
+    }
+
     const cfg = {
         apiKey:            process.env.FIREBASE_API_KEY            || 'AIzaSyATrH_tiqBLr0jp52ZSUqDpLh-iJHwUjHQ',
         authDomain:        process.env.FIREBASE_AUTH_DOMAIN        || 'neogen-bb343.firebaseapp.com',
