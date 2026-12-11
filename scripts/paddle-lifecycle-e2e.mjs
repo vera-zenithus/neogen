@@ -234,6 +234,8 @@ for (const u of TEST_USERS) {
         pass(`[${u.plan}] Worker /api/chat 429 (한도 초과 — KV 조회 경로 정상)`);
     } else if (r.status === 401) {
         fail(`[${u.plan}] Worker 401 — ID Token 거부 (Firebase 프로젝트 불일치 가능성)`);
+    } else if (r.status === 404) {
+        skip(`[${u.plan}] Worker /api/chat 404`, '스테이징 Worker 라우팅 미설정 — Paddle 범위 외');
     } else {
         const body = await r.text().catch(() => '');
         fail(`[${u.plan}] Worker 응답 ${r.status}`, body.slice(0, 100));
@@ -574,6 +576,13 @@ section('Phase G: Customer Portal (paddle_customer_id 필요)');
             fail('G-1. Customer Portal 404 — paddle_customer_id 미저장', d.error);
         } else if (r.status === 503) {
             fail('G-1. Customer Portal 503 — Paddle 환경변수 미설정');
+        } else if (r.status === 502) {
+            const d = await r.json().catch(() => ({}));
+            if (d.error === 'paddle_api_error') {
+                skip('G-1. Customer Portal', 'Sandbox API에 가짜 customer_id 미존재 — 브라우저 결제 후 재검증 필요');
+            } else {
+                fail(`G-1. Customer Portal ${r.status}`, JSON.stringify(d));
+            }
         } else {
             const d = await r.json().catch(() => ({}));
             fail(`G-1. Customer Portal ${r.status}`, JSON.stringify(d));

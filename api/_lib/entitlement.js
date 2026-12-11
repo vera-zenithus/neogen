@@ -166,20 +166,32 @@ export function applyAppEntitlementInTx(tx, userRef, {
     }, { merge: true });
 }
 
-// 앱 구독 만료/취소 반영 (트랜잭션 안)
+// 앱/웹 구독 만료/취소 반영 (트랜잭션 안)
+// - 웹 만료 시: iOS/Android 활성 여부로 plan 유지 결정 (웹 자신은 이미 만료)
+// - 앱 만료 시: 웹 활성 여부로 plan 유지 결정
 export function expireAppEntitlementInTx(tx, userRef, { provider, currentData }) {
     const field = entitlementField(provider);
 
-    // 웹 구독이 아직 살아 있으면 plan='pro' 유지
-    const webEnt = currentData?.web_entitlement;
-    const webActive = webEnt?.status === 'active' && !isExpired(webEnt?.expires_at);
+    let keepPlan = false;
+    if (field === 'web_entitlement') {
+        // 웹 취소/만료 → iOS·Android 중 활성 구독이 있으면 plan 유지
+        const iosActive = currentData?.ios_entitlement?.status === 'active'
+            && !isExpired(currentData?.ios_entitlement?.expires_at);
+        const andActive = currentData?.android_entitlement?.status === 'active'
+            && !isExpired(currentData?.android_entitlement?.expires_at);
+        keepPlan = iosActive || andActive;
+    } else {
+        // iOS/Android 만료 → 웹 구독이 아직 살아 있으면 plan 유지
+        const webEnt = currentData?.web_entitlement;
+        keepPlan = webEnt?.status === 'active' && !isExpired(webEnt?.expires_at);
+    }
 
     tx.set(userRef, {
         [field]: {
             status: 'expired',
             updated_at: admin.firestore.FieldValue.serverTimestamp(),
         },
-        ...(webActive ? {} : { plan: 'free', plan_expires_at: admin.firestore.FieldValue.delete() }),
+        ...(keepPlan ? {} : { plan: 'free', plan_expires_at: admin.firestore.FieldValue.delete() }),
     }, { merge: true });
 }
 

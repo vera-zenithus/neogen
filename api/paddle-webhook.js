@@ -183,11 +183,13 @@ export default async function handler(req, res) {
                 });
             });
 
-            // paddle_customer_id Firestore 저장 (Portal 접근용)
-            if (data.customer_id) {
+            // paddle_customer_id / paddle_subscription_id Firestore 저장 (Portal 접근용)
+            const userExtra = {};
+            if (data.customer_id)    userExtra.paddle_customer_id    = data.customer_id;
+            if (data.subscription_id) userExtra.paddle_subscription_id = data.subscription_id;
+            if (Object.keys(userExtra).length) {
                 await db.collection('users').doc(uid).set(
-                    { paddle_customer_id: data.customer_id,
-                      updated_at: admin.firestore.FieldValue.serverTimestamp() },
+                    { ...userExtra, updated_at: admin.firestore.FieldValue.serverTimestamp() },
                     { merge: true },
                 ).catch(() => {});
             }
