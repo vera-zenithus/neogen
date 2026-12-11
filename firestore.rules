@@ -5,10 +5,17 @@ service cloud.firestore {
     // 결제·플랜 관련 필드는 서버(Admin SDK)만 쓸 수 있다.
     // Admin SDK는 보안 규칙을 거치지 않으므로 아래 제한은 클라이언트에만 적용된다.
     function billingFields() {
-      return ['plan', 'status', 'plan_expires_at', 'payment_provider',
-              'paddle_subscription_id', 'next_billing_date',
-              'last_order_id', 'last_payment_key',
+      // 주의: 'plan'은 여기서 제외 — create 규칙이 plan == 'free' 를 별도로 검증하므로
+      // billingFields에 'plan'을 포함하면 create 규칙에서 모순(plan==free이면서 plan 필드 금지)이 생긴다.
+      return ['plan_expires_at', 'payment_provider',
+              'paddle_subscription_id', 'paddle_customer_id',
+              'paddle_subscription_status', 'paddle_last_subscription_event_at',
+              'next_billing_date', 'last_order_id', 'last_payment_key',
               'web_entitlement', 'ios_entitlement', 'android_entitlement'];
+    }
+    // update 전용: plan 변경도 차단
+    function billingFieldsWithPlan() {
+      return billingFields().concat(['plan']);
     }
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId;
@@ -26,10 +33,12 @@ service cloud.firestore {
       allow create: if isOwner(userId) && isVerified()
         && request.resource.data.plan == 'free'
         && !request.resource.data.keys().hasAny(billingFields());
-      // 수정: 결제 관련 필드는 건드릴 수 없음
+      // 수정: 결제 관련 필드 및 plan 변경 불가
       allow update: if isOwner(userId) && isVerified()
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(billingFields());
-      allow delete: if isOwner(userId);
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(billingFieldsWithPlan());
+      // 삭제: Pro 활성 중 클라이언트 삭제 차단 (서버 Admin SDK는 규칙 우회)
+      allow delete: if isOwner(userId)
+        && !(resource.data.get('plan', 'free') == 'pro');
     }
 
     match /userData/{userId} {
@@ -44,6 +53,16 @@ service cloud.firestore {
 
     // Paddle 웹훅 중복 방지 로그: 클라이언트 접근 금지 (Admin SDK 전용)
     match /paddle_notification_log/{notificationId} {
+      allow read, write: if false;
+    }
+
+    // Paddle 체크아웃 세션: 클라이언트 접근 금지 (서버 전용)
+    match /checkout_sessions/{sessionId} {
+      allow read, write: if false;
+    }
+
+    // 런타임 설정 (판매 킬스위치 등): 클라이언트 접근 금지
+    match /config/{docId} {
       allow read, write: if false;
     }
   }

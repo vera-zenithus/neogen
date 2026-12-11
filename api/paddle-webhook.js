@@ -7,15 +7,19 @@
 //           subscription.resumed, subscription.past_due,
 //           adjustment.created, adjustment.updated, transaction.payment_failed
 //
-// 서명 형식: Paddle-Signature: ts={unix};h1={hex}
-//   서명 대상: "{ts}:{rawBody}"
-//   알고리즘: HMAC-SHA256 → hex
-// 환경변수: PADDLE_WEBHOOK_SECRET, PADDLE_ENVIRONMENT
+// 보안 모델:
+//   - Pro 부여 근거: checkout_sessions/{sessionId} (서버 생성, uid/plan 서버 검증)
+//   - 클라이언트 custom_data.uid/plan 신뢰 금지
+//   - allowedPriceIds 미설정 시 모든 거래 차단 (fail-closed)
+//   - customer_id/subscription_id는 거래 검증 성공 시에만 원자적으로 저장
 //
-// Pro 권한 부여: transaction.completed 이벤트만 (클라이언트 checkout.completed 이벤트 단독 금지)
-// 멱등성: notification_id 기반 (Read-first / Write-after 처리 완료 후 기록)
-// 이벤트 순서: paddle_last_subscription_event_at 기반 (오래된 이벤트 역전 방지)
-// custom_data.uid 검증: Firestore 저장 paddle_customer_id 교차확인
+// 멱등성:
+//   - notification_id 기반 원자적 선점 (Firestore transaction claim)
+//   - 처리 상태: processing → done | failed
+//   - 실패 후 Paddle 재시도 허용 (failed 상태 재처리 가능)
+//
+// 이벤트 순서:
+//   - paddle_last_subscription_event_at (users 루트 필드) 기반 역전 방지
 
 export const config = { api: { bodyParser: false } };
 
@@ -59,18 +63,102 @@ function verifyPaddleSignature(sigHeader, rawBody) {
     return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(h1));
 }
 
-// occurred_at 문자열 → 밀리초 (파싱 실패 시 null)
 function parseEventMs(occurred_at) {
     if (!occurred_at) return null;
     const ms = new Date(occurred_at).getTime();
     return isNaN(ms) ? null : ms;
 }
 
-// uid 역조회: custom_data.uid 우선 → 없으면 paddle_subscription_id로 Firestore 조회
-async function resolveUid(data) {
-    const uid = data?.custom_data?.uid;
-    if (uid) return uid;
-    const subId = data?.id || data?.subscription_id;
+// ── notification_id 원자적 선점 ──────────────────────────────
+// TOCTOU 경쟁 방지: Firestore 트랜잭션으로 'processing' 상태를 원자적으로 선점.
+// 처리 완료 후 → 'done' / 처리 실패 후 → 'failed' (Paddle 재시도 허용)
+async function claimNotification(notifRef, event_type, eventOccurredAt) {
+    if (!notifRef) return { claimed: true };
+    try {
+        await db.runTransaction(async (tx) => {
+            const snap = await tx.get(notifRef);
+            if (snap.exists) {
+                const d = snap.data();
+                if (d.status === 'done') {
+                    throw Object.assign(new Error('SKIP'), { code: 'DUPLICATE' });
+                }
+                if (d.status === 'processing') {
+                    // 10분 이내 처리 중 → 중복 거부 (동시 요청 제어)
+                    const startedMs = d.started_at?.toMillis?.() ?? 0;
+                    if (Date.now() - startedMs < 10 * 60 * 1000) {
+                        throw Object.assign(new Error('SKIP'), { code: 'IN_PROGRESS' });
+                    }
+                    // 10분 초과 → 처리 실패로 간주, 재시도 허용 (fall through)
+                }
+                // status === 'failed' or stale 'processing' → 재처리 허용
+            }
+            tx.set(notifRef, {
+                status: 'processing',
+                event_type,
+                occurred_at: eventOccurredAt,
+                started_at: admin.firestore.FieldValue.serverTimestamp(),
+            });
+        });
+        return { claimed: true };
+    } catch (e) {
+        if (e.code === 'DUPLICATE')    return { claimed: false, reason: 'duplicate' };
+        if (e.code === 'IN_PROGRESS')  return { claimed: false, reason: 'in_progress' };
+        // Firestore 오류 → fail-open (처리 차단보다 이벤트 손실 방지 우선)
+        console.warn('[paddle-webhook] notification claim error:', e.message);
+        return { claimed: true };
+    }
+}
+
+// ── 거래 컨텍스트 조회 ──────────────────────────────
+// transaction.completed uid 확인 우선순위:
+//   1순위: checkout_sessions/{session_id} — 서버 생성·검증된 uid/plan/priceId
+//   2순위: subscription_id → orders — 자동갱신 처리
+//   3순위: custom_data.uid — 레거시 (pre-session, staging 한정)
+async function resolveTransactionContext(data) {
+    const sessionId = data?.custom_data?.session_id;
+    const subId     = data?.subscription_id;
+
+    if (sessionId) {
+        const sessionRef  = db.collection('checkout_sessions').doc(sessionId);
+        const sessionSnap = await sessionRef.get();
+        if (sessionSnap.exists) {
+            const session = sessionSnap.data();
+            if (session.status === 'used') {
+                // 웹훅 재전송(retry)에 대한 멱등 처리 — 세션 uid 반환, 재마킹 없음
+                return { uid: session.uid, plan: session.plan, priceId: session.priceId, sessionRef: null };
+            }
+            const expMs = session.expires_at?.toDate?.()?.getTime?.() ?? 0;
+            if (expMs < Date.now()) {
+                // 세션 만료 — 자동갱신(subscription_id)이 있으면 허용, 없으면 거부
+                if (subId) {
+                    const uid = await resolveUidFromSubscription(subId);
+                    if (uid) return { uid, plan: null, priceId: null, sessionRef: null };
+                }
+                console.error('[paddle-webhook] session expired and no known subscription', sessionId);
+                return null;
+            }
+            return { uid: session.uid, plan: session.plan, priceId: session.priceId, sessionRef };
+        }
+        // session_id가 있으나 Firestore에 없음 → 갱신 거래 가능성, subscription_id 조회
+    }
+
+    // 자동갱신: subscription_id → orders 컬렉션에서 uid 조회
+    if (subId) {
+        const uid = await resolveUidFromSubscription(subId);
+        if (uid) return { uid, plan: null, priceId: null, sessionRef: null };
+    }
+
+    // 레거시: custom_data.uid (pre-session 시대, staging 한정 — 프로덕션 사용 금지)
+    const legacyUid = data?.custom_data?.uid;
+    if (legacyUid) {
+        console.warn('[paddle-webhook] LEGACY uid from custom_data — not for production use:', legacyUid);
+        return { uid: legacyUid, plan: data?.custom_data?.plan || null, priceId: null, sessionRef: null };
+    }
+
+    return null;
+}
+
+async function resolveUidFromSubscription(subId) {
     if (!subId) return null;
     try {
         const q = await db.collection('orders')
@@ -85,7 +173,15 @@ async function resolveUid(data) {
     }
 }
 
-// adjustment용 uid 역조회: transaction_id → orders/{PAD-txId} → uid
+// 구독/adjustment용 uid 역조회: custom_data.uid → 없으면 subscription_id → orders
+async function resolveUid(data) {
+    const uid = data?.custom_data?.uid;
+    if (uid) return uid;
+    const subId = data?.id || data?.subscription_id;
+    return resolveUidFromSubscription(subId);
+}
+
+// adjustment용 uid: transaction_id → orders/{PAD-txId}
 async function resolveUidFromTransactionId(transactionId) {
     if (!transactionId) return null;
     try {
@@ -102,31 +198,24 @@ function resolvePlanExpiry(data, plan) {
         const d = new Date(endsAt);
         if (!isNaN(d.getTime())) return d;
     }
-    const unit  = plan === 'pro_yearly' ? 'year' : 'month';
+    const unit = plan === 'pro_yearly' ? 'year' : 'month';
     return addCalendarPeriod(new Date(), unit, 1);
 }
 
 // ── 환불/차지백 처리 ──────────────────────────────────────────────
 
-// 전액 환불 승인: 현재 결제 기간의 주문이면 Pro 회수, 과거 기간이면 로그만
 async function handleApprovedFullRefund(uid, transactionId) {
     const userRef = db.collection('users').doc(uid);
     await db.runTransaction(async (tx) => {
         const snap = await tx.get(userRef);
         if (!snap.exists) return;
         const currentData = snap.data();
-
-        // 환불 대상 거래가 현재 구독 기간의 주문인지 확인
         const lastOrderId   = currentData?.web_entitlement?.last_order_id;
         const refundOrderId = transactionId ? `PAD-${transactionId}` : null;
-
         if (refundOrderId && lastOrderId && refundOrderId !== lastOrderId) {
-            // 과거 거래 환불 — 현재 유효한 구독 권한 유지
             console.info('[paddle-webhook] past-period full refund, subscription preserved', uid, transactionId);
             return;
         }
-
-        // 현재 기간 환불 또는 거래 ID 미상 → Pro 회수
         expireAppEntitlementInTx(tx, userRef, { provider: 'web', currentData });
         tx.set(userRef, {
             paddle_subscription_status: 'refunded',
@@ -136,7 +225,6 @@ async function handleApprovedFullRefund(uid, transactionId) {
     await clearKvPlan(uid).catch(() => {});
 }
 
-// 차지백 승인: 기간 무관 즉시 Pro 회수
 async function handleApprovedChargeback(uid) {
     const userRef = db.collection('users').doc(uid);
     await db.runTransaction(async (tx) => {
@@ -175,89 +263,108 @@ export default async function handler(req, res) {
     const { event_type, data } = event || {};
     if (!event_type || !data) return res.status(400).json({ error: 'bad_payload' });
 
-    // Sandbox 이벤트가 운영 권한에 영향 금지
     if (process.env.NODE_ENV === 'production' && process.env.PADDLE_ENVIRONMENT !== 'sandbox'
         && event?.origin === 'sandbox') {
         return res.status(200).json({ ok: true, skipped: 'sandbox_in_production' });
     }
 
-    // notification_id 멱등성: READ FIRST, WRITE AFTER (선점 기록 금지)
-    // 처리 완료 전 기록하면 Paddle 재시도가 "중복"으로 오인되어 정상 처리가 누락된다.
-    const notificationId   = event?.notification_id;
-    const eventOccurredAt  = event?.occurred_at || null;
+    // notification_id 원자적 선점 (TOCTOU 경쟁 방지)
+    const notificationId  = event?.notification_id;
+    const eventOccurredAt = event?.occurred_at || null;
     let notifRef = null;
     if (notificationId) {
         notifRef = db.collection('paddle_notification_log').doc(notificationId);
-        try {
-            if ((await notifRef.get()).exists) {
-                return res.status(200).json({ ok: true, skipped: 'duplicate_notification' });
-            }
-        } catch { /* Firestore 오류 — 중복 체크 실패 시에도 처리 계속 */ }
+        const { claimed, reason } = await claimNotification(notifRef, event_type, eventOccurredAt);
+        if (!claimed) {
+            return res.status(200).json({ ok: true, skipped: `notification_${reason}` });
+        }
     }
 
     try {
-        // ── transaction.completed ── Pro 권한 부여 (최초 결제 + 자동 갱신)
+        // ── transaction.completed ── Pro 권한 부여
         if (event_type === 'transaction.completed') {
-            const uid = await resolveUid(data);
-            if (!uid) {
-                console.warn('[paddle-webhook] no uid for transaction', data?.id);
-                return res.status(200).json({ ok: true, skipped: 'no_uid' });
-            }
-
-            const plan = data?.custom_data?.plan || 'pro_monthly';
             const txId = data?.id;
             if (!txId) return res.status(200).json({ ok: true, skipped: 'no_txn_id' });
 
-            // 허용된 가격 ID (서버 환경변수 기준 — 클라이언트 전달값 신뢰 금지)
+            // allowedPriceIds 미설정 시 모든 거래 차단 (fail-closed)
             const allowedPriceIds = [
                 process.env.PADDLE_PRICE_PRO_MONTHLY || '',
                 process.env.PADDLE_PRICE_PRO_YEARLY  || '',
             ].filter(Boolean);
+            if (allowedPriceIds.length === 0) {
+                console.error('[paddle-webhook] PADDLE_PRICE_PRO_* not configured — blocking all transactions');
+                return res.status(200).json({ ok: true, skipped: 'price_ids_not_configured' });
+            }
+
+            // 거래 컨텍스트: session_id(신규) → subscription_id(갱신) → legacy uid
+            const ctx = await resolveTransactionContext(data);
+            if (!ctx) {
+                console.warn('[paddle-webhook] no uid context for transaction', txId);
+                return res.status(200).json({ ok: true, skipped: 'no_uid_context' });
+            }
+            const { uid, plan: ctxPlan, priceId: ctxPriceId, sessionRef } = ctx;
+
+            // 플랜 판별: 세션에서 없으면 items에서 추론
+            const yearlyId = process.env.PADDLE_PRICE_PRO_YEARLY || '';
+            const resolvedPlan = ctxPlan
+                || ((data?.items || []).some(i => i?.price?.id === yearlyId)
+                    ? 'pro_yearly' : 'pro_monthly');
+
+            // 아이템 검증: 세션 priceId 있으면 정확히 일치, 없으면 allowedPriceIds 중 하나
+            const txItems = data?.items || [];
+            const hasValidItem = txItems.some((item) => {
+                const pid = item?.price?.id;
+                const qty = Number(item?.quantity);
+                return ctxPriceId
+                    ? pid === ctxPriceId && qty === 1
+                    : allowedPriceIds.includes(pid) && qty === 1;
+            });
+            if (!hasValidItem) {
+                console.error('[paddle-webhook] transaction items invalid', txId,
+                    txItems.map(i => ({ price: i?.price?.id, qty: i?.quantity })));
+                return res.status(200).json({ ok: true, skipped: 'invalid_items' });
+            }
 
             const userRef  = db.collection('users').doc(uid);
             const orderRef = db.collection('orders').doc(`PAD-${txId}`);
             let proExpires;
 
             await db.runTransaction(async (tx) => {
-                // 모든 Read는 Write 이전에 수행
-                const [orderSnap, userSnap] = await Promise.all([
-                    tx.get(orderRef),
-                    tx.get(userRef),
-                ]);
-                if (orderSnap.exists) return; // 중복 수신 방지
+                // 모든 Read는 Write 이전에
+                const reads = [tx.get(orderRef), tx.get(userRef)];
+                if (sessionRef) reads.push(tx.get(sessionRef));
+                const [orderSnap, userSnap, sessionSnap] = await Promise.all(reads);
 
-                // ── 서버 측 가격 ID + 수량 검증 ──
-                // quantity:1 하드코딩은 클라이언트 제한일 뿐 — 서버에서 Paddle이 반환한
-                // 실제 거래 items를 기준으로 검증한다.
-                if (allowedPriceIds.length > 0) {
-                    const txItems = data?.items || [];
-                    const hasValidItem = txItems.some((item) =>
-                        allowedPriceIds.includes(item?.price?.id) &&
-                        Number(item?.quantity) === 1
-                    );
-                    if (!hasValidItem) {
-                        console.error('[paddle-webhook] transaction items invalid, skipping', txId,
-                            txItems.map((i) => ({ price: i?.price?.id, qty: i?.quantity })));
-                        return; // 트랜잭션 중단 — Pro 미부여
+                if (orderSnap.exists) return; // 중복 거래 차단
+
+                // 세션 최종 검증 (트랜잭션 안에서 원자적 확인)
+                if (sessionRef && sessionSnap) {
+                    const session = sessionSnap.data();
+                    if (!session || session.status !== 'pending') {
+                        console.error('[paddle-webhook] session status invalid in tx', uid, session?.status);
+                        return;
+                    }
+                    const expMs = session.expires_at?.toDate?.()?.getTime?.() ?? 0;
+                    if (expMs < Date.now()) {
+                        console.error('[paddle-webhook] session expired in tx', uid);
+                        return;
                     }
                 }
 
-                // ── paddle_customer_id 교차 검증 (custom_data.uid 위변조 방지) ──
-                // 이미 구독 이력이 있는 사용자의 경우 Firestore에 저장된 paddle_customer_id와
-                // 웹훅 customer_id가 반드시 일치해야 한다.
+                // paddle_customer_id 교차 검증: 기존 구독자는 customer_id가 반드시 일치해야 함
                 if (data?.customer_id && userSnap.exists) {
                     const storedCid = userSnap.data()?.paddle_customer_id;
                     if (storedCid && storedCid !== data.customer_id) {
-                        console.error('[paddle-webhook] customer_id mismatch, refusing Pro grant',
-                            { uid, stored: storedCid, webhook: data.customer_id });
-                        return; // 트랜잭션 중단
+                        console.error('[paddle-webhook] customer_id mismatch', { uid, stored: storedCid, webhook: data.customer_id });
+                        return;
                     }
                 }
 
+                // Order 문서 생성 (pending → applyPaidOrder가 done으로 업데이트)
                 tx.set(orderRef, {
                     uid,
                     provider:               'paddle',
-                    plan,
+                    plan:                   resolvedPlan,
                     paddle_subscription_id: data.subscription_id || null,
                     paddle_customer_id:     data.customer_id || null,
                     paddle_transaction_id:  txId,
@@ -267,9 +374,21 @@ export default async function handler(req, res) {
                     createdAt: admin.firestore.FieldValue.serverTimestamp(),
                 });
 
-                proExpires = resolvePlanExpiry(data, plan);
-                await applyPaidOrder(tx, {
-                    uid, plan, orderRef, provider: 'paddle',
+                // 세션 사용 완료 마킹 (Pro 부여와 원자적)
+                if (sessionRef) {
+                    tx.update(sessionRef, {
+                        status:  'used',
+                        used_at: admin.firestore.FieldValue.serverTimestamp(),
+                    });
+                }
+
+                // Pro 부여 + customer_id/subscription_id를 단일 tx.set에서 원자적으로 저장
+                // 검증 실패 시 이 블록에 도달하지 않으므로 고객 ID 오염 없음
+                proExpires = await applyPaidOrder(tx, {
+                    uid,
+                    plan: resolvedPlan,
+                    orderRef,
+                    provider: 'paddle',
                     cachedUserSnap: userSnap,
                     extra: {
                         paddleSubscriptionId: data.subscription_id || null,
@@ -277,18 +396,15 @@ export default async function handler(req, res) {
                         paddleTransactionId:  txId,
                         paidAt: admin.firestore.FieldValue.serverTimestamp(),
                     },
+                    // userExtra는 applyWebEntitlementInTx를 통해 사용자 문서의 단일 tx.set에 포함
+                    userExtra: {
+                        ...(data.customer_id     ? { paddle_customer_id:     data.customer_id }     : {}),
+                        ...(data.subscription_id ? { paddle_subscription_id: data.subscription_id } : {}),
+                        updated_at: admin.firestore.FieldValue.serverTimestamp(),
+                    },
                 });
             });
 
-            const userExtra = {};
-            if (data.customer_id)     userExtra.paddle_customer_id    = data.customer_id;
-            if (data.subscription_id) userExtra.paddle_subscription_id = data.subscription_id;
-            if (Object.keys(userExtra).length) {
-                await db.collection('users').doc(uid).set(
-                    { ...userExtra, updated_at: admin.firestore.FieldValue.serverTimestamp() },
-                    { merge: true },
-                ).catch(() => {});
-            }
             if (proExpires) await writeKvPlan(uid, 'pro', proExpires).catch(() => {});
         }
 
@@ -304,8 +420,7 @@ export default async function handler(req, res) {
             }
         }
 
-        // ── subscription.canceled ──
-        // 잔여 결제기간 보장: 취소 예약 후 expires_at 도래까지 cancel_scheduled(=active)
+        // ── subscription.canceled ── 잔여 결제기간 보장
         else if (event_type === 'subscription.canceled') {
             const uid = await resolveUid(data);
             if (!uid) return res.status(200).json({ ok: true, skipped: 'no_uid' });
@@ -317,7 +432,6 @@ export default async function handler(req, res) {
                 if (!snap.exists) return;
                 const currentData = snap.data();
 
-                // occurred_at 역전 방지
                 const lastMs = currentData?.paddle_last_subscription_event_at
                     ?.toDate?.()?.getTime?.() ?? 0;
                 if (eventMs && eventMs < lastMs) {
@@ -325,7 +439,7 @@ export default async function handler(req, res) {
                     return;
                 }
 
-                const webEnt = currentData?.web_entitlement;
+                const webEnt    = currentData?.web_entitlement;
                 const expiresMs = webEnt?.expires_at?.toDate?.()?.getTime?.()
                     ?? (webEnt?.expires_at ? Number(webEnt.expires_at) : 0);
                 const hasRemainingTime = expiresMs > Date.now();
@@ -360,7 +474,7 @@ export default async function handler(req, res) {
             });
         }
 
-        // ── subscription.paused ── 결제 실패로 일시정지 → Pro 회수
+        // ── subscription.paused ──
         else if (event_type === 'subscription.paused') {
             const uid = await resolveUid(data);
             if (!uid) return res.status(200).json({ ok: true, skipped: 'no_uid' });
@@ -391,7 +505,7 @@ export default async function handler(req, res) {
             await clearKvPlan(uid).catch(() => {});
         }
 
-        // ── subscription.resumed ── 재개 (갱신 transaction.completed와 함께 발생)
+        // ── subscription.resumed ──
         else if (event_type === 'subscription.resumed') {
             const uid = await resolveUid(data);
             if (uid) {
@@ -404,7 +518,7 @@ export default async function handler(req, res) {
             }
         }
 
-        // ── subscription.past_due ── 연체 → Pro 회수
+        // ── subscription.past_due ──
         else if (event_type === 'subscription.past_due') {
             const uid = await resolveUid(data);
             if (!uid) return res.status(200).json({ ok: true, skipped: 'no_uid' });
@@ -435,7 +549,7 @@ export default async function handler(req, res) {
             await clearKvPlan(uid).catch(() => {});
         }
 
-        // ── subscription.updated ── 취소 예약 해제 / 플랜 변경 등
+        // ── subscription.updated ──
         else if (event_type === 'subscription.updated') {
             const uid = await resolveUid(data);
             if (uid) {
@@ -454,7 +568,6 @@ export default async function handler(req, res) {
                     }
 
                     const webEnt = currentData?.web_entitlement;
-                    // 취소 예약 해제: cancel_scheduled → active
                     if (data?.status === 'active' && data?.scheduled_change === null
                         && webEnt?.status === 'cancel_scheduled') {
                         tx.set(userRef, {
@@ -473,7 +586,6 @@ export default async function handler(req, res) {
                             updated_at: admin.firestore.FieldValue.serverTimestamp(),
                         }, { merge: true });
                     } else {
-                        // 상태 동기화 로그
                         tx.set(userRef, {
                             paddle_subscription_status: data?.status || null,
                             paddle_last_subscription_event_at: eventMs
@@ -487,75 +599,52 @@ export default async function handler(req, res) {
         }
 
         // ── adjustment.created / adjustment.updated ──
-        // Paddle adjustment 스키마:
-        //   action: 'refund' | 'credit' | 'chargeback' | 'chargeback_warning' | 'chargeback_reverse'
-        //   status: 'pending_approval' | 'approved' | 'rejected'
-        //   type:   'full' | 'partial'  (refund/credit에만 적용)
-        //   transaction_id: 환불 대상 거래 ID
         else if (event_type === 'adjustment.created' || event_type === 'adjustment.updated') {
-            const adjId     = data?.id || null;
-            const action    = data?.action   || null;  // 환불 종류
-            const adjStatus = data?.status   || null;  // 처리 상태
-            const adjType   = data?.type     || null;  // 'full' | 'partial'
+            const adjId     = data?.id     || null;
+            const action    = data?.action  || null;
+            const adjStatus = data?.status  || null;
+            const adjType   = data?.type    || null;
             const txnId     = data?.transaction_id || null;
 
-            // uid: transaction_id → orders 조회 우선, 없으면 subscription/custom_data 조회
             const uid = txnId
                 ? (await resolveUidFromTransactionId(txnId)) || (await resolveUid(data))
                 : await resolveUid(data);
 
             if (uid && adjId) {
                 await db.collection('orders').doc(`PAD-ADJ-${adjId}`).set({
-                    uid,
-                    provider:             'paddle',
-                    event_type,
+                    uid, provider: 'paddle', event_type,
                     paddle_adjustment_id: adjId,
-                    action,
-                    adjustment_status:    adjStatus,
-                    adjustment_type:      adjType,
-                    transaction_id:       txnId || null,
+                    action, adjustment_status: adjStatus, adjustment_type: adjType,
+                    transaction_id: txnId || null,
                     createdAt: admin.firestore.FieldValue.serverTimestamp(),
                 }, { merge: true }).catch(() => {});
 
-                // 승인된 이벤트만 권한 처리
                 if (adjStatus === 'approved') {
-                    if (action === 'refund') {
-                        if (adjType === 'full') {
-                            // 전액 환불: 현재 기간 주문이면 Pro 회수, 과거 기간이면 유지
-                            await handleApprovedFullRefund(uid, txnId);
-                        }
-                        // 부분 환불: 구독 권한 변경 없음 (로그만)
+                    if (action === 'refund' && adjType === 'full') {
+                        await handleApprovedFullRefund(uid, txnId);
                     } else if (action === 'chargeback') {
-                        // 차지백 승인: 기간 무관 즉시 Pro 회수
                         await handleApprovedChargeback(uid);
                     }
-                    // chargeback_warning: 로그만 (아직 확정되지 않음)
-                    // chargeback_reverse: 차지백 취소 → 별도 복구 로직 추가 시 구현
-                    // credit: 로그만
                 }
             }
         }
 
-        // ── transaction.payment_failed ── 결제 실패 로그
+        // ── transaction.payment_failed ──
         else if (event_type === 'transaction.payment_failed') {
             const uid = await resolveUid(data);
             if (uid && data?.id) {
                 await db.collection('orders').doc(`PAD-FAIL-${data.id}`).set({
-                    uid,
-                    provider: 'paddle',
-                    status: 'payment_failed',
+                    uid, provider: 'paddle', status: 'payment_failed',
                     paddle_transaction_id: data.id,
                     createdAt: admin.firestore.FieldValue.serverTimestamp(),
                 }).catch(() => {});
             }
         }
 
-        // 처리 완료 후 notification_id 기록 (Paddle 재시도 중복 방지)
-        // 처리 성공 이후에만 기록하여 처리 실패 시 Paddle의 정상 재시도를 허용한다.
+        // 처리 완료 — notification_id 상태를 'done'으로 업데이트
         if (notifRef) {
-            notifRef.set({
-                event_type,
-                occurred_at: eventOccurredAt,
+            notifRef.update({
+                status: 'done',
                 processed_at: admin.firestore.FieldValue.serverTimestamp(),
             }).catch(() => {});
         }
@@ -563,6 +652,14 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true });
     } catch (e) {
         console.error('[paddle-webhook]', e);
-        return res.status(500).json({ error: 'internal' }); // Paddle이 재시도
+        // 처리 실패 — notification_id를 'failed'로 마킹 (Paddle 재시도 허용)
+        if (notifRef) {
+            notifRef.update({
+                status: 'failed',
+                error: String(e?.message || e).slice(0, 200),
+                failed_at: admin.firestore.FieldValue.serverTimestamp(),
+            }).catch(() => {});
+        }
+        return res.status(500).json({ error: 'internal' });
     }
 }

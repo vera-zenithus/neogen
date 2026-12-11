@@ -22,9 +22,10 @@ export default function handler(req, res) {
     const paddleYearlyId  = process.env.PADDLE_PRICE_PRO_YEARLY  || '';
     const tossClientKey   = process.env.TOSS_CLIENT_KEY || '';
 
-    // 서버 측 판매 활성화 스위치 — SALES_ENABLED=false 로 배포 없이 판매 중단 가능.
-    // 기본값 true (환경변수 미설정 = 활성화).
-    const salesEnabled = process.env.SALES_ENABLED !== 'false';
+    // 서버 측 판매 활성화 스위치 — 기본값 false(fail-closed).
+    // 명시적으로 SALES_ENABLED=true 를 설정해야만 판매 활성화.
+    // 런타임 즉시 중단은 Firestore config/sales.enabled=false 사용 (salesControl.js).
+    const salesEnabled = process.env.SALES_ENABLED === 'true';
 
     // 발신 국가 코드 (Vercel 헤더) — Paddle PricePreview용
     const countryCode = req.headers['x-vercel-ip-country'] || '';

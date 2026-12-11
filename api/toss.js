@@ -4,6 +4,7 @@
 
 import crypto from 'crypto';
 import { db, admin, PLANS, applyCors, requireUser, addCalendarPeriod } from './_lib/firebaseAdmin.js';
+import { isSalesEnabled } from './_lib/salesControl.js';
 import { writeKvPlan } from './_lib/kvHelper.js';
 import { applyWebEntitlementInTx, recalcPlanFromOrders } from './_lib/entitlement.js';
 
@@ -12,6 +13,10 @@ const TOSS_CONFIRM_URL = 'https://api.tosspayments.com/v1/payments/confirm';
 // ── 주문 생성 (구: toss-create-order) ──────────────────────────────
 async function handleCreateOrder(req, res) {
     if (req.method !== 'POST') return res.status(405).end();
+
+    if (!(await isSalesEnabled())) {
+        return res.status(503).json({ error: 'sales_disabled' });
+    }
 
     const user = await requireUser(req);
     if (!user) return res.status(401).json({ error: '로그인이 필요합니다.' });

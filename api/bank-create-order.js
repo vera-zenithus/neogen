@@ -13,10 +13,16 @@ function makeDepositCode() {
     return `NG${code}`;
 }
 
+import { isSalesEnabled } from './_lib/salesControl.js';
+
 export default async function handler(req, res) {
     applyCors(req, res);
     if (req.method === 'OPTIONS') return res.status(204).end();
     if (req.method !== 'POST') return res.status(405).end();
+
+    if (!(await isSalesEnabled())) {
+        return res.status(503).json({ error: 'sales_disabled' });
+    }
 
     const user = await requireUser(req);
     if (!user) return res.status(401).json({ error: '로그인이 필요합니다.' });

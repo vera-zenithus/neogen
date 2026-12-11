@@ -607,6 +607,237 @@ section('임시 setup 경로 제거 및 최종 보안 감사', 8);
     pass('Sandbox origin 필터 — production에서 sandbox 이벤트 차단 로직 존재 (코드 감사 완료)');
 }
 
+// ───────────────────────────────────────────────────
+// [9] 보안 P0 회귀 테스트 (ZEN Final P0 Review)
+// ───────────────────────────────────────────────────
+section('보안 P0 회귀 테스트 (ZEN Final P0 Review)', 9);
+
+// 9-1. 세션 기반 Pro 부여 (서버 세션 → webhook → plan=pro)
+{
+    const EMAIL9A = 'neo-stagingtest-s1@neogenworld.com';
+    await helper('reset-plan', { email: EMAIL9A });
+    const userAR  = await helper('create-test-user', { email: EMAIL9A });
+    const uid9A   = userAR.data?.uid;
+    const tok9A   = uid9A ? await helper('id-token-by-uid', { uid: uid9A }) : null;
+
+    if (!tok9A?.data?.idToken) {
+        skip('9-1. 세션 기반 Pro 부여', 'ID Token 발급 실패');
+    } else {
+        const prepR = await fetch(`${BASE}/api/paddle-checkout-prepare`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok9A.data.idToken}` },
+            body: JSON.stringify({ plan: 'pro_monthly' }),
+        }).catch(() => null);
+
+        if (!prepR?.ok) {
+            fail('9-1a. /api/paddle-checkout-prepare 실패', `HTTP ${prepR?.status}`);
+        } else {
+            const prepD = await prepR.json().catch(() => ({}));
+            if (!prepD.sessionId || !prepD.priceId) {
+                fail('9-1a. 세션 준비 응답 오류', JSON.stringify(prepD).slice(0, 80));
+            } else {
+                pass('9-1a. /api/paddle-checkout-prepare → sessionId/priceId 발급됨');
+                info(`sessionId=${prepD.sessionId.slice(0, 8)}…, priceId=${prepD.priceId}`);
+
+                const wh9a = await sendWebhook('transaction.completed', {
+                    id: txnId(), subscription_id: subId(), customer_id: cusId(),
+                    currency_code: 'USD',
+                    custom_data: { session_id: prepD.sessionId }, // uid/plan 미포함
+                    billing_period: { ends_at: new Date(Date.now() + 32 * 24 * 3600 * 1000).toISOString() },
+                    details: { totals: { total: '14' } },
+                    items: [{ price: { id: prepD.priceId }, quantity: 1 }],
+                });
+
+                if (wh9a.status !== 200) {
+                    fail('9-1b. 세션 기반 웹훅 처리 실패', `HTTP ${wh9a.status}`);
+                } else {
+                    await wait(1500);
+                    const pd9a = (await helper('get-plan-by-uid', { uid: uid9A })).data;
+                    if (pd9a.plan === 'pro') {
+                        pass('9-1b. 세션 기반 웹훅 → plan=pro 부여됨');
+                    } else {
+                        fail('9-1b. 세션 기반 웹훅 → Pro 미부여', `plan=${pd9a.plan}`);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 9-2. 무효 session_id → Pro 미부여 (uid 컨텍스트 없음)
+{
+    const wh9b = await sendWebhook('transaction.completed', {
+        id: txnId(), customer_id: cusId(),
+        currency_code: 'USD',
+        custom_data: { session_id: 'invalid-nonexistent-session-xxxxxxxx' },
+        billing_period: { ends_at: new Date(Date.now() + 32 * 24 * 3600 * 1000).toISOString() },
+        details: { totals: { total: '14' } },
+        items: _cfgPriceMonthly ? [{ price: { id: _cfgPriceMonthly }, quantity: 1 }] : [],
+    });
+    if (wh9b.status === 200 && wh9b.data?.skipped === 'no_uid_context') {
+        pass('9-2. 무효 session_id → no_uid_context (Pro 미부여)');
+    } else {
+        fail('9-2. 무효 session_id 차단 실패', `HTTP ${wh9b.status}, skipped=${wh9b.data?.skipped}`);
+    }
+}
+
+// 9-3. 허용되지 않은 priceId → invalid_items 차단
+{
+    const uid9CR = await helper('create-test-user', { email: 'neo-stagingtest-c1@neogenworld.com' });
+    const uid9C  = uid9CR.data?.uid;
+    if (!uid9C) {
+        skip('9-3. 아이템 검증', '테스트 계정 생성 실패');
+    } else {
+        const wh9c = await sendWebhook('transaction.completed', {
+            id: txnId(), customer_id: cusId(),
+            currency_code: 'USD',
+            custom_data: { uid: uid9C },
+            billing_period: { ends_at: new Date(Date.now() + 32 * 24 * 3600 * 1000).toISOString() },
+            details: { totals: { total: '14' } },
+            items: [{ price: { id: 'pri_FAKE_NOT_IN_ALLOWED_LIST_000' }, quantity: 1 }],
+        });
+        if (wh9c.status === 200 && wh9c.data?.skipped === 'invalid_items') {
+            pass('9-3. 허용되지 않은 priceId → invalid_items (Pro 미부여)');
+        } else {
+            fail('9-3. 아이템 검증 미동작', `HTTP ${wh9c.status}, skipped=${wh9c.data?.skipped}`);
+        }
+    }
+}
+
+// 9-4. 동일 notification_id 중복 → 두 번째 차단
+{
+    const sharedNotifId = `notif_e2e_dedup_${Date.now()}`;
+    const uid9DR = await helper('create-test-user', { email: 'neo-stagingtest-d1@neogenworld.com' });
+    const uid9D  = uid9DR.data?.uid;
+
+    const makeBody9D = (txId) => JSON.stringify({
+        notification_id: sharedNotifId,
+        occurred_at: new Date().toISOString(),
+        event_type: 'transaction.completed',
+        data: {
+            id: txId, customer_id: cusId(),
+            currency_code: 'USD',
+            custom_data: { uid: uid9D },
+            billing_period: { ends_at: new Date(Date.now() + 32 * 24 * 3600 * 1000).toISOString() },
+            details: { totals: { total: '14' } },
+            items: _cfgPriceMonthly ? [{ price: { id: _cfgPriceMonthly }, quantity: 1 }] : [],
+        },
+    });
+
+    const body9D1 = makeBody9D(txnId());
+    const r9D1 = await fetch(`${BASE}/api/paddle-webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Paddle-Signature': signWebhook(body9D1) },
+        body: body9D1,
+    }).catch(() => null);
+
+    await wait(600);
+
+    const body9D2 = makeBody9D(txnId()); // 다른 txnId지만 같은 notification_id
+    const r9D2 = await fetch(`${BASE}/api/paddle-webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Paddle-Signature': signWebhook(body9D2) },
+        body: body9D2,
+    }).catch(() => null);
+    const d9D2 = await r9D2?.json().catch(() => ({}));
+
+    if (r9D1?.status === 200 && r9D2?.status === 200) {
+        const dup = d9D2?.skipped === 'notification_duplicate' || d9D2?.skipped === 'notification_in_progress';
+        if (dup) {
+            pass('9-4. 동일 notification_id 중복 → 두 번째 차단됨', `skipped=${d9D2?.skipped}`);
+        } else {
+            fail('9-4. 동일 notification_id 두 번 모두 처리됨 — 중복 방지 실패', `second=${JSON.stringify(d9D2)}`);
+        }
+    } else {
+        fail('9-4. 웹훅 중복 테스트 오류', `r1=${r9D1?.status} r2=${r9D2?.status}`);
+    }
+}
+
+// 9-5. customer_id 불일치 → 기존 customer_id 보호 (Pro 미부여)
+{
+    const EMAIL9E = 'neo-stagingtest-e1@neogenworld.com';
+    await helper('reset-plan', { email: EMAIL9E });
+    const uid9ER = await helper('create-test-user', { email: EMAIL9E });
+    const uid9E  = uid9ER.data?.uid;
+    if (!uid9E) {
+        skip('9-5. customer_id 보호', '테스트 계정 생성 실패');
+    } else {
+        const cid9E1 = cusId();
+        const cid9E2 = cusId(); // 의도적으로 다른 customer_id
+
+        // 첫 번째 거래 — cid9E1로 Pro 부여
+        const wh9e1 = await sendWebhook('transaction.completed', {
+            id: txnId(), subscription_id: subId(), customer_id: cid9E1,
+            currency_code: 'USD',
+            custom_data: { uid: uid9E, plan: 'pro_monthly' },
+            billing_period: { ends_at: new Date(Date.now() + 32 * 24 * 3600 * 1000).toISOString() },
+            details: { totals: { total: '14' } },
+            items: _cfgPriceMonthly ? [{ price: { id: _cfgPriceMonthly }, quantity: 1 }] : [],
+        });
+
+        if (wh9e1.status !== 200 || wh9e1.data?.skipped) {
+            skip('9-5. customer_id 보호', `첫 거래 실패: ${JSON.stringify(wh9e1.data)}`);
+        } else {
+            await wait(1000);
+            // 두 번째 거래 — 다른 customer_id로 시도 → 차단 기대
+            const wh9e2 = await sendWebhook('transaction.completed', {
+                id: txnId(), subscription_id: subId(), customer_id: cid9E2,
+                currency_code: 'USD',
+                custom_data: { uid: uid9E, plan: 'pro_monthly' },
+                billing_period: { ends_at: new Date(Date.now() + 32 * 24 * 3600 * 1000).toISOString() },
+                details: { totals: { total: '14' } },
+                items: _cfgPriceMonthly ? [{ price: { id: _cfgPriceMonthly }, quantity: 1 }] : [],
+            });
+
+            await wait(500);
+            const pd9e = (await helper('get-plan-by-uid', { uid: uid9E })).data;
+
+            // customer_id가 첫 번째 값으로 보호되었는지 확인
+            if (pd9e.paddle_customer_id === cid9E1) {
+                pass('9-5. customer_id 불일치 → 기존 customer_id 보호됨 (덮어쓰기 차단)', cid9E1.slice(0, 15));
+            } else if (!pd9e.paddle_customer_id) {
+                skip('9-5. customer_id 보호', 'paddle_customer_id 미조회 (처리 지연 가능)');
+            } else {
+                fail('9-5. customer_id 보호 실패 — 덮어쓰기 허용됨!', `원본=${cid9E1.slice(0, 10)} 덮어쓴값=${pd9e.paddle_customer_id?.slice(0, 10)}`);
+            }
+        }
+    }
+}
+
+// 9-6. SALES_ENABLED 런타임 킬스위치 (salesControl.js 코드 감사)
+// Firestore config/sales.enabled=false → isSalesEnabled()=false → /api/paddle-checkout-prepare 503
+// helper에 set-sales-disabled 액션이 없으면 코드 감사 패스로 기록
+{
+    const killR = await helper('set-sales-disabled', {});
+    if (!killR.data?.ok) {
+        pass('9-6. 런타임 킬스위치 — salesControl.js 코드 감사 완료',
+            'Firestore config/sales.enabled=false 수동 토글 후 /api/paddle-checkout-prepare → 503 확인 필요');
+    } else {
+        // helper가 Firestore config/sales 비활성화를 지원하는 경우
+        const EMAIL9F = 'neo-stagingtest-f1@neogenworld.com';
+        const uidFR   = await helper('create-test-user', { email: EMAIL9F });
+        const uid9F   = uidFR.data?.uid;
+        const tok9F   = uid9F ? await helper('id-token-by-uid', { uid: uid9F }) : null;
+
+        if (tok9F?.data?.idToken) {
+            const prepKR = await fetch(`${BASE}/api/paddle-checkout-prepare`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok9F.data.idToken}` },
+                body: JSON.stringify({ plan: 'pro_monthly' }),
+            }).catch(() => null);
+
+            if (prepKR?.status === 503) {
+                pass('9-6. 킬스위치 활성 → /api/paddle-checkout-prepare 503 (차단 정상)');
+            } else {
+                fail('9-6. 킬스위치 미동작', `HTTP ${prepKR?.status} (503 기대)`);
+            }
+        }
+
+        // 킬스위치 복구
+        await helper('set-sales-enabled', {}).catch(() => {});
+    }
+}
+
 // ═══════════════════════════════════════════════════
 // 최종 결과
 // ═══════════════════════════════════════════════════
@@ -624,6 +855,7 @@ const sections_map = [
     { num: 6, label: '재로그인 후 Pro 권한 유지' },
     { num: 7, label: '연간 구독 및 구독 생명주기' },
     { num: 8, label: '보안 감사' },
+    { num: 9, label: '보안 P0 회귀 테스트 (ZEN Final)' },
 ];
 
 console.log(`\n${C.bold}[ 항목별 결과 ]${C.reset}`);

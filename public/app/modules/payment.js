@@ -16,7 +16,8 @@ let _paddlePriceMonthly = '';
 let _paddlePriceYearly  = '';
 
 // 서버 판매 활성화 스위치 (/api/config → sales_enabled)
-let _serverSalesEnabled = true;
+// fail-closed: 설정 로드 실패 시 false 유지
+let _serverSalesEnabled = false;
 
 function isPaddleReady() {
     return PADDLE_CLIENT_TOKEN.length > 0 && PADDLE_ENVIRONMENT.length > 0
@@ -46,8 +47,9 @@ function isTossReady() {
         // Toss (보존)
         if (cfg.toss_client_key) TOSS_CLIENT_KEY = cfg.toss_client_key;
 
-        // 서버 판매 스위치
-        if (cfg.sales_enabled === false) _serverSalesEnabled = false;
+        // 서버 판매 스위치: 명시적으로 false인 경우에만 차단, 그 외(true/undefined) → 허용
+        // fail-closed 보장: res.ok 실패나 예외 시 default false 유지
+        _serverSalesEnabled = cfg.sales_enabled !== false;
 
         if (isPaddleReady()) {
             await loadPaddleSdk();
@@ -207,16 +209,31 @@ async function startCheckout(plan) {
 
 // ── Paddle Checkout ──────────────────────────────
 async function _startPaddleCheckout(plan) {
-    const priceId = plan === 'pro_yearly' ? PADDLE_PRICE_YEARLY : PADDLE_PRICE_MONTHLY;
-    if (!priceId) {
-        // Paddle이 활성화된 상태에서 priceId 누락 → 오류 표시, Toss 폴백 금지
-        console.error('[payment] Paddle priceId 없음 — 환경변수 확인 필요');
+    // 1) 서버에서 체크아웃 세션 발급 (서버가 uid·priceId 검증 — 클라이언트 전달값 신뢰 금지)
+    let sessionId, priceId;
+    try {
+        const idToken = await currentUser.getIdToken();
+        const res = await fetch('/api/paddle-checkout-prepare', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+            body: JSON.stringify({ plan }),
+        });
+        let data;
+        try { data = await res.json(); } catch { throw new Error(`서버 응답 오류 (${res.status})`); }
+        if (!res.ok) throw new Error(data?.error || '결제 세션을 만들지 못했어요.');
+        if (!data.sessionId || !data.priceId) throw new Error('결제 세션 응답이 올바르지 않아요.');
+        sessionId = data.sessionId;
+        priceId   = data.priceId;
+    } catch (err) {
+        // 준비 실패 → fail-closed (Toss/계좌이체 자동 폴백 금지)
+        console.error('[payment] 체크아웃 세션 오류:', err);
         showNeoBubble('결제 정보를 불러오지 못했어요. 페이지를 새로고침 후 다시 시도해 주세요.', 4000);
         return;
     }
 
     closeUpgradeModal();
 
+    // 2) Paddle Checkout 열기 (session_id만 전달 — uid·plan 클라이언트 전달 금지)
     try {
         await Paddle.Checkout.open({
             items: [{ priceId, quantity: 1 }],
@@ -228,7 +245,7 @@ async function _startPaddleCheckout(plan) {
                 locale: 'ko',
             },
             customer: { email: currentUser.email || undefined },
-            customData: { uid: currentUser.uid, plan },
+            customData: { session_id: sessionId },
         });
     } catch (err) {
         // Paddle 활성 시 Toss/계좌이체 자동 폴백 차단 — 명시적 오류만 표시

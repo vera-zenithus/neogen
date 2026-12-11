@@ -123,7 +123,9 @@ export async function requirePro(req, res, platform) {
 // 결제 확인된 주문을 사용자 이용권에 반영한다 (트랜잭션 안에서 호출).
 // 웹 구독 잔여기간에 이어 붙인다 (iOS/Android 만료일은 별도).
 // cachedUserSnap: 호출자가 tx.get(userRef)를 먼저 수행한 경우 전달 (Firestore: 모든 Read는 Write 이전 필수)
-export async function applyPaidOrder(tx, { uid, plan, orderRef, provider, extra = {}, cachedUserSnap }) {
+// userExtra: 사용자 문서에 추가로 쓸 서버 전용 필드 (paddle_customer_id 등)
+// 단일 tx.set 호출 안에서 원자적으로 쓰여 검증 실패 시 미반영 보장.
+export async function applyPaidOrder(tx, { uid, plan, orderRef, provider, extra = {}, cachedUserSnap, userExtra = {} }) {
     const { applyWebEntitlementInTx } = await import('./entitlement.js');
     const userRef = db.collection('users').doc(uid);
     const u = cachedUserSnap ?? await tx.get(userRef);
@@ -137,7 +139,7 @@ export async function applyPaidOrder(tx, { uid, plan, orderRef, provider, extra 
     const { unit, count } = PLANS[plan];
     const expires = addCalendarPeriod(base, unit, count);
 
-    applyWebEntitlementInTx(tx, userRef, { plan, expiresDate: expires, orderId: orderRef.id, provider });
+    applyWebEntitlementInTx(tx, userRef, { plan, expiresDate: expires, orderId: orderRef.id, provider, userExtra });
     tx.update(orderRef, {
         status: 'done',
         paidAt: FieldValue.serverTimestamp(),

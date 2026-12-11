@@ -116,7 +116,8 @@ async function _syncAggregateOutsideTx(uid) {
 }
 
 // 웹 결제 완료 후 호출 (트랜잭션 안)
-export function applyWebEntitlementInTx(tx, userRef, { plan, expiresDate, orderId, provider }) {
+// userExtra: paddle_customer_id 등 단일 tx.set에 포함할 추가 사용자 필드
+export function applyWebEntitlementInTx(tx, userRef, { plan, expiresDate, orderId, provider, userExtra = {} }) {
     const patch = buildEntitlementPatch(provider || 'toss', {
         status: 'active',
         plan,
@@ -132,6 +133,7 @@ export function applyWebEntitlementInTx(tx, userRef, { plan, expiresDate, orderI
         ...patch,
         plan: 'pro',
         plan_expires_at: admin.firestore.Timestamp.fromDate(expiresDate),
+        ...userExtra, // paddle_customer_id, paddle_subscription_id 등 — 검증 성공 시에만 반영
     }, { merge: true });
 }
 
