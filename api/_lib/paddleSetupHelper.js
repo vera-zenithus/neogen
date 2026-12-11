@@ -117,7 +117,7 @@ export async function runPaddleSetup() {
     const tokens = (tokensRes.data?.data || []).filter(t => !t.status || t.status === 'active');
     let clientToken = tokens[0];
     if (!clientToken) {
-        const cr = await paddle('POST', '/client-tokens', { description: 'NeoGen Sandbox Client Token' });
+        const cr = await paddle('POST', '/client-tokens', { name: 'NeoGen Sandbox Client Token' });
         if (!cr.ok) return { ok: false, error: 'client_token_create_failed', detail: cr.data?.error };
         clientToken = cr.data?.data;
         result.client_token_created = true;
