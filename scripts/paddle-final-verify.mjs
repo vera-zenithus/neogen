@@ -1074,6 +1074,163 @@ section('보안 P0 회귀 테스트 (ZEN Final P0 Review)', 9);
     }
 }
 
+// 9-10. paddleTxnId 실 Paddle API 검증 — 서버 발급 txn_id가 Paddle Sandbox에 실제 존재하는지 확인
+// Issue 4: checkout-prepare → paddleTxnId가 있으면 Paddle API로 교차 검증
+{
+    const EMAIL9J = 'neo-stagingtest-j1@neogenworld.com';
+    await helper('reset-plan', { email: EMAIL9J });
+    const userJR = await helper('create-test-user', { email: EMAIL9J });
+    const uid9J  = userJR.data?.uid;
+    const tok9J  = uid9J ? await helper('id-token-by-uid', { uid: uid9J }) : null;
+
+    if (!tok9J?.data?.idToken) {
+        skip('9-10. paddleTxnId Paddle API 검증', 'ID Token 발급 실패');
+    } else {
+        const prepJ = await fetch(`${BASE}/api/paddle-checkout-prepare`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok9J.data.idToken}` },
+            body: JSON.stringify({ plan: 'pro_monthly' }),
+        }).catch(() => null);
+
+        if (!prepJ?.ok) {
+            skip('9-10. paddleTxnId Paddle API 검증', `checkout-prepare 실패: ${prepJ?.status}`);
+        } else {
+            const prepJD = await prepJ.json().catch(() => ({}));
+            if (!prepJD.paddleTxnId) {
+                skip('9-10. paddleTxnId Paddle API 검증', 'paddleTxnId 미발급 — transaction:write 권한 없음 (스테이징 환경)');
+                info('  → 운영 전환 시 Paddle API Key에 transaction:write 권한 추가 후 재검증 필요');
+            } else {
+                pass('9-10a. checkout-prepare → paddleTxnId 발급됨', prepJD.paddleTxnId.slice(0, 15) + '…');
+                info(`sessionId=${prepJD.sessionId.slice(0, 8)}…`);
+
+                // Paddle API로 txn 실제 존재 여부 확인
+                const txnR = await helper('paddle-txn-exists', {
+                    txnId: prepJD.paddleTxnId,
+                    sessionId: prepJD.sessionId,
+                });
+
+                if (!txnR.data?.ok) {
+                    fail('9-10b. Paddle API — txnId 조회 실패', `exists=${txnR.data?.exists}, error=${txnR.data?.paddle_error?.type || txnR.data?.error}`);
+                } else if (!txnR.data?.exists) {
+                    fail('9-10b. Paddle API — txnId 존재하지 않음', prepJD.paddleTxnId.slice(0, 15));
+                } else {
+                    pass('9-10b. Paddle API — txnId 실제 존재 확인', `status=${txnR.data?.status}`);
+                    if (txnR.data?.session_id_match === true) {
+                        pass('9-10c. Paddle 트랜잭션 custom_data.session_id 일치 확인');
+                    } else if (txnR.data?.session_id_match === false) {
+                        fail('9-10c. Paddle 트랜잭션 custom_data.session_id 불일치!',
+                            `expected=${prepJD.sessionId.slice(0, 8)} got=${txnR.data?.custom_data?.session_id?.slice(0, 8)}`);
+                    } else {
+                        skip('9-10c. session_id 대조', 'session_id 비교 불가');
+                    }
+                    if (txnR.data?.price_id) {
+                        pass('9-10d. Paddle 트랜잭션 price_id 연결됨', txnR.data.price_id);
+                    } else {
+                        fail('9-10d. Paddle 트랜잭션 price_id 없음');
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 9-11. 웹훅 처리 실패 복구 — status='failed' 이벤트 재전송 시 재처리 허용, 주문 멱등성 보장
+// Issue 5b: notifRef.update(done/failed) await 이후 클라이언트 실패 → Paddle 재전송 → 정상 복구
+{
+    const EMAIL9K = 'neo-stagingtest-k1@neogenworld.com';
+    await helper('reset-plan', { email: EMAIL9K });
+    const userKR = await helper('create-test-user', { email: EMAIL9K });
+    const uid9K  = userKR.data?.uid;
+    const tok9K  = uid9K ? await helper('id-token-by-uid', { uid: uid9K }) : null;
+
+    if (!tok9K?.data?.idToken) {
+        skip('9-11. 실패 복구', 'ID Token 발급 실패');
+    } else {
+        const prepK = await fetch(`${BASE}/api/paddle-checkout-prepare`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok9K.data.idToken}` },
+            body: JSON.stringify({ plan: 'pro_monthly' }),
+        }).catch(() => null);
+
+        if (!prepK?.ok) {
+            skip('9-11. 실패 복구', `checkout-prepare 실패: ${prepK?.status}`);
+        } else {
+            const prepKD = await prepK.json().catch(() => ({}));
+            const tid9k = prepKD.paddleTxnId || txnId();
+            const sub9k = subId();
+            const eid9k = evtId(); // 고정 event_id — 재전송에 그대로 사용
+            const makeBody9K = (ntf) => JSON.stringify({
+                event_id:        eid9k,
+                notification_id: ntf || ntfId(),
+                occurred_at:     new Date().toISOString(),
+                event_type:      'transaction.completed',
+                data: {
+                    id: tid9k, subscription_id: sub9k, customer_id: cusId(),
+                    currency_code: 'USD',
+                    custom_data: { session_id: prepKD.sessionId },
+                    billing_period: { ends_at: new Date(Date.now() + 32 * 24 * 3600 * 1000).toISOString() },
+                    details: { totals: { total: '14' } },
+                    items: [{ price: { id: prepKD.priceId }, quantity: 1 }],
+                },
+            });
+
+            // 1차 전송 — 정상 처리 기대
+            const body9K1 = makeBody9K();
+            const r9K1 = await fetch(`${BASE}/api/paddle-webhook`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Paddle-Signature': signWebhook(body9K1) },
+                body: body9K1,
+            }).catch(() => null);
+
+            if (r9K1?.status !== 200) {
+                skip('9-11. 실패 복구', `1차 웹훅 처리 실패: HTTP ${r9K1?.status}`);
+            } else {
+                await wait(1500);
+                const pd9k1 = (await helper('get-plan-by-uid', { uid: uid9K })).data;
+                if (pd9k1.plan !== 'pro') {
+                    skip('9-11. 실패 복구', `1차 처리 후 Pro 미부여: plan=${pd9k1.plan}`);
+                } else {
+                    pass('9-11a. 1차 웹훅 처리 성공 (plan=pro 부여됨)');
+
+                    // 알림 로그를 'failed'로 강제 설정 (서버 오류 후 미완료 시나리오 재현)
+                    const setFailR = await helper('set-notification-status', { eventId: eid9k, status: 'failed' });
+                    if (!setFailR.data?.ok) {
+                        fail('9-11b. 알림 로그 failed 설정 실패', JSON.stringify(setFailR.data));
+                    } else {
+                        pass('9-11b. 알림 로그 → status=failed 강제 설정 (실패 시나리오 재현)');
+
+                        // 2차 전송 — 동일 event_id, 다른 notification_id (Paddle 재전송 시뮬레이션)
+                        const body9K2 = makeBody9K(ntfId());
+                        const r9K2 = await fetch(`${BASE}/api/paddle-webhook`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'Paddle-Signature': signWebhook(body9K2) },
+                            body: body9K2,
+                        }).catch(() => null);
+                        const d9K2 = await r9K2?.json().catch(() => ({}));
+
+                        if (r9K2?.status === 200 && !d9K2?.skipped) {
+                            await wait(1000);
+                            // 주문 멱등성: PAD-{tid9k} 이미 존재 → 중복 생성 없음
+                            const ordR = await helper('get-plan-by-uid', { uid: uid9K });
+                            if (ordR.data?.plan === 'pro') {
+                                pass('9-11c. 실패 복구 재전송 → 재처리 허용됨, plan=pro 유지 (주문 멱등성 보장)');
+                            } else {
+                                fail('9-11c. 실패 복구 재전송 → plan 손실!', `plan=${ordR.data?.plan}`);
+                            }
+                        } else if (r9K2?.status === 200 && d9K2?.skipped === 'event_duplicate') {
+                            fail('9-11c. 실패 복구 차단됨 — failed 이벤트가 event_duplicate로 거부됨',
+                                '(claimNotification이 failed 상태를 허용해야 함)');
+                        } else {
+                            fail('9-11c. 실패 복구 재전송 처리 오류',
+                                `HTTP ${r9K2?.status} skipped=${d9K2?.skipped}`);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ═══════════════════════════════════════════════════
 // 최종 결과
 // ═══════════════════════════════════════════════════
@@ -1091,7 +1248,7 @@ const sections_map = [
     { num: 6, label: '재로그인 후 Pro 권한 유지' },
     { num: 7, label: '연간 구독 및 구독 생명주기' },
     { num: 8, label: '보안 감사' },
-    { num: 9, label: '보안 P0 회귀 테스트 (ZEN Final)' },
+    { num: 9, label: '보안 P0 회귀 테스트 (ZEN Final — 9-1~9-11)' },
 ];
 
 console.log(`\n${C.bold}[ 항목별 결과 ]${C.reset}`);

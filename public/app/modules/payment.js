@@ -210,7 +210,7 @@ async function startCheckout(plan) {
 // ── Paddle Checkout ──────────────────────────────
 async function _startPaddleCheckout(plan) {
     // 1) 서버에서 체크아웃 세션 발급 (서버가 uid·priceId 검증 — 클라이언트 전달값 신뢰 금지)
-    let sessionId, priceId;
+    let sessionId, priceId, paddleTxnId;
     try {
         const idToken = await currentUser.getIdToken();
         const res = await fetch('/api/paddle-checkout-prepare', {
@@ -222,8 +222,9 @@ async function _startPaddleCheckout(plan) {
         try { data = await res.json(); } catch { throw new Error(`서버 응답 오류 (${res.status})`); }
         if (!res.ok) throw new Error(data?.error || '결제 세션을 만들지 못했어요.');
         if (!data.sessionId || !data.priceId) throw new Error('결제 세션 응답이 올바르지 않아요.');
-        sessionId = data.sessionId;
-        priceId   = data.priceId;
+        sessionId    = data.sessionId;
+        priceId      = data.priceId;
+        paddleTxnId  = data.paddleTxnId || null;
     } catch (err) {
         // 준비 실패 → fail-closed (Toss/계좌이체 자동 폴백 금지)
         console.error('[payment] 체크아웃 세션 오류:', err);
@@ -233,20 +234,31 @@ async function _startPaddleCheckout(plan) {
 
     closeUpgradeModal();
 
-    // 2) Paddle Checkout 열기 (session_id만 전달 — uid·plan 클라이언트 전달 금지)
+    // 2) Paddle Checkout 열기
+    // paddleTxnId가 있으면 서버가 사전 발급한 트랜잭션 ID로 Checkout을 열어
+    // 클라이언트가 별도 거래를 생성하지 않는다 (session_id는 Paddle 트랜잭션에 이미 연결됨).
+    // paddleTxnId가 없으면 session-only 폴백 (transaction:write 권한 미부여 환경).
+    const checkoutSettings = {
+        displayMode: 'overlay',
+        variant: 'one-page',
+        successUrl: `${location.origin}/app/payment-success.html?source=paddle`,
+        theme: 'dark',
+        locale: 'ko',
+    };
     try {
-        await Paddle.Checkout.open({
-            items: [{ priceId, quantity: 1 }],
-            settings: {
-                displayMode: 'overlay',
-                variant: 'one-page',
-                successUrl: `${location.origin}/app/payment-success.html?source=paddle`,
-                theme: 'dark',
-                locale: 'ko',
-            },
-            customer: { email: currentUser.email || undefined },
-            customData: { session_id: sessionId },
-        });
+        if (paddleTxnId) {
+            await Paddle.Checkout.open({
+                transactionId: paddleTxnId,
+                settings: checkoutSettings,
+            });
+        } else {
+            await Paddle.Checkout.open({
+                items: [{ priceId, quantity: 1 }],
+                settings: checkoutSettings,
+                customer: { email: currentUser.email || undefined },
+                customData: { session_id: sessionId },
+            });
+        }
     } catch (err) {
         // Paddle 활성 시 Toss/계좌이체 자동 폴백 차단 — 명시적 오류만 표시
         console.error('[payment] Paddle Checkout 오류:', err);

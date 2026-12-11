@@ -202,6 +202,56 @@ export default async function handler(req, res) {
         });
     }
 
+    // set-notification-status: paddle_notification_log 문서 상태 강제 설정 (실패 복구 회귀 테스트용)
+    // 실패 복구 시나리오: status='failed'로 설정 → 같은 event_id 재전송 → 웹훅이 재처리 허용하는지 검증
+    if (action === 'set-notification-status') {
+        const { eventId: qeid, status: qstatus } = req.body || {};
+        if (!qeid) return res.status(400).json({ error: 'eventId_required' });
+        const allowed = ['pending', 'in_progress', 'done', 'failed'];
+        if (!allowed.includes(qstatus)) return res.status(400).json({ error: 'invalid_status', allowed });
+        const ref = db.collection('paddle_notification_log').doc(qeid);
+        const snap = await ref.get().catch(() => null);
+        if (!snap?.exists) return res.status(404).json({ ok: false, error: 'not_found', eventId: qeid });
+        await ref.update({ status: qstatus, _test_override_at: admin.firestore.FieldValue.serverTimestamp() });
+        return res.status(200).json({ ok: true, eventId: qeid, status: qstatus });
+    }
+
+    // paddle-txn-exists: Paddle API GET /transactions/{txnId} — 사전 발급 txn_id가 실제로 존재하는지 검증
+    // Issue 4: paddleTxnId가 서버가 발급한 실제 Paddle 트랜잭션인지 확인
+    if (action === 'paddle-txn-exists') {
+        const { txnId: qtxn, sessionId: qsid } = req.body || {};
+        if (!qtxn) return res.status(400).json({ error: 'txnId_required' });
+        const env = process.env.PADDLE_ENVIRONMENT || 'NOT_SET';
+        const apiKey = env === 'sandbox'
+            ? (process.env.PADDLE_API_KEY_2 || '')
+            : (process.env.PADDLE_API_KEY || '');
+        if (!apiKey) return res.status(503).json({ error: 'paddle_api_key_not_set', env });
+        const base = env === 'sandbox' ? 'https://sandbox-api.paddle.com' : 'https://api.paddle.com';
+        try {
+            const r = await fetch(`${base}/transactions/${encodeURIComponent(qtxn)}`, {
+                headers: { Authorization: `Bearer ${apiKey}` },
+            });
+            if (r.status === 404) return res.status(200).json({ ok: false, exists: false, txnId: qtxn });
+            if (!r.ok) {
+                const d = await r.json().catch(() => ({}));
+                return res.status(200).json({ ok: false, exists: false, txnId: qtxn, paddle_error: d?.error });
+            }
+            const d = await r.json().catch(() => ({}));
+            const txn = d?.data;
+            const customData = txn?.custom_data || {};
+            const sessionIdMatch = qsid ? customData.session_id === qsid : null;
+            return res.status(200).json({
+                ok: true, exists: true, txnId: qtxn,
+                status: txn?.status || null,
+                custom_data: customData,
+                session_id_match: sessionIdMatch,
+                price_id: txn?.items?.[0]?.price?.id || null,
+            });
+        } catch (err) {
+            return res.status(500).json({ error: err.message });
+        }
+    }
+
     // get-notification-log: paddle_notification_log 문서 조회 (event_id 기반 멱등성 검증용)
     if (action === 'get-notification-log') {
         const { eventId: qeid } = req.body || {};

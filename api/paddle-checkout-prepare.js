@@ -66,7 +66,13 @@ export default async function handler(req, res) {
             const expMs = doc.data().expires_at?.toDate?.()?.getTime?.() ?? 0;
             if (expMs > Date.now()) {
                 // 유효한 세션 재사용 (Checkout 중복 열기 방지)
-                return res.status(200).json({ sessionId: doc.id, priceId });
+                // paddle_txn_id도 함께 반환 — 클라이언트가 transactionId 기반 Checkout을 열 수 있도록
+                const existingPaddleTxnId = doc.data().paddle_txn_id || null;
+                return res.status(200).json({
+                    sessionId: doc.id,
+                    priceId,
+                    ...(existingPaddleTxnId ? { paddleTxnId: existingPaddleTxnId } : {}),
+                });
             }
         }
     } catch {
@@ -78,10 +84,16 @@ export default async function handler(req, res) {
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30분
 
     // Paddle 트랜잭션 사전 발급: checkout session과 Paddle txn_id 사전 연결
-    // 클라이언트는 customData 없이 transactionId만으로 Checkout을 열 수 있음
-    // 실패 시(transaction:write 권한 없음 등): 경고 로그 후 세션 전용 모드 폴백
+    // 클라이언트는 customData 없이 transactionId만으로 Checkout을 열 수 있음.
+    //
+    // Production 보안 정책:
+    //   - 트랜잭션 생성 실패 시 503 반환 (세션 전용 폴백 금지).
+    //     이유: 운영 환경에서 transaction:write 없이 customData만으로 Checkout을 열면
+    //           session_id 연결이 보장되지 않아 웹훅 uid 검증이 불가해짐.
+    //   - Sandbox / 비운영 환경: 경고 로그 후 세션 전용 모드 폴백 허용.
     let paddleTxnId = null;
     const paddleEnv = process.env.PADDLE_ENVIRONMENT || '';
+    const isProduction = paddleEnv === 'production';
     const paddleApiKey = paddleEnv === 'sandbox'
         ? (process.env.PADDLE_API_KEY_2 || '')
         : (process.env.PADDLE_API_KEY || '');
@@ -107,13 +119,24 @@ export default async function handler(req, res) {
                 paddleTxnId = txData?.data?.id || null;
             } else {
                 const errBody = await txCreateR.json().catch(() => ({}));
-                // 403: transaction:write 권한 없음 — 세션 전용 모드로 계속
+                const errDetail = errBody?.error?.type || errBody?.error?.detail || '';
                 console.warn('[checkout-prepare] Paddle txn creation failed:',
-                    txCreateR.status, errBody?.error?.type || errBody?.error?.detail || '');
+                    txCreateR.status, errDetail);
+                // Production: 트랜잭션 생성 실패 → 체크아웃 차단 (세션 전용 폴백 금지)
+                if (isProduction) {
+                    return res.status(503).json({ error: 'paddle_txn_creation_failed' });
+                }
             }
         } catch (e) {
             console.warn('[checkout-prepare] Paddle txn creation error:', e?.message);
+            // Production: 트랜잭션 생성 오류 → 체크아웃 차단
+            if (isProduction) {
+                return res.status(503).json({ error: 'paddle_txn_creation_failed' });
+            }
         }
+    } else if (isProduction) {
+        // Production에서 API 키 없음 → 체크아웃 차단
+        return res.status(503).json({ error: 'paddle_not_configured' });
     }
 
     await db.collection('checkout_sessions').doc(sessionId).set({

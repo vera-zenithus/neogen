@@ -695,9 +695,9 @@ export default async function handler(req, res) {
 
         // 처리 완료 — event_id 로그를 'done'으로 업데이트 (영속 완료 기록)
         // notification_id: 이번 delivery를 추적 (어떤 재전송이 실제 처리했는지)
-        // 실패 시: 비치명적 — Paddle이 재시도해도 order/session 멱등성으로 중복 차단
+        // await 필수: 함수 종료 전 Firestore 쓰기 완료 보장 (serverless 조기 종료 방지)
         if (notifRef) {
-            notifRef.update({
+            await notifRef.update({
                 status: 'done',
                 notification_id: notificationId || null,
                 processed_at: admin.firestore.FieldValue.serverTimestamp(),
@@ -711,8 +711,9 @@ export default async function handler(req, res) {
     } catch (e) {
         console.error('[paddle-webhook]', e);
         // 처리 실패 — event_id 로그를 'failed'로 마킹 (Paddle 재시도 허용)
+        // await 필수: 함수 종료 전 Firestore 쓰기 완료 보장
         if (notifRef) {
-            notifRef.update({
+            await notifRef.update({
                 status: 'failed',
                 notification_id: notificationId || null,
                 error: String(e?.message || e).slice(0, 200),
