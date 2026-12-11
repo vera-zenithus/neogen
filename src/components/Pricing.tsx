@@ -206,8 +206,8 @@ const Pricing: React.FC = () => {
           className="text-center text-slate-500 text-sm mt-10"
         >
           {lang === 'ko'
-            ? '자동 갱신 없는 이용권 · 결제 후 14일 이내 전액 환불 · 1년 이용권 약 42% 절약'
-            : 'No auto-renewal · Full refund within 14 days · Save ~42% with the 1-year pass'}
+            ? '구독 취소 시 기간 만료까지 이용 가능 · 결제 후 14일 이내 전액 환불 · 1년 구독 약 42% 절약'
+            : 'Cancel anytime · access until period end · Full refund within 14 days · Save ~42% with annual'}
         </motion.p>
       </div>
     </section>

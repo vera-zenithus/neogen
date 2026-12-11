@@ -142,7 +142,8 @@ export default async function handler(req, res) {
         }
     }
 
-    // paddle-portal-debug: Paddle customer auth-token 직접 호출 — 오류 원인 확인용
+    // paddle-portal-debug: Paddle portal-sessions 직접 호출 — 오류 원인 확인용
+    // 엔드포인트: POST /customers/{id}/portal-sessions (공식)
     if (action === 'paddle-portal-debug') {
         const { uid: quid } = req.body || {};
         if (!quid) return res.status(400).json({ error: 'uid_required' });
@@ -157,12 +158,18 @@ export default async function handler(req, res) {
         const customerId = snap?.exists ? snap.data()?.paddle_customer_id : null;
         if (!customerId) return res.status(404).json({ error: 'no_customer_id', uid: quid });
         try {
-            const r = await fetch(`${base}/customers/${encodeURIComponent(customerId)}/auth-token`, {
+            const r = await fetch(`${base}/customers/${encodeURIComponent(customerId)}/portal-sessions`, {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({}),
             });
             const data = await r.json().catch(() => ({}));
-            return res.status(200).json({ ok: r.ok, http_status: r.status, customer_id: customerId, paddle_response: data });
+            return res.status(200).json({
+                ok: r.ok, http_status: r.status, customer_id: customerId,
+                endpoint: `POST /customers/${customerId}/portal-sessions`,
+                paddle_response: data,
+                portal_url: data?.data?.urls?.general?.overview || null,
+            });
         } catch (err) {
             return res.status(500).json({ error: err.message });
         }

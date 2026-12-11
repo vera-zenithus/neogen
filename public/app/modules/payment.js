@@ -180,6 +180,11 @@ async function startCheckout(plan) {
         openLoginModal();
         return;
     }
+    if (window.userPlan === 'pro' || window.userPlan === 'organization') {
+        closeUpgradeModal();
+        showNeoBubble('✅ 이미 Pro 이용 중이에요! 구독 관리는 고객 포털에서 하실 수 있어요.', 4000);
+        return;
+    }
     if (isPaddleReady() && window.Paddle) {
         await _startPaddleCheckout(plan);
     } else if (isTossReady()) {

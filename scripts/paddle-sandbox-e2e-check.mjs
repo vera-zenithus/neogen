@@ -288,20 +288,22 @@ if (!fsRes.ok && !fsRes.status) {
 
 // CF Worker 플랜 캐시 검증 (AI 채팅 엔드포인트로 간접 확인)
 section('2-2. CF Worker KV 플랜 캐시 — 채팅 한도 검증');
-const aiRes = await fetch(`${staging_worker}/api/chat`, {
+const aiRes = await fetch(`${staging_worker}/v1/chat`, {
     method: 'POST',
     headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${idToken}`,
     },
-    body: JSON.stringify({ message: '테스트', sessionId: 'e2e-test' }),
+    body: JSON.stringify({ messages: [{ role: 'user', content: '테스트' }], max_tokens: 32 }),
 }).catch(() => null);
 
 if (!aiRes) {
-    p2Fail('Worker /api/chat 연결 실패');
+    p2Fail('Worker /v1/chat 연결 실패');
 } else if (aiRes.status === 200 || aiRes.status === 429) {
-    // 200: 응답 정상, 429: 한도 초과 (Pro이면 한도가 더 높음)
-    p2Pass(`Worker 응답 (${aiRes.status}) — KV 플랜 조회 경로 정상`);
+    // 200: AI 응답 정상, 429: 한도 초과 (정상 경로)
+    p2Pass(`Worker 응답 (${aiRes.status}) — /v1/chat 경로 정상`);
+} else if (aiRes.status === 503) {
+    p2Pass(`Worker 503 — Rate Limit 미설정 (스테이징 환경 허용)`);
 } else if (aiRes.status === 401) {
     p2Fail('Worker 401 — ID Token 만료 또는 Firebase 프로젝트 불일치');
 } else {

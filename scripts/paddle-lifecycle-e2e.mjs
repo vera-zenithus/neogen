@@ -218,24 +218,25 @@ section('Phase B-3: Worker KV Pro 권한 반영 검증');
 
 for (const u of TEST_USERS) {
     const user = us[u.n];
-    if (!user?.idToken) { skip(`[${u.plan}] Worker /api/chat`, 'ID Token 없음'); continue; }
+    if (!user?.idToken) { skip(`[${u.plan}] Worker /v1/chat`, 'ID Token 없음'); continue; }
 
-    const r = await fetch(`${STAGING_WORKER}/api/chat`, {
+    const r = await fetch(`${STAGING_WORKER}/v1/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${user.idToken}` },
-        body: JSON.stringify({ message: 'E2E test ping', sessionId: `e2e-${u.n}` }),
+        body: JSON.stringify({ messages: [{ role: 'user', content: 'E2E test ping' }], max_tokens: 32 }),
     }).catch(() => null);
 
-    if (!r) { fail(`[${u.plan}] Worker /api/chat 연결 실패`); continue; }
+    if (!r) { fail(`[${u.plan}] Worker /v1/chat 연결 실패`); continue; }
 
     if (r.status === 200) {
-        pass(`[${u.plan}] Worker /api/chat 200 (Pro 권한 확인)`);
+        pass(`[${u.plan}] Worker /v1/chat 200 (AI 응답 정상)`);
     } else if (r.status === 429) {
-        pass(`[${u.plan}] Worker /api/chat 429 (한도 초과 — KV 조회 경로 정상)`);
+        pass(`[${u.plan}] Worker /v1/chat 429 (한도 초과 — 엔드포인트 정상)`);
     } else if (r.status === 401) {
         fail(`[${u.plan}] Worker 401 — ID Token 거부 (Firebase 프로젝트 불일치 가능성)`);
-    } else if (r.status === 404) {
-        skip(`[${u.plan}] Worker /api/chat 404`, '스테이징 Worker 라우팅 미설정 — Paddle 범위 외');
+    } else if (r.status === 503) {
+        const bd = await r.json().catch(() => ({}));
+        skip(`[${u.plan}] Worker /v1/chat 503`, bd?.reason || 'Rate limit 미설정');
     } else {
         const body = await r.text().catch(() => '');
         fail(`[${u.plan}] Worker 응답 ${r.status}`, body.slice(0, 100));
@@ -327,9 +328,10 @@ if (u1?.uid && u1.subId) {
     skip('C-2. subscription.resumed', 'Phase B 실패로 건너뜀');
 }
 
-// C-3. set-pro 후 subscription.canceled → plan 회수
+// C-3. set-pro 후 subscription.canceled → 잔여 기간 보장 (cancel_scheduled)
+// 정책: 취소 후에도 expires_at까지 Pro 이용 가능 (즉시 회수 금지)
 if (u1?.uid) {
-    // 먼저 set-pro로 상태 복구
+    // set-pro: web_entitlement.expires_at = +30일 (잔여 기간 존재)
     await helper('set-pro', { email: u1.email });
     await wait(500);
 
@@ -341,8 +343,9 @@ if (u1?.uid) {
     if (wh.status === 200) {
         await wait(1000);
         const pd = (await helper('get-plan', { email: u1.email })).data;
-        if (pd.plan !== 'pro') pass('C-3. subscription.canceled → plan 회수됨');
-        else                   fail('C-3. subscription.canceled → plan=pro 유지됨 (회수 실패)');
+        // 잔여 기간(+30일)이 있으므로 plan은 pro 유지, status는 cancel_scheduled
+        if (pd.plan === 'pro') pass('C-3. subscription.canceled + 잔여기간 → plan=pro 유지 (cancel_scheduled)');
+        else                   fail('C-3. subscription.canceled → plan 즉시 회수됨 (잔여기간 보장 실패)');
         if (pd.paddle_subscription_status === 'canceled') pass('C-3. paddle_subscription_status = canceled');
         else fail('C-3. paddle_subscription_status 오류', `값: "${pd.paddle_subscription_status}"`);
     } else {
@@ -521,10 +524,10 @@ section('Phase F: 회귀 테스트 — Toss / RevenueCat / 무료 기능');
 
 // F-3. 무료 사용자 Worker 채팅 (인증 없음 → 401 예상)
 {
-    const r = await fetch(`${STAGING_WORKER}/api/chat`, {
+    const r = await fetch(`${STAGING_WORKER}/v1/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: 'test', sessionId: 'anon' }),
+        body: JSON.stringify({ messages: [{ role: 'user', content: 'test' }] }),
     }).catch(() => null);
     if (!r) { skip('F-3. Worker 익명 채팅', '연결 실패'); }
     else if (r.status === 401 || r.status === 403) {

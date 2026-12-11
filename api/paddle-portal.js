@@ -1,6 +1,7 @@
 // === NeoGen: Paddle Customer Portal URL 생성 ===
 // 로그인 사용자의 paddle_customer_id를 Firestore에서 조회한 뒤
-// Paddle REST API POST /customers/{id}/auth-token 으로 1회용 Portal URL을 발급한다.
+// Paddle REST API POST /customers/{id}/portal-sessions 으로 1회용 Portal URL을 발급한다.
+// 공식 문서: https://developer.paddle.com/api-reference/customer-portals/create-customer-portal-session/
 //
 // 환경변수: PADDLE_API_KEY(prod) / PADDLE_API_KEY_2(sandbox), PADDLE_ENVIRONMENT
 // 클라이언트 → POST /api/paddle-portal (Authorization: Bearer <idToken>)
@@ -29,20 +30,22 @@ export default async function handler(req, res) {
     }
 
     try {
-        const r = await fetch(`${base}/customers/${encodeURIComponent(customerId)}/auth-token`, {
+        // POST /customers/{customer_id}/portal-sessions (공식 엔드포인트)
+        const r = await fetch(`${base}/customers/${encodeURIComponent(customerId)}/portal-sessions`, {
             method: 'POST',
             headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({}),
         });
         const data = await r.json();
         if (!r.ok) {
-            console.error('[paddle-portal]', data?.error);
-            return res.status(502).json({ error: 'paddle_api_error' });
+            console.error('[paddle-portal] API error', r.status, data?.error);
+            return res.status(502).json({ error: 'paddle_api_error', paddle_code: data?.error?.code, paddle_detail: data?.error?.detail });
         }
 
-        const authToken = data?.data?.customer_auth_token;
-        if (!authToken) return res.status(502).json({ error: 'no_auth_token' });
+        // 응답: data.urls.general.overview (직접 접근 URL)
+        const portalUrl = data?.data?.urls?.general?.overview;
+        if (!portalUrl) return res.status(502).json({ error: 'no_portal_url', raw: data?.data });
 
-        const portalUrl = `${portalBase}?customer_auth_token=${encodeURIComponent(authToken)}`;
         return res.status(200).json({ ok: true, url: portalUrl });
     } catch (e) {
         console.error('[paddle-portal]', e);

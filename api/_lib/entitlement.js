@@ -37,6 +37,12 @@ function isExpired(expiresAt) {
     return ms < Date.now();
 }
 
+// 활성 상태로 간주하는 status 목록
+// 'cancel_scheduled': 취소 예약됨, expires_at까지 접근 허용 (잔여 결제기간 보장)
+export function isActiveStatus(status) {
+    return status === 'active' || status === 'cancel_scheduled';
+}
+
 // 특정 플랫폼 entitlement 업데이트 (트랜잭션 외부 호출용)
 export async function updateWebEntitlement(uid, fields) {
     await db.collection('users').doc(uid).set({
@@ -71,7 +77,7 @@ export function computeAggregate(entitlements) {
     ];
 
     const actives = all.filter((e) => {
-        if (!e || e.status !== 'active') return false;
+        if (!e || !isActiveStatus(e.status)) return false;
         return !isExpired(e.expires_at);
     });
 
@@ -208,7 +214,7 @@ export async function verifyEntitlement(uid, platform) {
     const d = snap.data();
 
     const checkPlatform = (ent) => {
-        if (!ent || ent.status !== 'active') return false;
+        if (!ent || !isActiveStatus(ent.status)) return false;
         return !isExpired(ent.expires_at);
     };
 
@@ -222,7 +228,7 @@ export async function verifyEntitlement(uid, platform) {
         return checkPlatform(d.android_entitlement) ? { ok: true } : { ok: false, reason: 'android_not_active' };
     }
 
-    // 전체: 하나라도 active면 ok
+    // 전체: 하나라도 active/cancel_scheduled(잔여기간내)면 ok
     const anyActive = checkPlatform(d.web_entitlement)
         || checkPlatform(d.ios_entitlement)
         || checkPlatform(d.android_entitlement)

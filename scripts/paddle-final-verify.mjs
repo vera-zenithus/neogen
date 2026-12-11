@@ -269,22 +269,36 @@ if (!realUid) {
             fail(`check-entitlement HTTP ${entR.status}`, await entR.text().catch(() => ''));
         }
 
-        // 스테이징 Worker /api/chat (가능하면 테스트)
+        // 스테이징 Worker /v1/chat (실제 AI 호출 경로 검증)
         const STAGING_WORKER = 'https://neogen-api-staging.zenithuslabs.workers.dev';
-        const chatR = await fetch(`${STAGING_WORKER}/api/chat`, {
+        const chatR = await fetch(`${STAGING_WORKER}/v1/chat`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${realIdToken}` },
-            body: JSON.stringify({ message: '구독 확인 테스트', sessionId: 'final-verify' }),
+            body: JSON.stringify({
+                messages: [{ role: 'user', content: '구독 확인 테스트' }],
+                max_tokens: 32,
+            }),
         }).catch(() => null);
 
         if (!chatR) {
-            skip('Worker /api/chat 연결', '스테이징 Worker 미응답');
-        } else if (chatR.status === 200 || chatR.status === 429) {
-            pass(`Worker /api/chat ${chatR.status} (Pro 접근 경로 정상)`);
-        } else if (chatR.status === 404) {
-            skip('Worker /api/chat', '스테이징 라우팅 미설정 — Paddle 범위 외');
+            skip('Worker /v1/chat 연결', '스테이징 Worker 미응답');
+        } else if (chatR.status === 200) {
+            const cd = await chatR.json().catch(() => ({}));
+            const reply = cd?.content?.[0]?.text || cd?.content || '';
+            pass('Worker /v1/chat 200 — AI 실제 응답 확인', String(reply).slice(0, 50));
+        } else if (chatR.status === 429) {
+            pass('Worker /v1/chat 429 — 한도 초과 (Pro 경로 접근 정상, 일일 한도 소진)');
+        } else if (chatR.status === 503) {
+            const cd = await chatR.json().catch(() => ({}));
+            if (cd?.reason === 'rate_limit_not_configured') {
+                skip('Worker /v1/chat', '스테이징 Worker Rate Limit 미설정 (RATE_LIMITER/CHAT_RATE_KV 없음)');
+            } else {
+                fail(`Worker /v1/chat 503`, JSON.stringify(cd).slice(0, 80));
+            }
+        } else if (chatR.status === 401) {
+            fail('Worker /v1/chat 401 — Firebase ID Token 인증 실패 (스테이징 Firebase 프로젝트 불일치 가능)');
         } else {
-            fail(`Worker /api/chat ${chatR.status}`, await chatR.text().catch(() => '').then(t => t.slice(0, 80)));
+            fail(`Worker /v1/chat ${chatR.status}`, await chatR.text().catch(() => '').then(t => t.slice(0, 80)));
         }
     }
 }
@@ -320,26 +334,30 @@ if (!realIdToken) {
         fail('503 — Paddle 환경변수 미설정');
     } else if (portalR.status === 502) {
         const d = await portalR.json().catch(() => ({}));
-        if (d.error === 'paddle_api_error' && realUid) {
-            // 실제 Paddle 오류 상세 조회
+        if ((d.error === 'paddle_api_error' || d.error === 'no_portal_url') && realUid) {
+            // portal-sessions 직접 호출로 상세 오류 확인
             const dbg = await helper('paddle-portal-debug', { uid: realUid });
             const paddleErr = dbg.data?.paddle_response?.error;
             const paddleCode = paddleErr?.code || paddleErr?.type;
-            if (paddleCode) {
+            info(`debug: endpoint=${dbg.data?.endpoint}, http=${dbg.data?.http_status}`);
+            if (dbg.data?.portal_url) {
+                // debug는 성공 — 실제 paddle-portal 응답 parsing 오류
+                fail('Customer Portal — debug는 URL 반환했으나 paddle-portal.js 파싱 오류', dbg.data.portal_url.slice(0, 60));
+            } else if (paddleCode) {
                 info(`Paddle 오류 코드: ${paddleCode} — ${paddleErr?.detail || paddleErr?.message || ''}`);
                 if (String(paddleCode).toLowerCase().includes('forbidden') || String(paddleCode).toLowerCase().includes('not_authorized')) {
-                    // 코드는 정상 — API Key 권한 미설정 (구성 문제)
-                    skip('Customer Portal',
-                        'PADDLE_API_KEY_2에 "Customer Portal" 권한 없음 — ' +
-                        'Paddle Sandbox Dashboard → Developer → Authentication → API Keys → 편집 → Portal 권한 추가 후 Vercel env 업데이트');
+                    fail('Customer Portal — Paddle API Key 권한 부족',
+                        'Paddle Sandbox Dashboard → Developer → API Keys → customer_portal_session.write 확인');
+                } else if (String(paddleCode) === 'not_found' || dbg.data?.http_status === 404) {
+                    fail('Customer Portal 404 — customer_id가 Paddle Sandbox에 존재하지 않음', d.paddle_code || paddleCode);
                 } else {
                     fail(`Customer Portal — Paddle 오류: ${paddleCode}`, paddleErr?.detail || '');
                 }
             } else {
-                fail('Paddle API 오류 — 상세 불명', JSON.stringify(dbg.data?.paddle_response));
+                fail('Paddle API 오류 — 상세 불명', JSON.stringify(dbg.data?.paddle_response).slice(0, 100));
             }
         } else {
-            fail(`502 — ${JSON.stringify(d)}`);
+            fail(`502 — ${JSON.stringify(d).slice(0, 100)}`);
         }
     } else {
         fail(`응답 ${portalR.status}`, await portalR.text().catch(() => ''));
@@ -442,17 +460,24 @@ section('연간 구독 및 구독 생명주기 검증', 7);
                 fail('연간 구독 plan_expires_at 미설정');
             }
 
-            // subscription.canceled → plan 회수
+            // subscription.canceled → 잔여 기간 보장 (cancel_scheduled, plan=pro 유지)
+            // 정책: billing period ends_at(+366일)까지 Pro 이용 가능
             const cancelWh = await sendWebhook('subscription.canceled', {
                 id: sid2, custom_data: { uid: uid2 }, status: 'canceled',
             });
             if (cancelWh.status === 200) {
                 await wait(1000);
                 const afterCancel = (await helper('get-plan-by-uid', { uid: uid2 })).data;
-                if (afterCancel.plan !== 'pro') {
-                    pass('연간 구독 취소 → plan 회수됨', `plan="${afterCancel.plan ?? 'null'}"`);
+                // expires_at = +366일 → 잔여기간 있음 → cancel_scheduled, plan=pro 유지
+                if (afterCancel.plan === 'pro') {
+                    pass('연간 구독 취소 → 잔여기간 보장 (plan=pro 유지, cancel_scheduled)', `expires: ${afterCancel.plan_expires_at}`);
                 } else {
-                    fail('연간 구독 취소 후 plan=pro 유지됨 (회수 실패)');
+                    fail('연간 구독 취소 → plan 즉시 회수됨 (잔여기간 보장 실패)', `plan="${afterCancel.plan}"`);
+                }
+                if (afterCancel.paddle_subscription_status === 'canceled') {
+                    pass('paddle_subscription_status = canceled 저장됨');
+                } else {
+                    fail('paddle_subscription_status 미저장', afterCancel.paddle_subscription_status);
                 }
             } else {
                 fail('subscription.canceled 처리 실패', `HTTP ${cancelWh.status}`);

@@ -19,7 +19,7 @@ export const config = { api: { bodyParser: false } };
 import crypto from 'crypto';
 import { db, admin, applyPaidOrder, addCalendarPeriod } from './_lib/firebaseAdmin.js';
 import { writeKvPlan, clearKvPlan } from './_lib/kvHelper.js';
-import { expireAppEntitlementInTx } from './_lib/entitlement.js';
+import { expireAppEntitlementInTx, isActiveStatus } from './_lib/entitlement.js';
 
 // 환경 검증: PADDLE_ENVIRONMENT 미설정 시 Webhook 처리 거부
 function validateWebhookEnv() {
@@ -214,7 +214,10 @@ export default async function handler(req, res) {
             }
         }
 
-        // ── subscription.canceled ── 구독 취소 → Pro 회수
+        // ── subscription.canceled ── 구독 취소
+        // 잔여 결제기간이 남아 있으면 즉시 회수 금지 (취소 후 기간 만료까지 이용 보장)
+        // expires_at 보존 + status = 'cancel_scheduled' → isActiveStatus() 통과
+        // expires_at 만료 후 자연스럽게 Free 전환 (별도 Webhook 불필요)
         else if (event_type === 'subscription.canceled') {
             const uid = await resolveUid(data);
             if (!uid) return res.status(200).json({ ok: true, skipped: 'no_uid' });
@@ -224,13 +227,35 @@ export default async function handler(req, res) {
                 const snap = await tx.get(userRef);
                 if (!snap.exists) return;
                 const currentData = snap.data();
-                expireAppEntitlementInTx(tx, userRef, { provider: 'web', currentData });
-                tx.set(userRef, {
-                    paddle_subscription_status: 'canceled',
-                    updated_at: admin.firestore.FieldValue.serverTimestamp(),
-                }, { merge: true });
+                const webEnt = currentData?.web_entitlement;
+
+                // Firestore web_entitlement.expires_at 기준으로 잔여 기간 판단
+                const expiresAt = webEnt?.expires_at;
+                const expiresMs = expiresAt?.toDate?.()?.getTime?.() ?? (expiresAt ? Number(expiresAt) : 0);
+                const hasRemainingTime = expiresMs > Date.now();
+
+                if (hasRemainingTime && isActiveStatus(webEnt?.status)) {
+                    // 잔여 기간 보장: cancel_scheduled 상태로 전환 (expires_at 유지)
+                    tx.set(userRef, {
+                        web_entitlement: {
+                            ...webEnt,
+                            status: 'cancel_scheduled',
+                            updated_at: admin.firestore.FieldValue.serverTimestamp(),
+                        },
+                        paddle_subscription_status: 'canceled',
+                        updated_at: admin.firestore.FieldValue.serverTimestamp(),
+                    }, { merge: true });
+                    // KV plan 유지 (기존 TTL = expires_at까지 자연 만료)
+                } else {
+                    // 잔여 기간 없음 → 즉시 회수
+                    expireAppEntitlementInTx(tx, userRef, { provider: 'web', currentData });
+                    tx.set(userRef, {
+                        paddle_subscription_status: 'canceled',
+                        updated_at: admin.firestore.FieldValue.serverTimestamp(),
+                    }, { merge: true });
+                    await clearKvPlan(uid).catch(() => {});
+                }
             });
-            await clearKvPlan(uid).catch(() => {});
         }
 
         // ── subscription.paused ── 결제 실패 등으로 일시정지
