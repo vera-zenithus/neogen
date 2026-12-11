@@ -70,13 +70,18 @@ async function resolveUid(data) {
     const subId = data?.id || data?.subscription_id;
     if (!subId) return null;
 
-    const q = await db.collection('orders')
-        .where('paddle_subscription_id', '==', subId)
-        .where('provider', '==', 'paddle')
-        .orderBy('createdAt', 'desc')
-        .limit(1)
-        .get();
-    return q.empty ? null : q.docs[0].data().uid;
+    try {
+        const q = await db.collection('orders')
+            .where('paddle_subscription_id', '==', subId)
+            .where('provider', '==', 'paddle')
+            .orderBy('createdAt', 'desc')
+            .limit(1)
+            .get();
+        return q.empty ? null : q.docs[0].data().uid;
+    } catch {
+        // Firestore 복합 인덱스 미생성 등 — uid 없음으로 처리
+        return null;
+    }
 }
 
 // Paddle 구독 만료일 계산
