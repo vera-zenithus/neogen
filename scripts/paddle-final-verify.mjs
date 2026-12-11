@@ -147,7 +147,7 @@ section('실제 Webhook 수신 및 처리 기록', 2);
 if (!realUid) {
     skip('Webhook 처리 확인', '트랜잭션 조회 실패로 건너뜀');
 } else {
-    const planR = await helper('get-plan-by-uid', { uid: realUid });
+    const planR = await helper('get-plan-by-uid', { uid: realUid, txId: realTxId });
     if (!planR.data?.ok) {
         fail('Firestore 사용자 조회 실패', planR.data?.error);
     } else {
@@ -160,7 +160,7 @@ if (!realUid) {
             }
             info(`주문 ID: ${order.id}, 플랜: ${order.plan}, 처리: ${order.createdAt}`);
         } else {
-            fail('Firestore orders 문서 없음 — Webhook 미처리 가능성');
+            fail('Firestore orders 문서 없음 — Webhook 미처리 가능성', `PAD-${realTxId} 미존재`);
         }
     }
 }
@@ -320,8 +320,22 @@ if (!realIdToken) {
         fail('503 — Paddle 환경변수 미설정');
     } else if (portalR.status === 502) {
         const d = await portalR.json().catch(() => ({}));
-        if (d.error === 'paddle_api_error') {
-            fail('Paddle API 오류 — customer_id Paddle Sandbox에 없음', '실제 Sandbox 결제로 생성된 customer_id 필요');
+        if (d.error === 'paddle_api_error' && realUid) {
+            // 실제 Paddle 오류 상세 조회
+            const dbg = await helper('paddle-portal-debug', { uid: realUid });
+            const paddleErr = dbg.data?.paddle_response?.error;
+            const paddleCode = paddleErr?.code || paddleErr?.type;
+            if (paddleCode) {
+                // Portal 세션 생성 실패 — API 권한 or Sandbox 제약
+                info(`Paddle 오류 코드: ${paddleCode} — ${paddleErr?.detail || paddleErr?.message || ''}`);
+                if (String(paddleCode).includes('not_authorized') || String(paddleCode).includes('forbidden')) {
+                    fail('Customer Portal — API Key에 customer_portal 권한 없음', `Paddle 오류: ${paddleCode}`);
+                } else {
+                    fail(`Customer Portal — Paddle 오류: ${paddleCode}`, paddleErr?.detail || '');
+                }
+            } else {
+                fail('Paddle API 오류 — 상세 불명', JSON.stringify(dbg.data?.paddle_response));
+            }
         } else {
             fail(`502 — ${JSON.stringify(d)}`);
         }

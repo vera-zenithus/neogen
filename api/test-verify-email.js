@@ -142,6 +142,32 @@ export default async function handler(req, res) {
         }
     }
 
+    // paddle-portal-debug: Paddle customer auth-token 직접 호출 — 오류 원인 확인용
+    if (action === 'paddle-portal-debug') {
+        const { uid: quid } = req.body || {};
+        if (!quid) return res.status(400).json({ error: 'uid_required' });
+        const env = process.env.PADDLE_ENVIRONMENT || 'NOT_SET';
+        const apiKey = env === 'sandbox'
+            ? (process.env.PADDLE_API_KEY_2 || '')
+            : (process.env.PADDLE_API_KEY || '');
+        if (!apiKey) return res.status(503).json({ error: 'paddle_api_key_not_set' });
+        const base = env === 'sandbox' ? 'https://sandbox-api.paddle.com' : 'https://api.paddle.com';
+        // Firestore에서 customer_id 조회
+        const snap = await db.collection('users').doc(quid).get().catch(() => null);
+        const customerId = snap?.exists ? snap.data()?.paddle_customer_id : null;
+        if (!customerId) return res.status(404).json({ error: 'no_customer_id', uid: quid });
+        try {
+            const r = await fetch(`${base}/customers/${encodeURIComponent(customerId)}/auth-token`, {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+            });
+            const data = await r.json().catch(() => ({}));
+            return res.status(200).json({ ok: r.ok, http_status: r.status, customer_id: customerId, paddle_response: data });
+        } catch (err) {
+            return res.status(500).json({ error: err.message });
+        }
+    }
+
     // get-plan-by-uid: uid로 직접 Firestore 조회 (관리자용, email 패턴 검증 없음)
     if (action === 'get-plan-by-uid') {
         const { uid: quid } = req.body || {};
@@ -150,19 +176,38 @@ export default async function handler(req, res) {
             const snap = await db.collection('users').doc(quid).get();
             const d = snap.exists ? snap.data() : {};
             // 최근 Paddle 주문 확인 (Webhook 수신 증거)
-            const ordersQ = await db.collection('orders')
-                .where('uid', '==', quid)
-                .where('provider', '==', 'paddle')
-                .orderBy('createdAt', 'desc')
-                .limit(1)
-                .get().catch(() => null);
-            const latestOrder = ordersQ && !ordersQ.empty ? {
-                id: ordersQ.docs[0].id,
-                status: ordersQ.docs[0].data().status,
-                plan: ordersQ.docs[0].data().plan,
-                paddle_transaction_id: ordersQ.docs[0].data().paddle_transaction_id,
-                createdAt: ordersQ.docs[0].data().createdAt?.toDate?.().toISOString?.() || null,
-            } : null;
+            // txId 직접 제공 시: PAD-{txId} 문서 직접 조회 (복합 인덱스 불필요)
+            // txId 없을 때: 복합 쿼리 (인덱스 필요, 없으면 null)
+            let latestOrder = null;
+            const { txId: qTxId } = req.body || {};
+            if (qTxId) {
+                const orderDoc = await db.collection('orders').doc(`PAD-${qTxId}`).get().catch(() => null);
+                if (orderDoc?.exists) {
+                    latestOrder = {
+                        id: orderDoc.id,
+                        status: orderDoc.data().status,
+                        plan: orderDoc.data().plan,
+                        paddle_transaction_id: orderDoc.data().paddle_transaction_id,
+                        createdAt: orderDoc.data().createdAt?.toDate?.().toISOString?.() || null,
+                    };
+                }
+            } else {
+                const ordersQ = await db.collection('orders')
+                    .where('uid', '==', quid)
+                    .where('provider', '==', 'paddle')
+                    .orderBy('createdAt', 'desc')
+                    .limit(1)
+                    .get().catch(() => null);
+                if (ordersQ && !ordersQ.empty) {
+                    latestOrder = {
+                        id: ordersQ.docs[0].id,
+                        status: ordersQ.docs[0].data().status,
+                        plan: ordersQ.docs[0].data().plan,
+                        paddle_transaction_id: ordersQ.docs[0].data().paddle_transaction_id,
+                        createdAt: ordersQ.docs[0].data().createdAt?.toDate?.().toISOString?.() || null,
+                    };
+                }
+            }
             return res.status(200).json({
                 ok: true, uid: quid,
                 plan: d.plan || null,
