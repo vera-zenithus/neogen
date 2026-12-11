@@ -18,6 +18,8 @@
     <link rel="stylesheet" href="styles/tabs.css">
     <!-- Legacy backup (kept for safety) -->
     <link rel="stylesheet" href="styles.css">
+    <!-- v2 Design System Override (Phase 3) -->
+    <link rel="stylesheet" href="styles/v2.css">
 
 
     <!-- PDF 생성을 위한 jsPDF 라이브러리 -->
@@ -302,6 +304,99 @@
     <!-- ── 앱 본체 ─────────────────────────────────── -->
     <div id="appContainer">
 
+    <!-- ── v2 Sidebar ──────────────────────────────── -->
+    <aside class="v2-sidebar" id="v2Sidebar">
+        <!-- Brand -->
+        <div class="v2-sb-brand">
+            <img src="neo-character.png?v=2" alt="Neo" class="v2-sb-logo-img">
+            <span class="v2-sb-brand-name">NeoGen</span>
+        </div>
+
+        <!-- Navigation -->
+        <nav class="v2-sb-nav">
+            <div class="v2-sb-section">
+                <span class="v2-sb-label">WORKSPACE</span>
+                <button class="v2-ni" onclick="v2Nav('dashboard', this)">대시보드</button>
+                <button class="v2-ni active" onclick="v2Nav('smart-input', this)">스마트입력</button>
+                <button class="v2-ni" onclick="v2Nav('file-import', this)">파일가져오기</button>
+            </div>
+            <div class="v2-sb-section">
+                <span class="v2-sb-label">ACCOUNTING</span>
+                <button class="v2-ni" onclick="v2Nav('accounts', this)">계정과목</button>
+                <button class="v2-ni" onclick="v2Nav('journal', this)">분개장</button>
+                <button class="v2-ni" onclick="v2Nav('ledger', this)">원장</button>
+                <button class="v2-ni" onclick="v2Nav('reports', this)">재무제표</button>
+                <button class="v2-ni" onclick="v2Nav('annual-report', this)">연말공시</button>
+            </div>
+            <div class="v2-sb-section">
+                <span class="v2-sb-label">SUPPORT</span>
+                <button class="v2-ni" onclick="v2Nav('tutorial', this)">회계배우기 <span class="v2-ni-soon">SOON</span></button>
+                <button class="v2-ni" onclick="v2Nav('faq', this)">FAQ &amp; 지원</button>
+                <button class="v2-ni" onclick="v2Nav('settings', this)">설정</button>
+            </div>
+        </nav>
+
+        <!-- Footer: language + user -->
+        <div class="v2-sb-foot">
+            <div class="v2-sb-lang">
+                <span class="v2-sb-lang-active">한국어</span>
+                <span class="v2-sb-lang-sep">/</span>
+                <a href="en/index.html" class="v2-sb-lang-link">English</a>
+            </div>
+
+            <!-- 비로그인: 로그인 버튼 -->
+            <button id="headerLoginBtn" onclick="openLoginModal()">로그인</button>
+
+            <!-- 로그인 후: 유저 정보 -->
+            <div id="userInfoBar" style="display:none;">
+                <div class="v2-sb-user-top">
+                    <img id="userPhoto" src="neo-character.png" alt="user">
+                    <span id="userName">로딩 중...</span>
+                    <span id="userTier" onclick="showUpgradeModal()"></span>
+                </div>
+                <div class="v2-sb-user-actions">
+                    <button onclick="signOut()">로그아웃</button>
+                    <button onclick="deleteAccount()" class="del-btn">계정삭제</button>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- ── v2 Topbar ───────────────────────────────── -->
+    <div class="v2-topbar" id="v2Topbar">
+        <span class="v2-topbar-title" id="v2PageTitle">스마트입력</span>
+        <div class="v2-topbar-right">
+            <button class="v2-neo-toggle" onclick="toggleNeoPanel()">
+                <img src="neo-character.png?v=2" alt="Neo">
+                Neo AI
+            </button>
+        </div>
+    </div>
+
+    <!-- ── v2 Mobile Bottom Nav ────────────────────── -->
+    <nav class="v2-bottom-nav">
+        <button class="v2-bn-item" onclick="v2Nav('dashboard', this)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+            대시보드
+        </button>
+        <button class="v2-bn-item active" onclick="v2Nav('smart-input', this)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20z"/><path d="M12 8v4l3 3"/></svg>
+            스마트입력
+        </button>
+        <button class="v2-bn-item" onclick="v2Nav('journal', this)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 10h16M4 14h8M4 18h8"/></svg>
+            장부
+        </button>
+        <button class="v2-bn-item" onclick="v2Nav('reports', this)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+            보고서
+        </button>
+        <button class="v2-bn-item" onclick="v2Nav('settings', this)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            설정
+        </button>
+    </nav>
+
     <!-- 저장 유도 배너 (비로그인 상태) -->
     <div id="saveNudgeBanner"
          style="display:flex; align-items:center; justify-content:center; gap:12px;
@@ -322,46 +417,7 @@
 
     <div class="container">
         <header class="header">
-            <div class="header-controls" style="display:flex; gap:12px; align-items:center;">
-                <div class="language-switcher">
-                    <span class="lang-current">🇰🇷 한국어</span>
-                    <span class="lang-separator">/</span>
-                    <a href="en/index.html" class="lang-link">🇺🇸 English</a>
-                </div>
-                <!-- 비로그인 시: 로그인 버튼 -->
-                <button id="headerLoginBtn" onclick="openLoginModal()"
-                        style="display:flex; align-items:center; gap:8px; padding:7px 16px;
-                               background:var(--neo-cyan); border:none; border-radius:99px;
-                               color:var(--neo-navy); font-size:13px; font-weight:700;
-                               cursor:pointer; font-family:inherit; transition:opacity 0.2s;"
-                        onmouseover="this.style.opacity='0.85'" onmouseout="this.style.opacity='1'">
-                    로그인
-                </button>
-
-                <!-- 로그인 후: 유저 정보 -->
-                <div id="userInfoBar" style="display:none; align-items:center; gap:10px;
-                     background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.12);
-                     padding:6px 14px; border-radius:99px;">
-                    <img id="userPhoto" src="neo-character.png" alt="user"
-                         style="width:24px; height:24px; border-radius:50%; object-fit:cover;">
-                    <span id="userName" style="font-size:13px; color:white; font-weight:500; max-width:120px;
-                          overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">로딩 중...</span>
-                    <span id="userTier" onclick="showUpgradeModal()" style="font-size:11px; font-weight:700;
-                          color:var(--neo-cyan); cursor:pointer; text-decoration:underline;"></span>
-                    <button onclick="signOut()"
-                            style="background:none; border:none; color:rgba(255,255,255,0.4); font-size:12px;
-                                   cursor:pointer; font-family:inherit; padding:0; transition:color 0.2s;"
-                            onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.4)'">
-                        로그아웃
-                    </button>
-                    <button onclick="deleteAccount()"
-                            style="background:none; border:none; color:rgba(255,100,100,0.5); font-size:11px;
-                                   cursor:pointer; font-family:inherit; padding:0; transition:color 0.2s;"
-                            onmouseover="this.style.color='#ff6b6b'" onmouseout="this.style.color='rgba(255,100,100,0.5)'">
-                        계정삭제
-                    </button>
-                </div>
-            </div>
+            <!-- header-controls removed: login/user moved to v2 sidebar footer -->
 
             <h1 onclick="goToHome()" style="cursor:pointer; transition:color 0.3s ease;" onmouseover="this.style.color='#6366f1'" onmouseout="this.style.color='inherit'">
                 <img src="neo-character.png?v=2" alt="Neo">
@@ -406,19 +462,21 @@
 
     </div><!-- /appContainer -->
 
-    <!-- 네오 AI 검색 패널 -->
-    <div style="position:fixed; bottom:120px; right:120px; background:linear-gradient(135deg,#667eea 0%,#764ba2 100%); border-radius:12px; padding:20px; color:white; max-width:300px; box-shadow:0 4px 20px rgba(0,0,0,0.2); z-index:999;">
-        <div style="display:flex; align-items:center; margin-bottom:15px;">
-            <img src="neo-character.png?v=2" alt="Neo AI" style="width:30px; height:30px; margin-right:10px;">
+    <!-- 네오 AI 검색 패널 (v2: slide-in panel) -->
+    <div id="neoSearchPanel">
+        <div class="v2-neo-panel-head">
+            <img src="neo-character.png?v=2" alt="Neo AI">
             <div>
-                <h6 style="margin:0; color:white; font-size:14px;">🧠 네오에게 물어보세요!</h6>
-                <small style="opacity:0.8; font-size:11px;">회계 질문은 언제든지</small>
+                <h6>네오에게 물어보세요</h6>
+                <small>회계 질문은 언제든지</small>
             </div>
+            <button class="v2-neo-panel-close" onclick="toggleNeoPanel()">✕</button>
         </div>
-        <input type="text" id="neoSearchInput" placeholder="예: 복식부기란 무엇인가요?"
-               style="width:100%; padding:8px; border:none; border-radius:6px; font-size:13px; margin-bottom:10px;"
-               onkeypress="handleNeoSearch(event)">
-        <div id="neoSearchResult" style="background:rgba(255,255,255,0.1); border-radius:6px; padding:10px; font-size:12px; line-height:1.4; display:none;"></div>
+        <div class="v2-neo-panel-body">
+            <input type="text" id="neoSearchInput" placeholder="예: 복식부기란 무엇인가요?"
+                   onkeypress="handleNeoSearch(event)">
+            <div id="neoSearchResult" style="display:none;"></div>
+        </div>
     </div>
 
     <!-- ── 네오 도우미 ─────────────────────────────── -->
@@ -600,6 +658,74 @@
     <script src="main.js"></script>
     <script src="modules/auth.js"></script>
     <script src="modules/payment.js"></script>
+
+    <!-- v2 Navigation & Panel helpers -->
+    <script>
+    // Page titles per tab
+    var V2_TITLES = {
+        'dashboard':     '대시보드',
+        'smart-input':   '스마트입력',
+        'file-import':   '파일가져오기',
+        'accounts':      '계정과목',
+        'journal':       '분개장',
+        'ledger':        '원장',
+        'reports':       '재무제표',
+        'annual-report': '연말공시',
+        'tutorial':      '회계배우기',
+        'faq':           'FAQ & 지원',
+        'settings':      '설정'
+    };
+
+    function v2Nav(tab, el) {
+        // Update sidebar + mobile nav active state
+        document.querySelectorAll('.v2-ni, .v2-bn-item').forEach(function(n) {
+            n.classList.remove('active');
+        });
+        if (el) el.classList.add('active');
+
+        // Update topbar title
+        var titleEl = document.getElementById('v2PageTitle');
+        if (titleEl && V2_TITLES[tab]) titleEl.textContent = V2_TITLES[tab];
+
+        // Trigger existing tab system
+        if (typeof showTab === 'function') showTab(tab);
+    }
+
+    // Also sync v2 sidebar when showTab is called from other places (e.g. main.js goToHome)
+    document.addEventListener('DOMContentLoaded', function() {
+        var _origShowTab = window.showTab;
+        window.showTab = function(tabName, triggerEl) {
+            // Update sidebar items
+            document.querySelectorAll('.v2-ni').forEach(function(n) {
+                var onclick = n.getAttribute('onclick') || '';
+                if (onclick.indexOf("'" + tabName + "'") !== -1) {
+                    n.classList.add('active');
+                } else {
+                    n.classList.remove('active');
+                }
+            });
+            // Update topbar title
+            var titleEl = document.getElementById('v2PageTitle');
+            if (titleEl && V2_TITLES[tabName]) titleEl.textContent = V2_TITLES[tabName];
+            // Call original
+            if (_origShowTab) _origShowTab(tabName, triggerEl);
+        };
+    });
+
+    // Neo AI panel toggle
+    function toggleNeoPanel() {
+        var panel = document.getElementById('neoSearchPanel');
+        if (!panel) return;
+        if (panel.classList.contains('v2-open')) {
+            panel.classList.remove('v2-open');
+        } else {
+            panel.classList.add('v2-open');
+            // Focus input
+            var inp = document.getElementById('neoSearchInput');
+            if (inp) setTimeout(function() { inp.focus(); }, 50);
+        }
+    }
+    </script>
 
     <!-- Tab loader -->
     <script>
