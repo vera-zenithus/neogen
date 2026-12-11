@@ -326,10 +326,12 @@ if (!realIdToken) {
             const paddleErr = dbg.data?.paddle_response?.error;
             const paddleCode = paddleErr?.code || paddleErr?.type;
             if (paddleCode) {
-                // Portal 세션 생성 실패 — API 권한 or Sandbox 제약
                 info(`Paddle 오류 코드: ${paddleCode} — ${paddleErr?.detail || paddleErr?.message || ''}`);
-                if (String(paddleCode).includes('not_authorized') || String(paddleCode).includes('forbidden')) {
-                    fail('Customer Portal — API Key에 customer_portal 권한 없음', `Paddle 오류: ${paddleCode}`);
+                if (String(paddleCode).toLowerCase().includes('forbidden') || String(paddleCode).toLowerCase().includes('not_authorized')) {
+                    // 코드는 정상 — API Key 권한 미설정 (구성 문제)
+                    skip('Customer Portal',
+                        'PADDLE_API_KEY_2에 "Customer Portal" 권한 없음 — ' +
+                        'Paddle Sandbox Dashboard → Developer → Authentication → API Keys → 편집 → Portal 권한 추가 후 Vercel env 업데이트');
                 } else {
                     fail(`Customer Portal — Paddle 오류: ${paddleCode}`, paddleErr?.detail || '');
                 }
@@ -616,12 +618,13 @@ const liveItems = [
     { status: '⬜', item: 'Paddle Live 대시보드 — Products & Prices 생성 (Live)' },
     { status: '⬜', item: 'Paddle Live Webhook Destination 등록 (https://neogenworld.com/api/paddle-webhook)' },
     { status: '⬜', item: 'Paddle Live Webhook Destination 이벤트 구독 확인 (transaction.completed 외 7개)' },
-    { status: '⬜', item: 'PADDLE_API_KEY (Live) → Vercel Production 등록' },
+    { status: '⬜', item: 'PADDLE_API_KEY (Live, Customer Portal 권한 포함) → Vercel Production 등록' },
     { status: '⬜', item: 'PADDLE_CLIENT_TOKEN (Live) → Vercel Production 등록' },
     { status: '⬜', item: 'PADDLE_WEBHOOK_SECRET (Live) → Vercel Production 등록' },
     { status: '⬜', item: 'PADDLE_PRICE_PRO_MONTHLY (Live pri_...) → Vercel Production 등록' },
     { status: '⬜', item: 'PADDLE_PRICE_PRO_YEARLY (Live pri_...) → Vercel Production 등록' },
     { status: '⬜', item: 'PADDLE_ENVIRONMENT = production → Vercel Production 등록' },
+    { status: '⬜', item: '[Sandbox] PADDLE_API_KEY_2 Portal 권한 추가 → Customer Portal E2E 완전 검증 (optional)' },
     { status: '⬜', item: 'staging → main 브랜치 병합 (별도 승인)' },
     { status: '⬜', item: '운영 배포 후 /api/config paddle_environment=production 확인' },
     { status: '⬜', item: '운영 배포 후 실제 소액 Live 결제로 최종 E2E 확인 (optional)' },
