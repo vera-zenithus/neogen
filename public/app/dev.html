@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NeoGen v2 — Dev Preview</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles/v2.css">
+  <style>
+    /* DEV MODE 배지 */
+    .dev-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      background: #FEF3C7;
+      border: 1px solid #F59E0B;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #92400E;
+      letter-spacing: 0.4px;
+      font-family: var(--font-body, sans-serif);
+    }
+    .dev-badge::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #F59E0B;
+      animation: devBlink 1.4s ease-in-out infinite;
+    }
+    @keyframes devBlink {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.3; }
+    }
+
+    /* 탭 로딩 스피너 */
+    .dev-loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 200px;
+      color: var(--text-muted);
+      font-size: 14px;
+      gap: 10px;
+    }
+    .dev-loading::before {
+      content: '';
+      width: 18px;
+      height: 18px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: devSpin 0.7s linear infinite;
+    }
+    @keyframes devSpin { to { transform: rotate(360deg); } }
+
+    /* 저장 배너 오버라이드 — dev에선 더 조용하게 */
+    #saveNudgeBanner {
+      background: #FFFBEB !important;
+      border-bottom: 1px solid #F59E0B !important;
+      color: #78350F !important;
+    }
+    #saveNudgeBanner button:first-of-type {
+      background: #F59E0B !important;
+      color: #fff !important;
+      border-radius: 6px !important;
+      border: none !important;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── v2 Sidebar ──────────────────────────────── -->
+<aside class="v2-sidebar" id="v2Sidebar">
+  <div class="v2-sb-brand">
+    <img src="neo-character.png?v=2" alt="Neo" class="v2-sb-logo-img">
+    <span class="v2-sb-brand-name">NeoGen</span>
+  </div>
+
+  <nav class="v2-sb-nav">
+    <div class="v2-sb-section">
+      <span class="v2-sb-label">WORKSPACE</span>
+      <button class="v2-ni" onclick="devNav('dashboard',this)">대시보드</button>
+      <button class="v2-ni active" onclick="devNav('smart-input',this)">스마트입력</button>
+      <button class="v2-ni" onclick="devNav('file-import',this)">파일가져오기</button>
+    </div>
+    <div class="v2-sb-section">
+      <span class="v2-sb-label">ACCOUNTING</span>
+      <button class="v2-ni" onclick="devNav('accounts',this)">계정과목</button>
+      <button class="v2-ni" onclick="devNav('journal',this)">분개장</button>
+      <button class="v2-ni" onclick="devNav('ledger',this)">원장</button>
+      <button class="v2-ni" onclick="devNav('reports',this)">재무제표</button>
+      <button class="v2-ni" onclick="devNav('annual-report',this)">연말공시</button>
+    </div>
+    <div class="v2-sb-section">
+      <span class="v2-sb-label">SUPPORT</span>
+      <button class="v2-ni" onclick="devNav('tutorial',this)">회계배우기 <span class="v2-ni-soon">SOON</span></button>
+      <button class="v2-ni" onclick="devNav('faq',this)">FAQ &amp; 지원</button>
+      <button class="v2-ni" onclick="devNav('settings',this)">설정</button>
+    </div>
+  </nav>
+
+  <div class="v2-sb-foot">
+    <div class="v2-sb-lang">
+      <span class="v2-sb-lang-active">한국어</span>
+      <span class="v2-sb-lang-sep">/</span>
+      <a href="#" class="v2-sb-lang-link" onclick="return false;">English</a>
+    </div>
+    <!-- dev 모드: 로그인 버튼 비활성 표시 -->
+    <button id="headerLoginBtn" style="cursor:default; opacity:0.5;" onclick="return false;">로그인 (dev)</button>
+    <div id="userInfoBar" style="display:none;"></div>
+  </div>
+</aside>
+
+<!-- ── v2 Topbar ───────────────────────────────── -->
+<div class="v2-topbar" id="v2Topbar">
+  <span class="v2-topbar-title" id="v2PageTitle">스마트입력</span>
+  <div class="v2-topbar-right">
+    <span class="dev-badge">DEV PREVIEW — design/ui-v2</span>
+    <button class="v2-neo-toggle" onclick="toggleNeoPanel()">
+      <img src="neo-character.png?v=2" alt="Neo">
+      Neo AI
+    </button>
+  </div>
+</div>
+
+<!-- ── v2 Mobile Bottom Nav ────────────────────── -->
+<nav class="v2-bottom-nav">
+  <button class="v2-bn-item" onclick="devNav('dashboard',this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+    대시보드
+  </button>
+  <button class="v2-bn-item active" onclick="devNav('smart-input',this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20z"/><path d="M12 8v4l3 3"/></svg>
+    스마트입력
+  </button>
+  <button class="v2-bn-item" onclick="devNav('journal',this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 10h16M4 14h8M4 18h8"/></svg>
+    장부
+  </button>
+  <button class="v2-bn-item" onclick="devNav('reports',this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+    보고서
+  </button>
+  <button class="v2-bn-item" onclick="devNav('settings',this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    설정
+  </button>
+</nav>
+
+<!-- 저장 유도 배너 -->
+<div id="saveNudgeBanner" style="display:flex; align-items:center; justify-content:center; gap:12px; padding:9px 20px; font-size:13px; position:sticky; top:0; z-index:100;">
+  <span>Dev Preview — Firebase 없이 UI만 렌더링합니다.</span>
+  <button onclick="document.getElementById('saveNudgeBanner').style.display='none'" style="background:none; border:none; cursor:pointer; font-size:16px; padding:0 4px; color:#92400E;">✕</button>
+</div>
+
+<!-- ── 메인 컨테이너 ─────────────────────────────── -->
+<div class="container">
+  <header class="header"></header>
+  <nav class="nav-tabs"></nav>
+
+  <div id="dashboard"     class="tab-content"></div>
+  <div id="smart-input"   class="tab-content active"></div>
+  <div id="file-import"   class="tab-content"></div>
+  <div id="accounts"      class="tab-content"></div>
+  <div id="journal"       class="tab-content"></div>
+  <div id="ledger"        class="tab-content"></div>
+  <div id="reports"       class="tab-content"></div>
+  <div id="annual-report" class="tab-content"></div>
+  <div id="tutorial"      class="tab-content"></div>
+  <div id="faq"           class="tab-content"></div>
+  <div id="settings"      class="tab-content"></div>
+</div>
+
+<!-- ── Neo AI 패널 ────────────────────────────────── -->
+<div id="neoSearchPanel">
+  <div class="v2-neo-panel-head">
+    <img src="neo-character.png?v=2" alt="Neo AI">
+    <div>
+      <h6>네오에게 물어보세요</h6>
+      <small>AI 회계 도우미 (dev — 응답 없음)</small>
+    </div>
+    <button class="v2-neo-panel-close" onclick="toggleNeoPanel()">✕</button>
+  </div>
+  <div class="v2-neo-panel-body">
+    <input id="neoSearchInput" type="text" placeholder="예: 비품 구입 분개 방법은?" disabled>
+    <div id="neoSearchResult" style="color:var(--text-muted); font-size:13px; padding:12px;">
+      Dev 모드에서는 AI 응답이 비활성화되어 있습니다.
+    </div>
+  </div>
+</div>
+
+<script>
+/* ── Dev Preview — Firebase·auth.js·main.js 없이 동작 ── */
+
+var V2_TITLES = {
+  'dashboard':     '대시보드',
+  'smart-input':   '스마트입력',
+  'file-import':   '파일가져오기',
+  'accounts':      '계정과목',
+  'journal':       '분개장',
+  'ledger':        '원장',
+  'reports':       '재무제표',
+  'annual-report': '연말공시',
+  'tutorial':      '회계배우기',
+  'faq':           'FAQ & 지원',
+  'settings':      '설정'
+};
+
+var tabCache = {};
+
+/* 탭 HTML fetch + 주입 */
+function loadTab(tabId) {
+  var el = document.getElementById(tabId);
+  if (!el) return;
+  if (tabCache[tabId]) { el.innerHTML = tabCache[tabId]; return; }
+
+  el.innerHTML = '<div class="dev-loading">불러오는 중…</div>';
+  fetch('tabs/' + tabId + '.html')
+    .then(function(r) { return r.text(); })
+    .then(function(html) {
+      tabCache[tabId] = html;
+      el.innerHTML = html;
+    })
+    .catch(function() {
+      el.innerHTML = '<div class="dev-loading">탭 로드 실패: tabs/' + tabId + '.html</div>';
+    });
+}
+
+/* 탭 전환 */
+function devNav(tabId, btn) {
+  /* 탭 콘텐츠 전환 */
+  document.querySelectorAll('.tab-content').forEach(function(t) {
+    t.classList.remove('active');
+    t.style.display = 'none';
+  });
+  var target = document.getElementById(tabId);
+  if (target) {
+    target.classList.add('active');
+    target.style.display = 'block';
+    loadTab(tabId);
+  }
+
+  /* 사이드바 active 동기화 */
+  document.querySelectorAll('.v2-ni, .v2-bn-item').forEach(function(n) {
+    n.classList.remove('active');
+  });
+  if (btn) btn.classList.add('active');
+
+  /* 탑바 타이틀 */
+  var titleEl = document.getElementById('v2PageTitle');
+  if (titleEl && V2_TITLES[tabId]) titleEl.textContent = V2_TITLES[tabId];
+
+  /* 스크롤 초기화 */
+  window.scrollTo(0, 0);
+}
+
+/* Neo AI 패널 토글 */
+function toggleNeoPanel() {
+  document.getElementById('neoSearchPanel').classList.toggle('v2-open');
+}
+
+/* ── 탭 HTML이 호출하는 함수들 — dev 스텁 ── */
+function showTab(id)         { devNav(id); }
+function openLoginModal()    {}
+function closeLoginModal()   {}
+function showUpgradeModal()  {}
+function signOut()           {}
+function deleteAccount()     {}
+function openTutorial(id)    { alert('Dev: openTutorial(' + id + ')'); }
+function exportToPDF()       { alert('Dev: exportToPDF — Firebase 필요'); }
+function exportToExcel()     { alert('Dev: exportToExcel — Firebase 필요'); }
+function printReports()      { window.print(); }
+function loadTestData()      { alert('Dev: loadTestData — data.js 필요'); }
+function downloadBackup()    { alert('Dev: downloadBackup — data.js 필요'); }
+function resetAllData()      { alert('Dev: resetAllData — data.js 필요'); }
+function showLedger()        {}
+function generateAnnualReport() { alert('Dev: generateAnnualReport — data.js 필요'); }
+function downloadAnnualHTML() {}
+function copyAnnualHTML()    {}
+function openPreviewWindow() {}
+function handleFileUpload()  { alert('Dev: 파일 업로드 — 기능 비활성'); }
+function generateTestExcel() { alert('Dev: generateTestExcel — 기능 비활성'); }
+function convertToDoubleEntry() {}
+function batchApplyToLedger() {}
+function handleNeoSearch(e)  {}
+function analyzeSmartInput() {}
+function acceptRecommendation() {}
+function saveJournalEntry()  {}
+function updateAccountingStandardInfo() {}
+function updateCurrencyFormat()         {}
+function handleLanguageChange()         {}
+
+/* ── 초기 로드: smart-input 탭 ── */
+document.addEventListener('DOMContentLoaded', function() {
+  /* 모든 탭 hide */
+  document.querySelectorAll('.tab-content').forEach(function(t) {
+    t.style.display = 'none';
+  });
+  /* smart-input 활성 */
+  var init = document.getElementById('smart-input');
+  if (init) { init.style.display = 'block'; loadTab('smart-input'); }
+});
+</script>
+</body>
+</html>
