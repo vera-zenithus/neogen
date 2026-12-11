@@ -612,6 +612,16 @@ section('임시 setup 경로 제거 및 최종 보안 감사', 8);
 // ───────────────────────────────────────────────────
 section('보안 P0 회귀 테스트 (ZEN Final P0 Review)', 9);
 
+// Section [9] 사전 조건: config/sales.enabled=true 초기화 (fail-closed salesControl 대응)
+{
+    const salesInitR = await helper('set-sales-enabled', {});
+    if (!salesInitR.data?.ok) {
+        skip('[9] config/sales 초기화', 'set-sales-enabled 실패 — Section [9] checkout 테스트에 영향 가능');
+    } else {
+        info('[9] config/sales.enabled=true 초기화 완료');
+    }
+}
+
 // 9-1. 세션 기반 Pro 부여 (서버 세션 → webhook → plan=pro)
 {
     const EMAIL9A = 'neo-stagingtest-s1@neogenworld.com';
