@@ -20,7 +20,9 @@ import { db } from './firebaseAdmin.js';
 
 let _cached = null;
 let _cachedAt = 0;
-const CACHE_TTL_MS = 60_000; // 60초
+// SALES_CACHE_TTL_MS: 스테이징 테스트용 오버라이드 가능 (기본 60초)
+// 운영: 미설정 → 60초. 스테이징: SALES_CACHE_TTL_MS=1000 → 1초 (킬스위치 E2E 테스트용)
+const CACHE_TTL_MS = parseInt(process.env.SALES_CACHE_TTL_MS ?? '60000', 10);
 
 export async function isSalesEnabled() {
     // 1단계: 환경변수 (fail-closed — 명시적 'true' 없으면 즉시 false)
