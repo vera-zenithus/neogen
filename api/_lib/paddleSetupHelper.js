@@ -133,9 +133,10 @@ export async function runPaddleSetup() {
     if (!notifSetting) {
         const cr = await paddle('POST', '/notification-settings', {
             description: 'NeoGen Staging Webhook',
+            type: 'url',
             destination: WEBHOOK_URL,
             include_sensitive_fields: false,
-            subscribed_events: SUBSCRIBED_EVENTS.map(name => ({ name })),
+            subscribed_events: SUBSCRIBED_EVENTS,
             active: true,
         });
         if (!cr.ok) return { ok: false, error: 'webhook_create_failed', detail: cr.data?.error };
