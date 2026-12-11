@@ -288,7 +288,6 @@ if (!fsRes.ok && !fsRes.status) {
 
 // CF Worker 플랜 캐시 검증 (AI 채팅 엔드포인트로 간접 확인)
 section('2-2. CF Worker KV 플랜 캐시 — 채팅 한도 검증');
-const staging_worker = 'https://neogen-api-staging.zenithuslabs.workers.dev';
 const aiRes = await fetch(`${staging_worker}/api/chat`, {
     method: 'POST',
     headers: {
