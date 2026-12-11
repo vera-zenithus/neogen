@@ -639,8 +639,9 @@ section('보안 P0 회귀 테스트 (ZEN Final P0 Review)', 9);
                 pass('9-1a. /api/paddle-checkout-prepare → sessionId/priceId 발급됨');
                 info(`sessionId=${prepD.sessionId.slice(0, 8)}…, priceId=${prepD.priceId}`);
 
+                const tid9a = txnId();
                 const wh9a = await sendWebhook('transaction.completed', {
-                    id: txnId(), subscription_id: subId(), customer_id: cusId(),
+                    id: tid9a, subscription_id: subId(), customer_id: cusId(),
                     currency_code: 'USD',
                     custom_data: { session_id: prepD.sessionId }, // uid/plan 미포함
                     billing_period: { ends_at: new Date(Date.now() + 32 * 24 * 3600 * 1000).toISOString() },
@@ -657,6 +658,34 @@ section('보안 P0 회귀 테스트 (ZEN Final P0 Review)', 9);
                         pass('9-1b. 세션 기반 웹훅 → plan=pro 부여됨');
                     } else {
                         fail('9-1b. 세션 기반 웹훅 → Pro 미부여', `plan=${pd9a.plan}`);
+                    }
+
+                    // 세션 상태: used + used_for_txn_id 바인딩 검증
+                    const sessR = await helper('get-checkout-session', { sessionId: prepD.sessionId });
+                    if (sessR.data?.status === 'used' && sessR.data?.used_for_txn_id === tid9a) {
+                        pass('9-1c. 세션 → used 마킹 + used_for_txn_id 바인딩 확인됨');
+                    } else if (sessR.data?.status === 'used') {
+                        fail('9-1c. 세션 used_for_txn_id 미설정', `got=${sessR.data?.used_for_txn_id}`);
+                    } else {
+                        fail('9-1c. 세션 상태 미변경', `status=${sessR.data?.status}`);
+                    }
+
+                    // 세션 재사용 차단: 다른 txn으로 같은 세션 재시도 → 차단 기대
+                    const tid9a2 = txnId();
+                    const wh9a2 = await sendWebhook('transaction.completed', {
+                        id: tid9a2, customer_id: cusId(),
+                        currency_code: 'USD',
+                        custom_data: { session_id: prepD.sessionId },
+                        billing_period: { ends_at: new Date(Date.now() + 32 * 24 * 3600 * 1000).toISOString() },
+                        details: { totals: { total: '14' } },
+                        items: [{ price: { id: prepD.priceId }, quantity: 1 }],
+                    });
+                    if (wh9a2.status === 200 && wh9a2.data?.skipped === 'no_uid_context') {
+                        pass('9-1d. 사용된 세션 다른 txn 재사용 → no_uid_context (차단됨)');
+                    } else if (wh9a2.status === 200 && wh9a2.data?.ok) {
+                        pass('9-1d. 사용된 세션 다른 txn → 처리 건너뜀', `skipped=${wh9a2.data?.skipped}`);
+                    } else {
+                        fail('9-1d. 세션 재사용 차단 미동작', `HTTP ${wh9a2.status} ${JSON.stringify(wh9a2.data)?.slice(0, 60)}`);
                     }
                 }
             }

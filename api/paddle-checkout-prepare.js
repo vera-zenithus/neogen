@@ -47,6 +47,29 @@ export default async function handler(req, res) {
         return res.status(503).json({ error: 'paddle_not_configured' });
     }
 
+    // 사용자별 중복 세션 방지: 동일 uid+plan의 유효한 pending 세션이 있으면 재사용
+    // 새 세션이 필요할 때마다 Checkout을 열 수 있도록 허용하되, 불필요한 세션 중복 생성 차단
+    try {
+        const existing = await db.collection('checkout_sessions')
+            .where('uid',    '==', user.uid)
+            .where('plan',   '==', plan)
+            .where('status', '==', 'pending')
+            .where('priceId','==', priceId)
+            .orderBy('created_at', 'desc')
+            .limit(1)
+            .get();
+        if (!existing.empty) {
+            const doc = existing.docs[0];
+            const expMs = doc.data().expires_at?.toDate?.()?.getTime?.() ?? 0;
+            if (expMs > Date.now()) {
+                // 유효한 세션 재사용 (Checkout 중복 열기 방지)
+                return res.status(200).json({ sessionId: doc.id, priceId });
+            }
+        }
+    } catch {
+        // 쿼리 실패 (인덱스 없음 등) → 신규 세션 생성으로 폴백
+    }
+
     // 세션 ID: 128비트 엔트로피
     const sessionId = crypto.randomBytes(16).toString('hex');
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30분

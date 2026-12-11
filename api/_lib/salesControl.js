@@ -1,7 +1,17 @@
 // === NeoGen: 판매 활성화 제어 ===
 // 환경변수(SALES_ENABLED=true)와 Firestore config/sales 문서 모두 활성이어야 판매 허용.
 // 기본값 false(fail-closed) — 명시적 SALES_ENABLED=true 에서만 판매 활성화.
-// Firestore config/sales.enabled = false 로 재배포 없이 즉시 판매 중단 가능.
+//
+// Firestore config/sales 문서 스키마: { enabled: true | false }
+//   - enabled: true  → 판매 허용
+//   - enabled: false → 즉시 판매 중단 (재배포 불필요)
+//   - 문서 없음      → fail-closed (판매 차단) — 명시적 활성화 필수
+//   - Firestore 조회 오류 → fail-closed (가용성 희생, 보안 우선)
+//
+// 범위 주의:
+//   - 60초 캐시: 킬스위치 설정 후 최대 60초 후 적용됨
+//   - 이미 열린 Paddle Checkout overlay: 취소 불가 (클라이언트 측 세션이 이미 전달됨)
+//   - 갱신 웹훅 및 기존 구독 처리: 판매 제어 미적용 (paddle-webhook.js는 isSalesEnabled 미호출)
 //
 // 사용: import { isSalesEnabled } from './_lib/salesControl.js';
 //       if (!(await isSalesEnabled())) return res.status(503).json({ error: 'sales_disabled' });
@@ -10,26 +20,27 @@ import { db } from './firebaseAdmin.js';
 
 let _cached = null;
 let _cachedAt = 0;
-const CACHE_TTL_MS = 60_000; // 60초 (serverless 인스턴스 생존 기간 동안 유효)
+const CACHE_TTL_MS = 60_000; // 60초
 
 export async function isSalesEnabled() {
     // 1단계: 환경변수 (fail-closed — 명시적 'true' 없으면 즉시 false)
     if (process.env.SALES_ENABLED !== 'true') return false;
 
-    // 2단계: Firestore 런타임 킬스위치 (재배포 없이 즉시 판매 중단)
-    //   config/sales.enabled = false 로 설정하면 판매 즉시 중단
-    //   문서 없음 또는 enabled 필드 없음 → env 기준 허용
+    // 2단계: Firestore 런타임 킬스위치
     const now = Date.now();
     if (_cached !== null && now - _cachedAt < CACHE_TTL_MS) return _cached;
     try {
         const snap = await db.collection('config').doc('sales').get();
-        const result = !snap.exists || snap.data()?.enabled !== false;
+        // fail-closed: 문서 없음 또는 enabled !== true → 판매 차단
+        // 최초 활성화 시 { enabled: true } 문서를 반드시 생성해야 함
+        const result = snap.exists && snap.data()?.enabled === true;
         _cached = result;
         _cachedAt = now;
         return result;
-    } catch {
-        // Firestore 오류 → env만 통과했으면 허용 (Firestore 불가 시 판매 중단 방지)
-        return true;
+    } catch (e) {
+        // Firestore 조회 실패 → fail-closed (보안 우선, 판매 차단)
+        console.warn('[salesControl] Firestore read failed — fail-closed:', e?.message);
+        return false;
     }
 }
 

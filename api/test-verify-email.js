@@ -1,6 +1,6 @@
 // === STAGING ONLY — 임시 테스트 헬퍼 ===
 import { adminAuth, db, admin } from './_lib/firebaseAdmin.js';
-const ALLOWED = /^neo-stagingtest-\d+@neogenworld\.com$/;
+const ALLOWED = /^neo-stagingtest-[a-z0-9]+@neogenworld\.com$/;
 export default async function handler(req, res) {
     if (process.env.VERCEL_ENV === 'production') return res.status(404).end();
     if (req.method !== 'POST') return res.status(405).end();
@@ -173,6 +173,33 @@ export default async function handler(req, res) {
         } catch (err) {
             return res.status(500).json({ error: err.message });
         }
+    }
+
+    // set-sales-disabled / set-sales-enabled: Firestore config/sales 킬스위치 토글 (회귀 테스트용)
+    if (action === 'set-sales-disabled') {
+        await db.collection('config').doc('sales').set({ enabled: false }, { merge: true });
+        return res.status(200).json({ ok: true, action: 'set-sales-disabled', enabled: false });
+    }
+    if (action === 'set-sales-enabled') {
+        await db.collection('config').doc('sales').set({ enabled: true }, { merge: true });
+        return res.status(200).json({ ok: true, action: 'set-sales-enabled', enabled: true });
+    }
+
+    // get-checkout-session: checkout_sessions 문서 조회 (회귀 테스트용)
+    if (action === 'get-checkout-session') {
+        const { sessionId: qsid } = req.body || {};
+        if (!qsid) return res.status(400).json({ error: 'sessionId_required' });
+        const snap = await db.collection('checkout_sessions').doc(qsid).get().catch(() => null);
+        if (!snap?.exists) return res.status(404).json({ ok: false, error: 'not_found' });
+        const d = snap.data();
+        return res.status(200).json({
+            ok: true, sessionId: qsid,
+            status: d.status || null,
+            uid: d.uid || null,
+            plan: d.plan || null,
+            used_for_txn_id: d.used_for_txn_id || null,
+            expires_at: d.expires_at?.toDate?.().toISOString?.() || null,
+        });
     }
 
     // get-plan-by-uid: uid로 직접 Firestore 조회 (관리자용, email 패턴 검증 없음)

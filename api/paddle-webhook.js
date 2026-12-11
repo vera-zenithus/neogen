@@ -118,13 +118,22 @@ async function resolveTransactionContext(data) {
     const sessionId = data?.custom_data?.session_id;
     const subId     = data?.subscription_id;
 
+    const txId = data?.id;
+
     if (sessionId) {
         const sessionRef  = db.collection('checkout_sessions').doc(sessionId);
         const sessionSnap = await sessionRef.get();
         if (sessionSnap.exists) {
             const session = sessionSnap.data();
             if (session.status === 'used') {
-                // 웹훅 재전송(retry)에 대한 멱등 처리 — 세션 uid 반환, 재마킹 없음
+                // 웹훅 재전송(retry): 동일 transaction의 재시도만 허용
+                // 다른 transaction이 같은 세션 재사용 시도 → 차단
+                if (session.used_for_txn_id && session.used_for_txn_id !== txId) {
+                    console.error('[paddle-webhook] session reuse blocked — different txn',
+                        { sessionId, expected: session.used_for_txn_id, got: txId });
+                    return null;
+                }
+                // 같은 txn 재시도 → uid 반환 (세션 재마킹 없음)
                 return { uid: session.uid, plan: session.plan, priceId: session.priceId, sessionRef: null };
             }
             const expMs = session.expires_at?.toDate?.()?.getTime?.() ?? 0;
@@ -148,10 +157,15 @@ async function resolveTransactionContext(data) {
         if (uid) return { uid, plan: null, priceId: null, sessionRef: null };
     }
 
-    // 레거시: custom_data.uid (pre-session 시대, staging 한정 — 프로덕션 사용 금지)
+    // 레거시: custom_data.uid — Production에서 명시적 차단 (사전 세션 없는 거래 허용 금지)
     const legacyUid = data?.custom_data?.uid;
     if (legacyUid) {
-        console.warn('[paddle-webhook] LEGACY uid from custom_data — not for production use:', legacyUid);
+        if (process.env.PADDLE_ENVIRONMENT === 'production') {
+            console.error('[paddle-webhook] BLOCKED: custom_data.uid rejected in production', txId);
+            return null;
+        }
+        // staging/sandbox 한정: 레거시 경로 허용 (Section [9] 회귀 테스트용)
+        console.warn('[paddle-webhook] LEGACY uid from custom_data — staging only:', legacyUid);
         return { uid: legacyUid, plan: data?.custom_data?.plan || null, priceId: null, sessionRef: null };
     }
 
@@ -173,11 +187,18 @@ async function resolveUidFromSubscription(subId) {
     }
 }
 
-// 구독/adjustment용 uid 역조회: custom_data.uid → 없으면 subscription_id → orders
+// 구독/adjustment용 uid 역조회
+// Production: custom_data.uid 신뢰 금지 — subscription_id → orders 조회만 허용
+// Staging/sandbox: custom_data.uid 허용 (테스트 편의)
 async function resolveUid(data) {
+    const subId = data?.id || data?.subscription_id;
+    if (process.env.PADDLE_ENVIRONMENT === 'production') {
+        // Production: 반드시 검증된 subscription_id → orders 경로만 사용
+        return resolveUidFromSubscription(subId);
+    }
+    // Staging: custom_data.uid 우선 (레거시/테스트 호환)
     const uid = data?.custom_data?.uid;
     if (uid) return uid;
-    const subId = data?.id || data?.subscription_id;
     return resolveUidFromSubscription(subId);
 }
 
@@ -375,10 +396,12 @@ export default async function handler(req, res) {
                 });
 
                 // 세션 사용 완료 마킹 (Pro 부여와 원자적)
+                // used_for_txn_id: 동일 txn 재시도만 허용, 다른 txn의 세션 재사용 차단
                 if (sessionRef) {
                     tx.update(sessionRef, {
-                        status:  'used',
-                        used_at: admin.firestore.FieldValue.serverTimestamp(),
+                        status:          'used',
+                        used_for_txn_id: txId,
+                        used_at:         admin.firestore.FieldValue.serverTimestamp(),
                     });
                 }
 
@@ -405,7 +428,12 @@ export default async function handler(req, res) {
                 });
             });
 
-            if (proExpires) await writeKvPlan(uid, 'pro', proExpires).catch(() => {});
+            if (proExpires) {
+            await writeKvPlan(uid, 'pro', proExpires).catch((e) => {
+                // KV 쓰기 실패: Firestore가 소스 오브 트루스 — 로그 후 계속 (Pro 부여는 완료됨)
+                console.warn('[paddle-webhook] KV sync failed (non-fatal):', e?.message);
+            });
+        }
         }
 
         // ── subscription.activated ──
@@ -642,11 +670,15 @@ export default async function handler(req, res) {
         }
 
         // 처리 완료 — notification_id 상태를 'done'으로 업데이트
+        // 실패 시: 비치명적 — Paddle이 재시도해도 order/session 멱등성으로 중복 차단
         if (notifRef) {
             notifRef.update({
                 status: 'done',
                 processed_at: admin.firestore.FieldValue.serverTimestamp(),
-            }).catch(() => {});
+            }).catch((e) => {
+                console.warn('[paddle-webhook] notification done update failed (non-fatal):', e?.message,
+                    '— Paddle retry will be deduplicated via order/session');
+            });
         }
 
         return res.status(200).json({ ok: true });
@@ -658,7 +690,9 @@ export default async function handler(req, res) {
                 status: 'failed',
                 error: String(e?.message || e).slice(0, 200),
                 failed_at: admin.firestore.FieldValue.serverTimestamp(),
-            }).catch(() => {});
+            }).catch((ne) => {
+                console.warn('[paddle-webhook] notification failed update error:', ne?.message);
+            });
         }
         return res.status(500).json({ error: 'internal' });
     }
