@@ -122,6 +122,25 @@ export default async function handler(req, res) {
     const { event_type, data } = event || {};
     if (!event_type || !data) return res.status(400).json({ error: 'bad_payload' });
 
+    // notification_id 기반 멱등성 처리 (Paddle 재시도 중복 방지)
+    // transaction.completed는 별도 Firestore 트랜잭션으로 보호되므로 여기서도 보호됨
+    const notificationId = event?.notification_id;
+    if (notificationId) {
+        const notifRef = db.collection('paddle_notification_log').doc(notificationId);
+        try {
+            const notifSnap = await notifRef.get();
+            if (notifSnap.exists) {
+                return res.status(200).json({ ok: true, skipped: 'duplicate_notification' });
+            }
+            // 처리 시작 시 선점 기록 (실패해도 계속)
+            notifRef.set({
+                event_type,
+                occurred_at: event?.occurred_at || null,
+                createdAt: admin.firestore.FieldValue.serverTimestamp(),
+            }).catch(() => {});
+        } catch { /* Firestore 오류 — 중복 체크 실패해도 처리 계속 */ }
+    }
+
     // Sandbox 이벤트가 운영 권한에 영향 금지
     if (process.env.NODE_ENV === 'production' && process.env.PADDLE_ENVIRONMENT !== 'sandbox'
         && event?.origin === 'sandbox') {
@@ -308,7 +327,43 @@ export default async function handler(req, res) {
             await clearKvPlan(uid).catch(() => {});
         }
 
-        // ── adjustment.created / adjustment.updated ── 환불 이벤트 로그
+        // ── subscription.updated ── 구독 변경 (취소 예약 해제, 플랜 변경 등)
+        else if (event_type === 'subscription.updated') {
+            const uid = await resolveUid(data);
+            if (uid) {
+                const userRef = db.collection('users').doc(uid);
+                await db.runTransaction(async (tx) => {
+                    const snap = await tx.get(userRef);
+                    if (!snap.exists) return;
+                    const currentData = snap.data();
+                    const webEnt = currentData?.web_entitlement;
+
+                    // 취소 예약 해제: cancel_scheduled → active 복원
+                    // (사용자가 포털에서 취소 예약을 철회한 경우)
+                    if (data?.status === 'active' && data?.scheduled_change === null
+                        && webEnt?.status === 'cancel_scheduled') {
+                        tx.set(userRef, {
+                            web_entitlement: {
+                                ...webEnt,
+                                status: 'active',
+                                updated_at: admin.firestore.FieldValue.serverTimestamp(),
+                            },
+                            paddle_subscription_status: 'active',
+                            updated_at: admin.firestore.FieldValue.serverTimestamp(),
+                        }, { merge: true });
+                    } else {
+                        // 상태 동기화 (로그 목적)
+                        tx.set(userRef, {
+                            paddle_subscription_status: data?.status || null,
+                            updated_at: admin.firestore.FieldValue.serverTimestamp(),
+                        }, { merge: true });
+                    }
+                });
+            }
+        }
+
+        // ── adjustment.created / adjustment.updated ── 환불 이벤트
+        // approved full_refund: Pro 권한 회수
         else if (event_type === 'adjustment.created' || event_type === 'adjustment.updated') {
             const uid = data?.custom_data?.uid || null;
             const adjId = data?.id || null;
@@ -322,6 +377,24 @@ export default async function handler(req, res) {
                     adjustment_status: data?.status || null,
                     createdAt: admin.firestore.FieldValue.serverTimestamp(),
                 }, { merge: true }).catch(() => {});
+
+                // 전액 환불 승인: Pro 권한 회수
+                if (event_type === 'adjustment.updated'
+                    && data?.status === 'approved'
+                    && data?.type === 'refund') {
+                    const userRef = db.collection('users').doc(uid);
+                    await db.runTransaction(async (tx) => {
+                        const snap = await tx.get(userRef);
+                        if (!snap.exists) return;
+                        const currentData = snap.data();
+                        expireAppEntitlementInTx(tx, userRef, { provider: 'web', currentData });
+                        tx.set(userRef, {
+                            paddle_subscription_status: 'refunded',
+                            updated_at: admin.firestore.FieldValue.serverTimestamp(),
+                        }, { merge: true });
+                    });
+                    await clearKvPlan(uid).catch(() => {});
+                }
             }
         }
 

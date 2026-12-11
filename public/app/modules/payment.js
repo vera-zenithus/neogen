@@ -114,10 +114,10 @@ function _updatePriceUI(period) {
     const labelEl   = document.getElementById('upgradePeriodLabel');
 
     if (isMonthly) {
-        if (priceEl) priceEl.textContent = _paddlePriceMonthly || '₩20,000';
+        if (priceEl) priceEl.textContent = _paddlePriceMonthly || 'USD 14';
         if (labelEl) labelEl.textContent = '/1개월';
     } else {
-        if (priceEl) priceEl.textContent = _paddlePriceYearly || '₩140,000';
+        if (priceEl) priceEl.textContent = _paddlePriceYearly || 'USD 99';
         if (labelEl) labelEl.textContent = '/1년';
     }
 }
@@ -138,10 +138,10 @@ function setUpgradePeriod(period) {
     const monthlyBtn   = document.getElementById('toggleMonthly');
     const yearlyBtn    = document.getElementById('toggleYearly');
 
-    // 현지화 가격 우선, 없으면 기본값
+    // 현지화 가격 우선, 없으면 USD 기준가
     if (priceEl) priceEl.textContent = isMonthly
-        ? (_paddlePriceMonthly || '₩20,000')
-        : (_paddlePriceYearly  || '₩140,000');
+        ? (_paddlePriceMonthly || 'USD 14')
+        : (_paddlePriceYearly  || 'USD 99');
     if (labelEl) labelEl.textContent = isMonthly ? '/1개월' : '/1년';
 
     // 연간 선택 시에만 보이는 요소들
