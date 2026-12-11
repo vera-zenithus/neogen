@@ -98,6 +98,108 @@ export default async function handler(req, res) {
         }
     }
 
+    // paddle-recent-tx: Paddle 최근 완료 트랜잭션 + 구독 상태 조회 (UID 역조회용, email 불필요)
+    if (action === 'paddle-recent-tx') {
+        const env = process.env.PADDLE_ENVIRONMENT || 'NOT_SET';
+        const apiKey = env === 'sandbox'
+            ? (process.env.PADDLE_API_KEY_2 || '')
+            : (process.env.PADDLE_API_KEY || '');
+        if (!apiKey) return res.status(503).json({ error: 'paddle_api_key_not_set', env });
+        const base = env === 'sandbox' ? 'https://sandbox-api.paddle.com' : 'https://api.paddle.com';
+        try {
+            const r = await fetch(`${base}/transactions?per_page=20&status[]=completed&order_by=created_at[DESC]`, {
+                headers: { Authorization: `Bearer ${apiKey}` },
+            });
+            const data = await r.json();
+            if (!r.ok) return res.status(502).json({ error: 'paddle_api_error', detail: data.error });
+            const txns = (data.data || []).map(t => ({
+                id: t.id, status: t.status,
+                customer_id: t.customer_id, subscription_id: t.subscription_id,
+                uid: t.custom_data?.uid || null, plan: t.custom_data?.plan || null,
+                created_at: t.created_at, currency_code: t.currency_code,
+                total: t.details?.totals?.total || null,
+                billing_period_ends_at: t.billing_period?.ends_at || null,
+            }));
+            // 구독 상태도 함께 조회
+            const subIds = [...new Set(txns.map(t => t.subscription_id).filter(Boolean))].slice(0, 5);
+            const subscriptions = {};
+            await Promise.all(subIds.map(async (sid) => {
+                const sr = await fetch(`${base}/subscriptions/${sid}`, {
+                    headers: { Authorization: `Bearer ${apiKey}` },
+                }).catch(() => null);
+                if (!sr || !sr.ok) return;
+                const sd = await sr.json().catch(() => ({}));
+                if (sd.data) subscriptions[sid] = {
+                    id: sd.data.id, status: sd.data.status,
+                    billing_cycle: sd.data.billing_cycle,
+                    next_billed_at: sd.data.next_billed_at || null,
+                    canceled_at: sd.data.canceled_at || null,
+                };
+            }));
+            return res.status(200).json({ ok: true, env, count: txns.length, transactions: txns, subscriptions });
+        } catch (err) {
+            return res.status(500).json({ error: err.message });
+        }
+    }
+
+    // get-plan-by-uid: uid로 직접 Firestore 조회 (관리자용, email 패턴 검증 없음)
+    if (action === 'get-plan-by-uid') {
+        const { uid: quid } = req.body || {};
+        if (!quid) return res.status(400).json({ error: 'uid_required' });
+        try {
+            const snap = await db.collection('users').doc(quid).get();
+            const d = snap.exists ? snap.data() : {};
+            // 최근 Paddle 주문 확인 (Webhook 수신 증거)
+            const ordersQ = await db.collection('orders')
+                .where('uid', '==', quid)
+                .where('provider', '==', 'paddle')
+                .orderBy('createdAt', 'desc')
+                .limit(1)
+                .get().catch(() => null);
+            const latestOrder = ordersQ && !ordersQ.empty ? {
+                id: ordersQ.docs[0].id,
+                status: ordersQ.docs[0].data().status,
+                plan: ordersQ.docs[0].data().plan,
+                paddle_transaction_id: ordersQ.docs[0].data().paddle_transaction_id,
+                createdAt: ordersQ.docs[0].data().createdAt?.toDate?.().toISOString?.() || null,
+            } : null;
+            return res.status(200).json({
+                ok: true, uid: quid,
+                plan: d.plan || null,
+                plan_expires_at: d.plan_expires_at?.toDate?.().toISOString?.() || null,
+                paddle_subscription_id: d.paddle_subscription_id || null,
+                paddle_customer_id: d.paddle_customer_id || null,
+                paddle_subscription_status: d.paddle_subscription_status || null,
+                web_entitlement_status: d.web_entitlement?.status || null,
+                web_entitlement_expires_at: d.web_entitlement?.expires_at?.toDate?.().toISOString?.() || null,
+                web_entitlement_provider: d.web_entitlement?.payment_provider || null,
+                latest_paddle_order: latestOrder,
+            });
+        } catch (err) {
+            return res.status(500).json({ error: err.message });
+        }
+    }
+
+    // id-token-by-uid: uid로 직접 ID Token 발급 (관리자용, email 패턴 검증 없음)
+    if (action === 'id-token-by-uid') {
+        const { uid: quid } = req.body || {};
+        if (!quid) return res.status(400).json({ error: 'uid_required' });
+        try {
+            const customToken = await adminAuth.createCustomToken(quid);
+            const fbApiKey = process.env.FIREBASE_API_KEY || 'AIzaSyATrH_tiqBLr0jp52ZSUqDpLh-iJHwUjHQ';
+            const r = await fetch(
+                `https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${fbApiKey}`,
+                { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ token: customToken, returnSecureToken: true }) },
+            );
+            const tokenData = await r.json();
+            if (!tokenData.idToken) return res.status(502).json({ error: 'token_exchange_failed', detail: tokenData.error });
+            return res.status(200).json({ ok: true, uid: quid, idToken: tokenData.idToken, expiresIn: tokenData.expiresIn });
+        } catch (err) {
+            return res.status(500).json({ error: err.message });
+        }
+    }
+
     if (!email || !ALLOWED.test(email)) return res.status(400).json({ error: 'invalid_email' });
 
     // create-test-user: 테스트 계정 생성 (없으면 생성, 있으면 기존 반환)
