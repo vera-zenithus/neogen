@@ -1,6 +1,5 @@
 // === STAGING ONLY — 임시 테스트 헬퍼 ===
 import { adminAuth, db, admin } from './_lib/firebaseAdmin.js';
-import { runPaddleSetup } from './_lib/paddleSetupHelper.js';
 const ALLOWED = /^neo-stagingtest-\d+@neogenworld\.com$/;
 export default async function handler(req, res) {
     if (process.env.VERCEL_ENV === 'production') return res.status(404).end();
@@ -52,12 +51,6 @@ export default async function handler(req, res) {
         }
     }
 
-    // paddle-setup: Sandbox 자체 구성 (상품/가격/토큰/Webhook 생성)
-    if (action === 'paddle-setup') {
-        const result = await runPaddleSetup();
-        return res.status(result.ok ? 200 : 502).json(result);
-    }
-
     // test-paddle-connection: Paddle Sandbox API 연결 + 자산 목록 확인
     if (action === 'test-paddle-connection') {
         const env = process.env.PADDLE_ENVIRONMENT || 'NOT_SET';
@@ -106,6 +99,19 @@ export default async function handler(req, res) {
     }
 
     if (!email || !ALLOWED.test(email)) return res.status(400).json({ error: 'invalid_email' });
+
+    // create-test-user: 테스트 계정 생성 (없으면 생성, 있으면 기존 반환)
+    if (action === 'create-test-user') {
+        try {
+            let userRecord;
+            try { userRecord = await adminAuth.getUserByEmail(email); }
+            catch { userRecord = await adminAuth.createUser({ email, emailVerified: true }); }
+            return res.status(200).json({ ok: true, uid: userRecord.uid, existed: !!userRecord.metadata?.creationTime });
+        } catch (err) {
+            return res.status(500).json({ error: err.message });
+        }
+    }
+
     try {
         const userRecord = await adminAuth.getUserByEmail(email);
         const uid = userRecord.uid;
@@ -121,6 +127,49 @@ export default async function handler(req, res) {
         if (action === 'custom-token') {
             const customToken = await adminAuth.createCustomToken(uid);
             return res.status(200).json({ ok: true, uid, customToken });
+        }
+        // id-token: custom token → ID token 서버 측 교환 (Firebase REST API)
+        if (action === 'id-token') {
+            const customToken = await adminAuth.createCustomToken(uid);
+            const fbApiKey = process.env.FIREBASE_API_KEY || 'AIzaSyATrH_tiqBLr0jp52ZSUqDpLh-iJHwUjHQ';
+            const r = await fetch(
+                `https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${fbApiKey}`,
+                { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ token: customToken, returnSecureToken: true }) },
+            );
+            const data = await r.json();
+            if (!data.idToken) return res.status(502).json({ error: 'token_exchange_failed', detail: data.error });
+            return res.status(200).json({ ok: true, uid, idToken: data.idToken, expiresIn: data.expiresIn });
+        }
+        // reset-plan: 테스트 계정 플랜을 초기 상태로 리셋
+        if (action === 'reset-plan') {
+            const userRef = db.collection('users').doc(uid);
+            const snap = await userRef.get();
+            if (snap.exists) {
+                const { FieldValue } = admin.firestore;
+                await userRef.update({
+                    plan: FieldValue.delete(), plan_expires_at: FieldValue.delete(),
+                    web_entitlement: FieldValue.delete(),
+                    paddle_subscription_id: FieldValue.delete(), paddle_customer_id: FieldValue.delete(),
+                    paddle_subscription_status: FieldValue.delete(),
+                    updated_at: FieldValue.serverTimestamp(),
+                });
+            }
+            return res.status(200).json({ ok: true, uid, action: 'reset-plan', existed: snap.exists });
+        }
+        // get-plan: Firestore 플랜 상태 서버 측 조회 (Admin SDK — 인증 불필요)
+        if (action === 'get-plan') {
+            const snap = await db.collection('users').doc(uid).get();
+            const d = snap.exists ? snap.data() : {};
+            return res.status(200).json({
+                ok: true, uid,
+                plan: d.plan || null,
+                plan_expires_at: d.plan_expires_at?.toDate?.().toISOString?.() || null,
+                paddle_subscription_id: d.paddle_subscription_id || null,
+                paddle_customer_id: d.paddle_customer_id || null,
+                paddle_subscription_status: d.paddle_subscription_status || null,
+                web_entitlement_status: d.web_entitlement?.status || null,
+            });
         }
         await adminAuth.updateUser(uid, { emailVerified: true });
         return res.status(200).json({ ok: true, uid, emailVerified: true, project: process.env.FIREBASE_PROJECT_ID || 'unknown' });
