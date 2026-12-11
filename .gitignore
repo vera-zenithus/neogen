@@ -15,5 +15,6 @@ dist/
 .env.production_dry
 .env.production
 .env.*.local
+.env.sandbox*
 .vercel/.env*
 app.json
