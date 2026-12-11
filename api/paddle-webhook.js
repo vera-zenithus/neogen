@@ -141,14 +141,19 @@ export default async function handler(req, res) {
             const txId = data?.id;
             if (!txId) return res.status(200).json({ ok: true, skipped: 'no_txn_id' });
 
+            const userRef  = db.collection('users').doc(uid);
             const orderRef = db.collection('orders').doc(`PAD-${txId}`);
             let proExpires;
 
             await db.runTransaction(async (tx) => {
-                const snap = await tx.get(orderRef);
-                if (snap.exists) return; // 중복 수신 방지
+                // Firestore 규칙: 모든 Read는 Write 이전에 수행 (Read-after-Write 금지)
+                const [orderSnap, userSnap] = await Promise.all([
+                    tx.get(orderRef),
+                    tx.get(userRef),
+                ]);
+                if (orderSnap.exists) return; // 중복 수신 방지
 
-                // 주문 문서 먼저 생성 (applyPaidOrder가 update 호출하므로 set으로 초기화)
+                // 주문 문서 생성 (applyPaidOrder가 update 호출하므로 set으로 초기화)
                 tx.set(orderRef, {
                     uid,
                     provider:              'paddle',
@@ -168,6 +173,7 @@ export default async function handler(req, res) {
                     plan,
                     orderRef,
                     provider: 'paddle',
+                    cachedUserSnap: userSnap, // pre-read snapshot 전달
                     extra: {
                         paddleSubscriptionId: data.subscription_id || null,
                         paddleCustomerId:     data.customer_id || null,

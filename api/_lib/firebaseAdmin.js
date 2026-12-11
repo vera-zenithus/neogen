@@ -122,10 +122,11 @@ export async function requirePro(req, res, platform) {
 
 // 결제 확인된 주문을 사용자 이용권에 반영한다 (트랜잭션 안에서 호출).
 // 웹 구독 잔여기간에 이어 붙인다 (iOS/Android 만료일은 별도).
-export async function applyPaidOrder(tx, { uid, plan, orderRef, provider, extra = {} }) {
+// cachedUserSnap: 호출자가 tx.get(userRef)를 먼저 수행한 경우 전달 (Firestore: 모든 Read는 Write 이전 필수)
+export async function applyPaidOrder(tx, { uid, plan, orderRef, provider, extra = {}, cachedUserSnap }) {
     const { applyWebEntitlementInTx } = await import('./entitlement.js');
     const userRef = db.collection('users').doc(uid);
-    const u = await tx.get(userRef);
+    const u = cachedUserSnap ?? await tx.get(userRef);
     const now = Date.now();
 
     // 웹 구독 잔여기간만 기준으로 사용 (iOS/Android 만료일 혼용 방지)
