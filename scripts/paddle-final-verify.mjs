@@ -410,6 +410,19 @@ if (!realUid || !firestoreVerified) {
 // ───────────────────────────────────────────────────
 section('연간 구독 및 구독 생명주기 검증', 7);
 
+// 서버 측 아이템 검증(PADDLE_PRICE_PRO_*)을 통과하려면 실제 Price ID가 필요.
+// /api/config에서 공개 Price ID를 가져온다.
+let _cfgPriceMonthly = '', _cfgPriceYearly = '';
+{
+    const cfgR = await fetch(`${BASE}/api/config`).catch(() => null);
+    if (cfgR?.ok) {
+        const cfgD = await cfgR.json().catch(() => ({}));
+        _cfgPriceMonthly = cfgD.paddle_price_monthly || '';
+        _cfgPriceYearly  = cfgD.paddle_price_yearly  || '';
+    }
+    info(`[7] 아이템 검증용 Price ID: monthly=${_cfgPriceMonthly || '없음'}, yearly=${_cfgPriceYearly || '없음'}`);
+}
+
 {
     const EMAIL2 = 'neo-stagingtest-2@neogenworld.com';
 
@@ -424,6 +437,7 @@ section('연간 구독 및 구독 생명주기 검증', 7);
         const uid2  = uid2R.data?.uid;
 
         // 연간 구독 결제 시뮬레이션
+        // items 포함 — 서버사이드 아이템 검증(allowedPriceIds) 통과 필요
         const tid2 = txnId(), sid2 = subId(), cid2 = cusId();
         const yearlyEndsAt = new Date(Date.now() + 366 * 24 * 3600 * 1000).toISOString();
         const wh = await sendWebhook('transaction.completed', {
@@ -432,6 +446,7 @@ section('연간 구독 및 구독 생명주기 검증', 7);
             custom_data: { uid: uid2, plan: 'pro_yearly' },
             billing_period: { ends_at: yearlyEndsAt },
             details: { totals: { total: '140000' } },
+            items: _cfgPriceYearly ? [{ price: { id: _cfgPriceYearly }, quantity: 1 }] : [],
         });
 
         if (wh.status !== 200) {
@@ -492,6 +507,7 @@ section('연간 구독 및 구독 생명주기 검증', 7);
                 custom_data: { uid: uid2, plan: 'pro_yearly' },
                 billing_period: { ends_at: newYearlyEndsAt },
                 details: { totals: { total: '140000' } },
+                items: _cfgPriceYearly ? [{ price: { id: _cfgPriceYearly }, quantity: 1 }] : [],
             });
             if (rewh.status === 200) {
                 await wait(1500);
