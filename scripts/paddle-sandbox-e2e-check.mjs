@@ -5,17 +5,33 @@
 //   node scripts/paddle-sandbox-e2e-check.mjs
 //
 // Phase 2 (결제 E2E — 반자동): 테스트 결제 완료 후 권한 전환 검증
-//   node scripts/paddle-sandbox-e2e-check.mjs --post-payment --uid <uid> --id-token <firebase_id_token>
+//   node scripts/paddle-sandbox-e2e-check.mjs --post-payment --uid <uid>
 //
+//   Firebase ID Token은 실행 중 비표시 프롬프트로 입력 (CLI 인수 금지)
 //   Firebase ID Token 획득 방법 (브라우저 콘솔):
 //   firebase.auth().currentUser.getIdToken(true).then(t => console.log(t))
+
+import readline from 'readline';
 
 const BASE = process.argv.find(a => a.startsWith('http'))
     || 'https://neogen-git-staging-veras-projects-e8334c21.vercel.app';
 
 const isPostPayment = process.argv.includes('--post-payment');
-const uid     = process.argv[process.argv.indexOf('--uid') + 1] || null;
-const idToken = process.argv[process.argv.indexOf('--id-token') + 1] || null;
+const uid = process.argv[process.argv.indexOf('--uid') + 1] || null;
+
+// ID Token은 CLI 인수로 받지 않음 — 비표시 프롬프트로 입력
+async function promptIdToken() {
+    return new Promise((resolve) => {
+        const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+        process.stdout.write('  Firebase ID Token (입력 비표시): ');
+        rl._writeToOutput = () => {};
+        rl.question('', (answer) => {
+            rl.close();
+            process.stdout.write('\n');
+            resolve(answer.trim());
+        });
+    });
+}
 
 let passed = 0, failed = 0, warned = 0;
 
@@ -193,10 +209,10 @@ if (!isPostPayment) {
     console.log(`     CVV:      임의 (예: 123)`);
     console.log(`\n  3. 결제 완료 후 Firebase UID 확인:`);
     console.log(`     브라우저 콘솔: firebase.auth().currentUser.uid`);
-    console.log(`\n  4. ID Token 확인:`);
+    console.log(`\n  4. ID Token 확인 (복사만 — 화면에서만 사용):`);
     console.log(`     브라우저 콘솔: firebase.auth().currentUser.getIdToken(true).then(t => console.log(t))`);
-    console.log(`\n  5. E2E 결제 검증 실행:`);
-    console.log(`     node scripts/paddle-sandbox-e2e-check.mjs --post-payment --uid <UID> --id-token <TOKEN>`);
+    console.log(`\n  5. E2E 결제 검증 실행 (ID Token은 프롬프트로 입력):`);
+    console.log(`     node scripts/paddle-sandbox-e2e-check.mjs --post-payment --uid <UID>`);
     process.exit(0);
 }
 
@@ -210,13 +226,18 @@ function p2Fail(label, detail = '') { console.log(`  ${C.red}✗${C.reset} ${lab
 
 section('Phase 2: 결제 E2E 검증');
 
-if (!uid || !idToken) {
-    console.error('\n[오류] --uid <uid> 와 --id-token <token> 이 필요합니다.');
-    console.error('       firebase.auth().currentUser.getIdToken(true).then(t => console.log(t))');
+if (!uid) {
+    console.error('\n[오류] --uid <uid> 가 필요합니다.');
+    console.error('       브라우저 콘솔: firebase.auth().currentUser.uid');
     process.exit(1);
 }
 
 console.log(`  UID: ${uid}`);
+const idToken = await promptIdToken();
+if (!idToken) {
+    console.error('[오류] ID Token을 입력하지 않았습니다.');
+    process.exit(1);
+}
 
 // Firebase REST API로 Firestore users/{uid} 조회
 const FIREBASE_PROJECT = 'neogen-bb343-test';
@@ -317,7 +338,7 @@ if (p2fail === 0) {
         console.log('\n  가능한 원인:');
         console.log('  - Paddle Webhook이 staging URL에 도달하지 못함 (방화벽/PADDLE_WEBHOOK_SECRET 오류)');
         console.log('  - 결제는 완료됐으나 transaction.completed 이벤트 미처리');
-        console.log(`  - Paddle Sandbox 대시보드 > Notifications > ${WEBHOOK_URL}`);
+        console.log(`  - Paddle Sandbox 대시보드 > Notifications > ${BASE}/api/paddle-webhook`);
         console.log('    에서 최근 이벤트 전달 상태를 확인하세요.');
     }
 }

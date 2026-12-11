@@ -11,6 +11,8 @@ const SUBSCRIBED_EVENTS = [
     'subscription.created', 'subscription.activated',
     'subscription.updated', 'subscription.canceled',
     'subscription.paused', 'subscription.resumed',
+    'subscription.past_due',
+    'adjustment.created', 'adjustment.updated',
 ];
 
 const MONTHLY_AMOUNT = '1400'; // $14.00 USD

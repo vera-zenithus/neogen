@@ -251,6 +251,42 @@ export default async function handler(req, res) {
             }
         }
 
+        // ── subscription.past_due ── 연체 → Pro 회수 (paused와 동일 처리)
+        else if (event_type === 'subscription.past_due') {
+            const uid = await resolveUid(data);
+            if (!uid) return res.status(200).json({ ok: true, skipped: 'no_uid' });
+
+            const userRef = db.collection('users').doc(uid);
+            await db.runTransaction(async (tx) => {
+                const snap = await tx.get(userRef);
+                if (!snap.exists) return;
+                const currentData = snap.data();
+                expireAppEntitlementInTx(tx, userRef, { provider: 'web', currentData });
+                tx.set(userRef, {
+                    paddle_subscription_status: 'past_due',
+                    updated_at: admin.firestore.FieldValue.serverTimestamp(),
+                }, { merge: true });
+            });
+            await clearKvPlan(uid).catch(() => {});
+        }
+
+        // ── adjustment.created / adjustment.updated ── 환불 이벤트 로그
+        else if (event_type === 'adjustment.created' || event_type === 'adjustment.updated') {
+            const uid = data?.custom_data?.uid || null;
+            const adjId = data?.id || null;
+            if (uid && adjId) {
+                await db.collection('orders').doc(`PAD-ADJ-${adjId}`).set({
+                    uid,
+                    provider: 'paddle',
+                    status: event_type === 'adjustment.created' ? 'adjustment_pending' : 'adjustment_updated',
+                    paddle_adjustment_id: adjId,
+                    adjustment_type: data?.type || null,
+                    adjustment_status: data?.status || null,
+                    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+                }, { merge: true }).catch(() => {});
+            }
+        }
+
         // ── transaction.payment_failed ── 결제 실패 로그
         else if (event_type === 'transaction.payment_failed') {
             const uid = await resolveUid(data);
