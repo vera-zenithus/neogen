@@ -41,5 +41,10 @@ service cloud.firestore {
     match /orders/{orderId} {
       allow read, write: if false;
     }
+
+    // Paddle 웹훅 중복 방지 로그: 클라이언트 접근 금지 (Admin SDK 전용)
+    match /paddle_notification_log/{notificationId} {
+      allow read, write: if false;
+    }
   }
 }

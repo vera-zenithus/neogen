@@ -40,6 +40,12 @@
     $('back').style.display = 'inline-block';
   }
 
+  // Paddle 결제 복구 이메일(_ptxn 파라미터)은 Paddle.js가 로드된 index.html로 넘겨야 한다.
+  if (q.has('_ptxn')) {
+    location.replace('/app/index.html' + location.search);
+    return;
+  }
+
   if (q.get('fail')) {
     const m = q.get('message') || '결제가 완료되지 않았어요.';
     show('⚠️', '결제가 완료되지 않았어요', m);

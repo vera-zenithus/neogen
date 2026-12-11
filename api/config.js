@@ -22,17 +22,23 @@ export default function handler(req, res) {
     const paddleYearlyId  = process.env.PADDLE_PRICE_PRO_YEARLY  || '';
     const tossClientKey   = process.env.TOSS_CLIENT_KEY || '';
 
+    // 서버 측 판매 활성화 스위치 — SALES_ENABLED=false 로 배포 없이 판매 중단 가능.
+    // 기본값 true (환경변수 미설정 = 활성화).
+    const salesEnabled = process.env.SALES_ENABLED !== 'false';
+
     // 발신 국가 코드 (Vercel 헤더) — Paddle PricePreview용
     const countryCode = req.headers['x-vercel-ip-country'] || '';
 
     res.setHeader('Cache-Control', 'private, max-age=60'); // 1분 캐시 (countryCode 포함)
     return res.status(200).json({
+        // 판매 활성화 여부 (서버 제어 — 클라이언트 SALES_OPEN과 AND 조건)
+        sales_enabled: salesEnabled,
         // Paddle (주 결제 수단)
         paddle_client_token:  paddleToken,
         paddle_environment:   paddleEnv,
         paddle_price_monthly: paddleMonthlyId,
         paddle_price_yearly:  paddleYearlyId,
-        paddle_ready: paddleToken.length > 0 && paddleEnv.length > 0
+        paddle_ready: salesEnabled && paddleToken.length > 0 && paddleEnv.length > 0
                       && paddleMonthlyId.length > 0 && paddleYearlyId.length > 0,
         // 국가 코드 (Paddle PricePreview용 — 없으면 빈 문자열)
         country_code: countryCode,

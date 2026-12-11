@@ -15,6 +15,9 @@ let TOSS_CLIENT_KEY      = '';
 let _paddlePriceMonthly = '';
 let _paddlePriceYearly  = '';
 
+// 서버 판매 활성화 스위치 (/api/config → sales_enabled)
+let _serverSalesEnabled = true;
+
 function isPaddleReady() {
     return PADDLE_CLIENT_TOKEN.length > 0 && PADDLE_ENVIRONMENT.length > 0
         && PADDLE_PRICE_MONTHLY.length > 0 && PADDLE_PRICE_YEARLY.length > 0;
@@ -42,6 +45,9 @@ function isTossReady() {
 
         // Toss (보존)
         if (cfg.toss_client_key) TOSS_CLIENT_KEY = cfg.toss_client_key;
+
+        // 서버 판매 스위치
+        if (cfg.sales_enabled === false) _serverSalesEnabled = false;
 
         if (isPaddleReady()) {
             await loadPaddleSdk();
@@ -170,7 +176,7 @@ function setUpgradePeriod(period) {
 const SALES_OPEN = true;
 
 async function startCheckout(plan) {
-    if (!SALES_OPEN) {
+    if (!SALES_OPEN || !_serverSalesEnabled) {
         closeUpgradeModal();
         showNeoBubble('💎 Pro 이용권 판매를 준비하고 있어요.<br>곧 오픈할게요! 그동안 무료 플랜으로 이용해 주세요.', 5000);
         return;
@@ -185,7 +191,12 @@ async function startCheckout(plan) {
         showNeoBubble('✅ 이미 Pro 이용 중이에요! 구독 관리는 고객 포털에서 하실 수 있어요.', 4000);
         return;
     }
-    if (isPaddleReady() && window.Paddle) {
+    if (isPaddleReady()) {
+        // Paddle이 설정된 경우: SDK 미로드 시 오류 표시 (Toss 자동 폴백 금지)
+        if (!window.Paddle) {
+            showNeoBubble('결제 모듈을 불러오지 못했어요. 페이지를 새로고침 후 다시 시도해 주세요.', 4000);
+            return;
+        }
         await _startPaddleCheckout(plan);
     } else if (isTossReady()) {
         showCheckoutMethodModal(plan);
@@ -198,9 +209,9 @@ async function startCheckout(plan) {
 async function _startPaddleCheckout(plan) {
     const priceId = plan === 'pro_yearly' ? PADDLE_PRICE_YEARLY : PADDLE_PRICE_MONTHLY;
     if (!priceId) {
-        console.warn('[payment] Paddle priceId 없음, Toss로 폴백');
-        if (isTossReady()) showCheckoutMethodModal(plan);
-        else await startBankTransfer(plan);
+        // Paddle이 활성화된 상태에서 priceId 누락 → 오류 표시, Toss 폴백 금지
+        console.error('[payment] Paddle priceId 없음 — 환경변수 확인 필요');
+        showNeoBubble('결제 정보를 불러오지 못했어요. 페이지를 새로고침 후 다시 시도해 주세요.', 4000);
         return;
     }
 
