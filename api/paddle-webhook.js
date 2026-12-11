@@ -193,10 +193,10 @@ async function resolveTransactionContext(data) {
 async function resolveUidFromSubscription(subId) {
     if (!subId) return null;
     try {
+        // 동일 subscription_id의 모든 주문은 같은 uid — orderBy 불필요 (복합 인덱스 불요)
         const q = await db.collection('orders')
             .where('paddle_subscription_id', '==', subId)
             .where('provider', '==', 'paddle')
-            .orderBy('createdAt', 'desc')
             .limit(1)
             .get();
         return q.empty ? null : q.docs[0].data().uid;
