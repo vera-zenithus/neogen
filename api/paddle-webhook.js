@@ -69,10 +69,14 @@ function parseEventMs(occurred_at) {
     return isNaN(ms) ? null : ms;
 }
 
-// ── notification_id 원자적 선점 ──────────────────────────────
+// ── event_id 원자적 선점 ──────────────────────────────────────
 // TOCTOU 경쟁 방지: Firestore 트랜잭션으로 'processing' 상태를 원자적으로 선점.
 // 처리 완료 후 → 'done' / 처리 실패 후 → 'failed' (Paddle 재시도 허용)
-async function claimNotification(notifRef, event_type, eventOccurredAt) {
+//
+// 멱등성 키: event_id 우선 (Paddle 재전송 시 동일 event_id, 다른 notification_id)
+//           event_id 없을 경우 notification_id 폴백 (레거시/테스트)
+// 완료 기록: event_id + notification_id 모두 저장 (어떤 delivery가 처리했는지 추적)
+async function claimNotification(notifRef, event_type, eventOccurredAt, eventId, notificationId) {
     if (!notifRef) return { claimed: true };
     try {
         await db.runTransaction(async (tx) => {
@@ -95,6 +99,8 @@ async function claimNotification(notifRef, event_type, eventOccurredAt) {
             tx.set(notifRef, {
                 status: 'processing',
                 event_type,
+                event_id: eventId || null,
+                notification_id: notificationId || null,
                 occurred_at: eventOccurredAt,
                 started_at: admin.firestore.FieldValue.serverTimestamp(),
             });
@@ -104,7 +110,7 @@ async function claimNotification(notifRef, event_type, eventOccurredAt) {
         if (e.code === 'DUPLICATE')    return { claimed: false, reason: 'duplicate' };
         if (e.code === 'IN_PROGRESS')  return { claimed: false, reason: 'in_progress' };
         // Firestore 오류 → fail-open (처리 차단보다 이벤트 손실 방지 우선)
-        console.warn('[paddle-webhook] notification claim error:', e.message);
+        console.warn('[paddle-webhook] event claim error:', e.message);
         return { claimed: true };
     }
 }
@@ -126,10 +132,15 @@ async function resolveTransactionContext(data) {
         if (sessionSnap.exists) {
             const session = sessionSnap.data();
             if (session.status === 'used') {
-                // 웹훅 재전송(retry): 동일 transaction의 재시도만 허용
-                // 다른 transaction이 같은 세션 재사용 시도 → 차단
+                // 웹훅 재전송(retry): 동일 transaction의 재시도 허용
+                // 다른 transaction + 동일 session_id: Paddle은 갱신 transaction.completed에도
+                // 최초 거래의 custom_data(session_id)를 그대로 전달함 → 자동갱신 경로 허용
                 if (session.used_for_txn_id && session.used_for_txn_id !== txId) {
-                    console.error('[paddle-webhook] session reuse blocked — different txn',
+                    if (subId) {
+                        const uid = await resolveUidFromSubscription(subId);
+                        if (uid) return { uid, plan: null, priceId: null, sessionRef: null };
+                    }
+                    console.error('[paddle-webhook] session reuse blocked — different txn, no known subscription',
                         { sessionId, expected: session.used_for_txn_id, got: txId });
                     return null;
                 }
@@ -144,6 +155,13 @@ async function resolveTransactionContext(data) {
                     if (uid) return { uid, plan: null, priceId: null, sessionRef: null };
                 }
                 console.error('[paddle-webhook] session expired and no known subscription', sessionId);
+                return null;
+            }
+            // paddle_txn_id 사전 연결 검증: checkout-prepare가 Paddle 트랜잭션을 사전 발급한 경우
+            // 서버가 발급한 txn_id와 반드시 일치해야 함 — 불일치 시 위변조 의심
+            if (session.paddle_txn_id && session.paddle_txn_id !== txId) {
+                console.error('[paddle-webhook] paddle_txn_id mismatch',
+                    { sessionId, expected: session.paddle_txn_id, got: txId });
                 return null;
             }
             return { uid: session.uid, plan: session.plan, priceId: session.priceId, sessionRef };
@@ -289,15 +307,19 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, skipped: 'sandbox_in_production' });
     }
 
-    // notification_id 원자적 선점 (TOCTOU 경쟁 방지)
+    // event_id 기반 원자적 선점 (TOCTOU 경쟁 방지)
+    // event_id: Paddle 이벤트 고유 ID — 재전송 시에도 동일 (notification_id는 delivery마다 다름)
+    // 멱등성 키: event_id 우선, 없으면 notification_id 폴백 (레거시/테스트 호환)
+    const eventId         = event?.event_id;
     const notificationId  = event?.notification_id;
     const eventOccurredAt = event?.occurred_at || null;
+    const idempotencyKey  = eventId || notificationId;
     let notifRef = null;
-    if (notificationId) {
-        notifRef = db.collection('paddle_notification_log').doc(notificationId);
-        const { claimed, reason } = await claimNotification(notifRef, event_type, eventOccurredAt);
+    if (idempotencyKey) {
+        notifRef = db.collection('paddle_notification_log').doc(idempotencyKey);
+        const { claimed, reason } = await claimNotification(notifRef, event_type, eventOccurredAt, eventId, notificationId);
         if (!claimed) {
-            return res.status(200).json({ ok: true, skipped: `notification_${reason}` });
+            return res.status(200).json({ ok: true, skipped: `event_${reason}` });
         }
     }
 
@@ -331,14 +353,16 @@ export default async function handler(req, res) {
                 || ((data?.items || []).some(i => i?.price?.id === yearlyId)
                     ? 'pro_yearly' : 'pro_monthly');
 
-            // 아이템 검증: 세션 priceId 있으면 정확히 일치, 없으면 allowedPriceIds 중 하나
+            // 아이템 검증: 모든 items가 유효해야 함 (추가 악의적 항목 차단)
+            // some → every: 한 항목이라도 허용되지 않은 priceId이면 거래 전체 차단
             const txItems = data?.items || [];
-            const hasValidItem = txItems.some((item) => {
+            const hasValidItem = txItems.length > 0 && txItems.every((item) => {
                 const pid = item?.price?.id;
                 const qty = Number(item?.quantity);
+                if (!pid || qty !== 1) return false;
                 return ctxPriceId
-                    ? pid === ctxPriceId && qty === 1
-                    : allowedPriceIds.includes(pid) && qty === 1;
+                    ? pid === ctxPriceId
+                    : allowedPriceIds.includes(pid);
             });
             if (!hasValidItem) {
                 console.error('[paddle-webhook] transaction items invalid', txId,
@@ -669,14 +693,16 @@ export default async function handler(req, res) {
             }
         }
 
-        // 처리 완료 — notification_id 상태를 'done'으로 업데이트
+        // 처리 완료 — event_id 로그를 'done'으로 업데이트 (영속 완료 기록)
+        // notification_id: 이번 delivery를 추적 (어떤 재전송이 실제 처리했는지)
         // 실패 시: 비치명적 — Paddle이 재시도해도 order/session 멱등성으로 중복 차단
         if (notifRef) {
             notifRef.update({
                 status: 'done',
+                notification_id: notificationId || null,
                 processed_at: admin.firestore.FieldValue.serverTimestamp(),
             }).catch((e) => {
-                console.warn('[paddle-webhook] notification done update failed (non-fatal):', e?.message,
+                console.warn('[paddle-webhook] event done update failed (non-fatal):', e?.message,
                     '— Paddle retry will be deduplicated via order/session');
             });
         }
@@ -684,14 +710,15 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true });
     } catch (e) {
         console.error('[paddle-webhook]', e);
-        // 처리 실패 — notification_id를 'failed'로 마킹 (Paddle 재시도 허용)
+        // 처리 실패 — event_id 로그를 'failed'로 마킹 (Paddle 재시도 허용)
         if (notifRef) {
             notifRef.update({
                 status: 'failed',
+                notification_id: notificationId || null,
                 error: String(e?.message || e).slice(0, 200),
                 failed_at: admin.firestore.FieldValue.serverTimestamp(),
             }).catch((ne) => {
-                console.warn('[paddle-webhook] notification failed update error:', ne?.message);
+                console.warn('[paddle-webhook] event failed update error:', ne?.message);
             });
         }
         return res.status(500).json({ error: 'internal' });

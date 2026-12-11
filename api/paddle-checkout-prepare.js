@@ -5,13 +5,16 @@
 // 흐름:
 //   1. 클라이언트 → POST /api/paddle-checkout-prepare  { plan }
 //   2. 서버: Firebase 토큰 검증 → uid 확인
-//   3. 서버: checkout_sessions/{sessionId} 생성 (uid, plan, priceId, 30분 TTL)
-//   4. 클라이언트: Paddle.Checkout.open({ customData: { session_id: sessionId } })
-//   5. 웹훅: session_id → checkout_sessions 조회 → 서버 검증 uid/plan 사용
+//   3. 서버: Paddle POST /transactions API로 트랜잭션 사전 발급 (paddle_txn_id)
+//   4. 서버: checkout_sessions/{sessionId} 생성 (uid, plan, priceId, paddle_txn_id, 30분 TTL)
+//   5. 클라이언트: Paddle.Checkout.open({ transactionId: paddleTxnId })
+//      (transaction:write 권한 없을 경우 폴백: customData: { session_id: sessionId })
+//   6. 웹훅: session_id/txn_id → checkout_sessions 조회 → 서버 검증 uid/plan 사용
 //
 // 보안:
 //   - uid는 서버 측 Firebase 토큰 검증으로만 확인 — 클라이언트 전달 uid 신뢰 금지
 //   - priceId는 서버 환경변수에서 — 클라이언트 전달 priceId 신뢰 금지
+//   - paddle_txn_id: 서버가 Paddle API로 발급한 txn_id — 웹훅에서 교차 검증
 //   - 세션 TTL 30분 (만료 세션은 웹훅에서 거부)
 //   - 세션은 단일 사용 (웹훅 처리 시 'used'로 마킹)
 //   - checkout_sessions 컬렉션은 Firestore 규칙으로 클라이언트 접근 금지
@@ -74,14 +77,54 @@ export default async function handler(req, res) {
     const sessionId = crypto.randomBytes(16).toString('hex');
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30분
 
+    // Paddle 트랜잭션 사전 발급: checkout session과 Paddle txn_id 사전 연결
+    // 클라이언트는 customData 없이 transactionId만으로 Checkout을 열 수 있음
+    // 실패 시(transaction:write 권한 없음 등): 경고 로그 후 세션 전용 모드 폴백
+    let paddleTxnId = null;
+    const paddleEnv = process.env.PADDLE_ENVIRONMENT || '';
+    const paddleApiKey = paddleEnv === 'sandbox'
+        ? (process.env.PADDLE_API_KEY_2 || '')
+        : (process.env.PADDLE_API_KEY || '');
+    const paddleBase = paddleEnv === 'sandbox'
+        ? 'https://sandbox-api.paddle.com'
+        : 'https://api.paddle.com';
+
+    if (paddleApiKey) {
+        try {
+            const txCreateR = await fetch(`${paddleBase}/transactions`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${paddleApiKey}`,
+                    'Content-Type':  'application/json',
+                },
+                body: JSON.stringify({
+                    items:       [{ price_id: priceId, quantity: 1 }],
+                    custom_data: { session_id: sessionId },
+                }),
+            });
+            if (txCreateR.ok) {
+                const txData = await txCreateR.json();
+                paddleTxnId = txData?.data?.id || null;
+            } else {
+                const errBody = await txCreateR.json().catch(() => ({}));
+                // 403: transaction:write 권한 없음 — 세션 전용 모드로 계속
+                console.warn('[checkout-prepare] Paddle txn creation failed:',
+                    txCreateR.status, errBody?.error?.type || errBody?.error?.detail || '');
+            }
+        } catch (e) {
+            console.warn('[checkout-prepare] Paddle txn creation error:', e?.message);
+        }
+    }
+
     await db.collection('checkout_sessions').doc(sessionId).set({
         uid:        user.uid,
         plan,
         priceId,
+        ...(paddleTxnId ? { paddle_txn_id: paddleTxnId } : {}),
         status:     'pending',
         created_at: admin.firestore.FieldValue.serverTimestamp(),
         expires_at: admin.firestore.Timestamp.fromDate(expiresAt),
     });
 
-    return res.status(200).json({ sessionId, priceId });
+    return res.status(200).json({ sessionId, priceId, ...(paddleTxnId ? { paddleTxnId } : {}) });
 }

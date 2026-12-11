@@ -202,6 +202,22 @@ export default async function handler(req, res) {
         });
     }
 
+    // get-notification-log: paddle_notification_log 문서 조회 (event_id 기반 멱등성 검증용)
+    if (action === 'get-notification-log') {
+        const { eventId: qeid } = req.body || {};
+        if (!qeid) return res.status(400).json({ error: 'eventId_required' });
+        const snap = await db.collection('paddle_notification_log').doc(qeid).get().catch(() => null);
+        if (!snap?.exists) return res.status(404).json({ ok: false, error: 'not_found' });
+        const d = snap.data();
+        return res.status(200).json({
+            ok: true, docId: qeid,
+            status: d.status || null,
+            event_id: d.event_id || null,
+            notification_id: d.notification_id || null,
+            event_type: d.event_type || null,
+        });
+    }
+
     // get-plan-by-uid: uid로 직접 Firestore 조회 (관리자용, email 패턴 검증 없음)
     if (action === 'get-plan-by-uid') {
         const { uid: quid } = req.body || {};

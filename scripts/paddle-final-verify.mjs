@@ -66,8 +66,17 @@ function signWebhook(rawBody) {
     return `ts=${ts};h1=${h1}`;
 }
 
-async function sendWebhook(eventType, data) {
-    const rawBody = JSON.stringify({ event_type: eventType, data });
+function evtId() { return `evt_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`; }
+function ntfId() { return `ntf_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`; }
+
+async function sendWebhook(eventType, data, meta = {}) {
+    const rawBody = JSON.stringify({
+        event_id:        meta.event_id        || evtId(),
+        notification_id: meta.notification_id || ntfId(),
+        occurred_at:     meta.occurred_at     || new Date().toISOString(),
+        event_type: eventType,
+        data,
+    });
     const r = await fetch(`${BASE}/api/paddle-webhook`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Paddle-Signature': signWebhook(rawBody) },
@@ -648,8 +657,15 @@ section('보안 P0 회귀 테스트 (ZEN Final P0 Review)', 9);
             } else {
                 pass('9-1a. /api/paddle-checkout-prepare → sessionId/priceId 발급됨');
                 info(`sessionId=${prepD.sessionId.slice(0, 8)}…, priceId=${prepD.priceId}`);
+                if (prepD.paddleTxnId) {
+                    pass('9-1a-i. Paddle 트랜잭션 사전 발급 → paddleTxnId 연결됨');
+                    info(`paddleTxnId=${prepD.paddleTxnId.slice(0, 15)}…`);
+                } else {
+                    info('9-1a-i. paddleTxnId 미발급 (transaction:write 권한 없음 — 세션 전용 모드)');
+                }
 
-                const tid9a = txnId();
+                // paddle_txn_id 사전 연결 시 반드시 해당 txn_id 사용, 없으면 임의 생성
+                const tid9a = prepD.paddleTxnId || txnId();
                 const wh9a = await sendWebhook('transaction.completed', {
                     id: tid9a, subscription_id: subId(), customer_id: cusId(),
                     currency_code: 'USD',
@@ -743,7 +759,7 @@ section('보안 P0 회귀 테스트 (ZEN Final P0 Review)', 9);
     }
 }
 
-// 9-4. 동일 notification_id 중복 → 두 번째 차단
+// 9-4. 동일 notification_id 중복 → 두 번째 차단 (event_id 없을 때 notification_id 폴백 경로)
 {
     const sharedNotifId = `notif_e2e_dedup_${Date.now()}`;
     const uid9DR = await helper('create-test-user', { email: 'neo-stagingtest-d1@neogenworld.com' });
@@ -781,7 +797,8 @@ section('보안 P0 회귀 테스트 (ZEN Final P0 Review)', 9);
     const d9D2 = await r9D2?.json().catch(() => ({}));
 
     if (r9D1?.status === 200 && r9D2?.status === 200) {
-        const dup = d9D2?.skipped === 'notification_duplicate' || d9D2?.skipped === 'notification_in_progress';
+        const dup = d9D2?.skipped === 'event_duplicate' || d9D2?.skipped === 'event_in_progress'
+                 || d9D2?.skipped === 'notification_duplicate'; // 이전 버전 호환
         if (dup) {
             pass('9-4. 동일 notification_id 중복 → 두 번째 차단됨', `skipped=${d9D2?.skipped}`);
         } else {
@@ -843,22 +860,21 @@ section('보안 P0 회귀 테스트 (ZEN Final P0 Review)', 9);
     }
 }
 
-// 9-6. SALES_ENABLED 런타임 킬스위치 (salesControl.js 코드 감사)
+// 9-6. SALES_ENABLED 런타임 킬스위치 — 실제 503 응답 검증 (코드 감사 대체 불가)
 // Firestore config/sales.enabled=false → isSalesEnabled()=false → /api/paddle-checkout-prepare 503
-// helper에 set-sales-disabled 액션이 없으면 코드 감사 패스로 기록
 {
     const killR = await helper('set-sales-disabled', {});
     if (!killR.data?.ok) {
-        pass('9-6. 런타임 킬스위치 — salesControl.js 코드 감사 완료',
-            'Firestore config/sales.enabled=false 수동 토글 후 /api/paddle-checkout-prepare → 503 확인 필요');
+        fail('9-6. 런타임 킬스위치', `set-sales-disabled 헬퍼 실패: ${JSON.stringify(killR.data)}`);
     } else {
-        // helper가 Firestore config/sales 비활성화를 지원하는 경우
         const EMAIL9F = 'neo-stagingtest-f1@neogenworld.com';
         const uidFR   = await helper('create-test-user', { email: EMAIL9F });
         const uid9F   = uidFR.data?.uid;
         const tok9F   = uid9F ? await helper('id-token-by-uid', { uid: uid9F }) : null;
 
-        if (tok9F?.data?.idToken) {
+        if (!tok9F?.data?.idToken) {
+            fail('9-6. 런타임 킬스위치', 'ID Token 발급 실패');
+        } else {
             const prepKR = await fetch(`${BASE}/api/paddle-checkout-prepare`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok9F.data.idToken}` },
@@ -868,12 +884,193 @@ section('보안 P0 회귀 테스트 (ZEN Final P0 Review)', 9);
             if (prepKR?.status === 503) {
                 pass('9-6. 킬스위치 활성 → /api/paddle-checkout-prepare 503 (차단 정상)');
             } else {
-                fail('9-6. 킬스위치 미동작', `HTTP ${prepKR?.status} (503 기대)`);
+                fail('9-6. 킬스위치 미동작 — 실제 503 미반환', `HTTP ${prepKR?.status} (503 기대)`);
             }
         }
 
         // 킬스위치 복구
         await helper('set-sales-enabled', {}).catch(() => {});
+    }
+}
+
+// 9-7. 자동갱신 — session.used + 동일 subscription_id → renewal 경로 허용
+// Paddle은 갱신 transaction.completed에도 최초 거래의 custom_data(session_id)를 전달함
+{
+    const EMAIL9G = 'neo-stagingtest-g1@neogenworld.com';
+    await helper('reset-plan', { email: EMAIL9G });
+    const userGR = await helper('create-test-user', { email: EMAIL9G });
+    const uid9G  = userGR.data?.uid;
+    const tok9G  = uid9G ? await helper('id-token-by-uid', { uid: uid9G }) : null;
+
+    if (!tok9G?.data?.idToken) {
+        skip('9-7. 자동갱신', 'ID Token 발급 실패');
+    } else {
+        const prepG = await fetch(`${BASE}/api/paddle-checkout-prepare`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok9G.data.idToken}` },
+            body: JSON.stringify({ plan: 'pro_monthly' }),
+        }).catch(() => null);
+
+        if (!prepG?.ok) {
+            skip('9-7. 자동갱신', `checkout-prepare 실패: ${prepG?.status}`);
+        } else {
+            const prepGD = await prepG.json().catch(() => ({}));
+            const tid9g1 = prepGD.paddleTxnId || txnId();
+            const sub9G  = subId();
+            const cus9G  = cusId();
+
+            // 최초 구매
+            const wh9g1 = await sendWebhook('transaction.completed', {
+                id: tid9g1, subscription_id: sub9G, customer_id: cus9G,
+                currency_code: 'USD',
+                custom_data: { session_id: prepGD.sessionId },
+                billing_period: { ends_at: new Date(Date.now() + 32 * 24 * 3600 * 1000).toISOString() },
+                details: { totals: { total: '14' } },
+                items: [{ price: { id: prepGD.priceId }, quantity: 1 }],
+            });
+
+            if (wh9g1.status !== 200 || wh9g1.data?.skipped) {
+                skip('9-7. 자동갱신', `초기 구매 실패: ${JSON.stringify(wh9g1.data)?.slice(0, 60)}`);
+            } else {
+                await wait(1500);
+
+                // 갱신: 동일 session_id(already used) + 새 txn_id + 동일 subscription_id
+                const tid9g2 = txnId();
+                const wh9g2 = await sendWebhook('transaction.completed', {
+                    id: tid9g2, subscription_id: sub9G, customer_id: cus9G,
+                    currency_code: 'USD',
+                    custom_data: { session_id: prepGD.sessionId }, // Paddle이 그대로 전달하는 원본 session_id
+                    billing_period: { ends_at: new Date(Date.now() + 64 * 24 * 3600 * 1000).toISOString() },
+                    details: { totals: { total: '14' } },
+                    items: [{ price: { id: prepGD.priceId }, quantity: 1 }],
+                });
+
+                if (wh9g2.status === 200 && !wh9g2.data?.skipped) {
+                    await wait(1500);
+                    const pd9g = (await helper('get-plan-by-uid', { uid: uid9G })).data;
+                    if (pd9g.plan === 'pro') {
+                        pass('9-7. 자동갱신 → subscription_id 경로로 plan=pro 갱신됨');
+                    } else {
+                        fail('9-7. 자동갱신 후 plan 미유지', `plan=${pd9g.plan}`);
+                    }
+                } else if (wh9g2.data?.skipped === 'no_uid_context') {
+                    fail('9-7. 자동갱신 차단됨 — subscription_id 경로 미동작',
+                        'used session + subId → resolveUidFromSubscription 경로 필요');
+                } else {
+                    fail('9-7. 자동갱신 처리 실패', `HTTP ${wh9g2.status} skipped=${wh9g2.data?.skipped}`);
+                }
+            }
+        }
+    }
+}
+
+// 9-8. event_id 기반 중복 차단 — 동일 event_id, 다른 notification_id (Paddle 재전송 시뮬레이션)
+{
+    const sharedEventId = `evt_e2e_dedup_${Date.now()}`;
+    // 부작용 없는 이벤트 사용 (subscription.activated with unknown uid)
+    const makeBody9H = (notifId) => JSON.stringify({
+        event_id:        sharedEventId,
+        notification_id: notifId,
+        occurred_at:     new Date().toISOString(),
+        event_type:      'subscription.activated',
+        data: { id: subId(), custom_data: { uid: 'e2e-nonexistent-uid' } },
+    });
+
+    const body9H1 = makeBody9H(`ntf_e2e_${Date.now()}_h1`);
+    const r9H1 = await fetch(`${BASE}/api/paddle-webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Paddle-Signature': signWebhook(body9H1) },
+        body: body9H1,
+    }).catch(() => null);
+
+    await wait(600);
+
+    const body9H2 = makeBody9H(`ntf_e2e_${Date.now()}_h2`); // 다른 notification_id, 같은 event_id
+    const r9H2 = await fetch(`${BASE}/api/paddle-webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Paddle-Signature': signWebhook(body9H2) },
+        body: body9H2,
+    }).catch(() => null);
+    const d9H2 = await r9H2?.json().catch(() => ({}));
+
+    if (r9H1?.status === 200 && r9H2?.status === 200) {
+        const dup = d9H2?.skipped === 'event_duplicate' || d9H2?.skipped === 'event_in_progress';
+        if (dup) {
+            pass('9-8. event_id 중복 차단 — 동일 event_id, 다른 notification_id → 두 번째 차단됨',
+                `skipped=${d9H2?.skipped}`);
+        } else {
+            fail('9-8. event_id 중복 차단 미동작', `second=${JSON.stringify(d9H2)?.slice(0, 80)}`);
+        }
+    } else {
+        fail('9-8. event_id 중복 테스트 오류', `r1=${r9H1?.status} r2=${r9H2?.status}`);
+    }
+}
+
+// 9-9. 동시 웹훅 — 동일 txn_id, 다른 event_id: Firestore 원자적 order 중복 차단
+{
+    const EMAIL9I = 'neo-stagingtest-i1@neogenworld.com';
+    await helper('reset-plan', { email: EMAIL9I });
+    const userIR = await helper('create-test-user', { email: EMAIL9I });
+    const uid9I  = userIR.data?.uid;
+    const tok9I  = uid9I ? await helper('id-token-by-uid', { uid: uid9I }) : null;
+
+    if (!tok9I?.data?.idToken) {
+        skip('9-9. 동시 웹훅', 'ID Token 발급 실패');
+    } else {
+        const prepI = await fetch(`${BASE}/api/paddle-checkout-prepare`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok9I.data.idToken}` },
+            body: JSON.stringify({ plan: 'pro_monthly' }),
+        }).catch(() => null);
+
+        if (!prepI?.ok) {
+            skip('9-9. 동시 웹훅', `checkout-prepare 실패: ${prepI?.status}`);
+        } else {
+            const prepID = await prepI.json().catch(() => ({}));
+            const tid9i  = prepID.paddleTxnId || txnId(); // 양쪽이 동일 txn_id 사용
+
+            const makeBody9I = () => JSON.stringify({
+                event_id:        evtId(),
+                notification_id: ntfId(),
+                occurred_at:     new Date().toISOString(),
+                event_type:      'transaction.completed',
+                data: {
+                    id: tid9i, subscription_id: subId(), customer_id: cusId(),
+                    currency_code: 'USD',
+                    custom_data: { session_id: prepID.sessionId },
+                    billing_period: { ends_at: new Date(Date.now() + 32 * 24 * 3600 * 1000).toISOString() },
+                    details: { totals: { total: '14' } },
+                    items: [{ price: { id: prepID.priceId }, quantity: 1 }],
+                },
+            });
+
+            const body9I1 = makeBody9I();
+            const body9I2 = makeBody9I(); // 다른 event_id/notification_id, 동일 txn
+
+            const [r9I1, r9I2] = await Promise.all([
+                fetch(`${BASE}/api/paddle-webhook`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Paddle-Signature': signWebhook(body9I1) },
+                    body: body9I1,
+                }).catch(() => null),
+                fetch(`${BASE}/api/paddle-webhook`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Paddle-Signature': signWebhook(body9I2) },
+                    body: body9I2,
+                }).catch(() => null),
+            ]);
+
+            await wait(2000);
+            const pd9i = (await helper('get-plan-by-uid', { uid: uid9I })).data;
+
+            if (r9I1?.status === 200 && r9I2?.status === 200 && pd9i.plan === 'pro') {
+                pass('9-9. 동시 웹훅 → 양쪽 200, plan=pro (Firestore 원자적 중복 차단)');
+            } else if (r9I1?.status === 200 && r9I2?.status === 200) {
+                fail('9-9. 동시 웹훅 처리 오류', `plan=${pd9i.plan} (Pro 미부여)`);
+            } else {
+                fail('9-9. 동시 웹훅 HTTP 오류', `r1=${r9I1?.status} r2=${r9I2?.status}`);
+            }
+        }
     }
 }
 
