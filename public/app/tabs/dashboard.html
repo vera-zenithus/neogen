@@ -1,30 +1,69 @@
-<div class="dashboard-grid">
-    <div class="card">
-        <h3 data-i18n="dashboard.financial_status">재무현황</h3>
-        <div class="financial-summary">
-            <div class="summary-item">
-                <span data-i18n="dashboard.total_assets">총 자산</span>
-                <span id="totalAssets">₩ 0</span>
-            </div>
-            <div class="summary-item">
-                <span data-i18n="dashboard.total_liabilities">총 부채</span>
-                <span id="totalLiabilities">₩ 0</span>
-            </div>
-            <div class="summary-item">
-                <span data-i18n="dashboard.net_assets">자본</span>
-                <span id="totalEquity">₩ 0</span>
-            </div>
-            <div class="summary-item">
-                <span data-i18n="dashboard.net_income">당기순이익</span>
-                <span id="netIncome">₩ 0</span>
-            </div>
+<!-- 재무 헤더 -->
+<div class="v2-fin-header">
+    <div class="v2-fin-primary">
+        <span class="v2-fin-label" data-i18n="v2.dash.net_assets">순자산</span>
+        <span class="v2-fin-primary-val" id="totalEquity">₩ 0</span>
+    </div>
+    <div class="v2-fin-row">
+        <div class="v2-fin-cell">
+            <span class="v2-fin-cell-label" data-i18n="v2.dash.total_assets">총자산</span>
+            <span class="v2-fin-cell-val v2-fin-pos" id="totalAssets">₩ 0</span>
+        </div>
+        <div class="v2-fin-cell">
+            <span class="v2-fin-cell-label" data-i18n="v2.dash.total_liabilities">총부채</span>
+            <span class="v2-fin-cell-val v2-fin-neg" id="totalLiabilities">₩ 0</span>
+        </div>
+        <div class="v2-fin-cell">
+            <span class="v2-fin-cell-label" data-i18n="v2.dash.net_income">당기순이익</span>
+            <span class="v2-fin-cell-val" id="netIncome">₩ 0</span>
         </div>
     </div>
+</div>
 
-    <div class="card">
-        <h3 data-i18n="dashboard.recent_transactions">최근 거래</h3>
-        <div id="recentTransactions">
-            <p class="no-data" data-i18n="dashboard.no_transactions">아직 거래가 없습니다.</p>
+<!-- 빠른 실행 -->
+<div class="v2-quick-row">
+    <button class="v2-qbtn" onclick="showTab('smart-input')">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 5v3l2 2"/></svg>
+        <span data-i18n="v2.dash.btn_input">거래 입력</span>
+    </button>
+    <button class="v2-qbtn" onclick="showTab('journal')">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h10M3 8h10M3 12h6"/></svg>
+        <span data-i18n="v2.dash.btn_journal">분개 조회</span>
+    </button>
+    <button class="v2-qbtn" onclick="showTab('reports')">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 13V7M8 13V3M3 13v-4"/></svg>
+        <span data-i18n="v2.dash.btn_reports">재무제표</span>
+    </button>
+    <button class="v2-qbtn" onclick="showTab('file-import')">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10V3M5.5 5.5L8 3l2.5 2.5"/><path d="M3 11.5v1.5a1 1 0 001 1h8a1 1 0 001-1v-1.5"/></svg>
+        <span data-i18n="v2.dash.btn_import">파일가져오기</span>
+    </button>
+</div>
+
+<!-- 월별 수지 차트 -->
+<div class="v2-chart-card">
+    <div class="v2-chart-hd">
+        <span class="v2-chart-title" data-i18n="v2.dash.chart_title">월별 수지 현황</span>
+        <div class="v2-chart-legend">
+            <span class="v2-cl-dot" style="background:var(--accent)"></span>
+            <span class="v2-cl-label" data-i18n="v2.dash.income">수입</span>
+            <span class="v2-cl-dot" style="background:#f87171; margin-left:10px;"></span>
+            <span class="v2-cl-label" data-i18n="v2.dash.expense">지출</span>
         </div>
+    </div>
+    <div id="v2MonthlyChart" class="v2-chart-empty">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.3"><path d="M18 18V8M12 18V3M6 18v-5"/></svg>
+        <span data-i18n="v2.dash.chart_empty">거래를 입력하면 차트가 표시됩니다</span>
+    </div>
+</div>
+
+<!-- 최근 거래 -->
+<div class="v2-sec-hd">
+    <span class="v2-sec-title" data-i18n="v2.dash.recent">최근 거래</span>
+    <button class="v2-sec-link" onclick="showTab('journal')" data-i18n="v2.dash.view_all">전체보기</button>
+</div>
+<div class="card" style="padding:0; overflow:hidden;">
+    <div id="recentTransactions" class="v2-recent-tbl">
+        <p class="no-data" style="padding:24px; text-align:center;" data-i18n="v2.dash.no_txn">아직 거래가 없습니다.</p>
     </div>
 </div>

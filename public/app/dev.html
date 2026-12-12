@@ -3,9 +3,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
   <title>NeoGen v2 — Dev Preview</title>
+  <!-- Production guard: redirect away on live domains -->
+  <script>
+    (function() {
+      var h = location.hostname;
+      if (h === 'neogenworld.com' || h === 'www.neogenworld.com' || h.endsWith('.vercel.app')) {
+        location.replace('/app/');
+      }
+    })();
+  </script>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="styles/v2.css">
+  <script src="i18n.js"></script>
   <style>
     /* DEV MODE 배지 */
     .dev-badge {
@@ -75,48 +86,49 @@
 <!-- ── v2 Sidebar ──────────────────────────────── -->
 <aside class="v2-sidebar" id="v2Sidebar">
   <div class="v2-sb-brand">
-    <img src="neo-character.png?v=2" alt="Neo" class="v2-sb-logo-img">
-    <span class="v2-sb-brand-name">NeoGen</span>
+    <img src="neogen-logo.png" alt="NeoGen" class="v2-sb-logo-img">
+    <div><span class="v2-sb-brand-name">NeoGen</span><span class="v2-sb-maker">ZenithUs Labs</span></div>
   </div>
 
   <nav class="v2-sb-nav">
     <div class="v2-sb-section">
       <span class="v2-sb-label">WORKSPACE</span>
-      <button class="v2-ni" onclick="devNav('dashboard',this)">대시보드</button>
-      <button class="v2-ni active" onclick="devNav('smart-input',this)">스마트입력</button>
-      <button class="v2-ni" onclick="devNav('file-import',this)">파일가져오기</button>
+      <button class="v2-ni" onclick="devNav('dashboard',this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="1" width="5.5" height="5.5" rx="1.3"/><rect x="8.5" y="1" width="5.5" height="5.5" rx="1.3"/><rect x="1" y="8.5" width="5.5" height="5.5" rx="1.3"/><rect x="8.5" y="8.5" width="5.5" height="5.5" rx="1.3"/></svg><span data-i18n="v2.nav.dashboard">대시보드</span></button>
+      <button class="v2-ni active" onclick="devNav('smart-input',this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8.5a4.5 4.5 0 1 0-9 0.9L2 13l3.5-.9A4.5 4.5 0 0 0 12 8.5z"/><path d="M5.5 7.5h4M7.5 5.5v4" stroke-width="1.5"/></svg><span data-i18n="v2.nav.smart-input">스마트입력</span></button>
+      <button class="v2-ni" onclick="devNav('file-import',this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 10V3M5 5.5l2.5-2.5 2.5 2.5"/><path d="M3 11v1.5a1 1 0 001 1h7a1 1 0 001-1V11"/></svg><span data-i18n="v2.nav.file-import">파일가져오기</span></button>
     </div>
     <div class="v2-sb-section">
       <span class="v2-sb-label">ACCOUNTING</span>
-      <button class="v2-ni" onclick="devNav('accounts',this)">계정과목</button>
-      <button class="v2-ni" onclick="devNav('journal',this)">분개장</button>
-      <button class="v2-ni" onclick="devNav('ledger',this)">원장</button>
-      <button class="v2-ni" onclick="devNav('reports',this)">재무제표</button>
-      <button class="v2-ni" onclick="devNav('annual-report',this)">연말공시</button>
+      <button class="v2-ni" onclick="devNav('accounts',this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h8M5 7.5h8M5 11h8M2.5 4h.5M2.5 7.5h.5M2.5 11h.5"/></svg><span data-i18n="v2.nav.accounts">계정과목</span></button>
+      <button class="v2-ni" onclick="devNav('journal',this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2h7a1 1 0 011 1v9a1 1 0 01-1 1H3a1 1 0 01-1-1V3a1 1 0 011-1zM7.5 2v12"/></svg><span data-i18n="v2.nav.journal">분개장</span></button>
+      <button class="v2-ni" onclick="devNav('ledger',this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="2" width="3.5" height="11" rx=".8"/><rect x="5.75" y="2" width="3.5" height="11" rx=".8"/><rect x="10.5" y="2" width="3.5" height="11" rx=".8"/></svg><span data-i18n="v2.nav.ledger">원장</span></button>
+      <button class="v2-ni" onclick="devNav('reports',this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="8" width="2.5" height="5.5" rx=".8"/><rect x="6.25" y="5" width="2.5" height="8.5" rx=".8"/><rect x="10.5" y="2" width="2.5" height="11.5" rx=".8"/></svg><span data-i18n="v2.nav.reports">재무제표</span></button>
+      <button class="v2-ni" onclick="devNav('annual-report',this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="11" height="10" rx="1.3"/><path d="M5 1.5v2.5M10 1.5v2.5M2 7h11"/></svg><span data-i18n="v2.nav.annual-report">연말공시</span></button>
     </div>
     <div class="v2-sb-section">
       <span class="v2-sb-label">SUPPORT</span>
-      <button class="v2-ni" onclick="devNav('tutorial',this)">회계배우기 <span class="v2-ni-soon">SOON</span></button>
-      <button class="v2-ni" onclick="devNav('faq',this)">FAQ &amp; 지원</button>
-      <button class="v2-ni" onclick="devNav('settings',this)">설정</button>
+      <button class="v2-ni" onclick="devNav('tutorial',this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 2L2 4.8l5.5 2.7 5.5-2.7L7.5 2zM2 4.8v5M13 4.8v5"/><path d="M5 7v3.5l2.5 1.3L10 10.5V7"/></svg><span data-i18n="v2.nav.tutorial">회계배우기</span> <span class="v2-ni-soon">SOON</span></button>
+      <button class="v2-ni" onclick="devNav('faq',this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="7.5" r="5.5"/><path d="M6 5.8a1.5 1.5 0 013 0c0 1-1.5 1.4-1.5 2.4"/><circle cx="7.5" cy="11.5" r=".5" fill="currentColor" stroke="none"/></svg><span data-i18n="v2.nav.faq">FAQ</span></button>
+      <button class="v2-ni" onclick="devNav('settings',this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="7.5" r="2.3"/><path d="M7.5 1v1.8M7.5 12.2V14M1 7.5h1.8M12.2 7.5H14M2.9 2.9l1.3 1.3M10.8 10.8l1.3 1.3M2.9 12.1l1.3-1.3M10.8 4.2l1.3-1.3"/></svg><span data-i18n="v2.nav.settings">설정</span></button>
     </div>
+    <button class="v2-ni-neo" onclick="toggleNeoPanel()"><svg width="15" height="15" viewBox="0 0 15 15" fill="currentColor" stroke="none"><path d="M7.5 1.5l1.3 3.8 3.9.3-2.9 2.6.9 3.8-3.2-1.9-3.2 1.9.9-3.8-2.9-2.6 3.9-.3z"/></svg>Neo AI</button>
   </nav>
 
   <div class="v2-sb-foot">
     <div class="v2-sb-lang">
-      <span class="v2-sb-lang-active">한국어</span>
+      <button class="v2-sb-lang-btn v2-sb-lang-active" id="langKo" onclick="switchLang('ko')">한국어</button>
       <span class="v2-sb-lang-sep">/</span>
-      <a href="#" class="v2-sb-lang-link" onclick="return false;">English</a>
+      <button class="v2-sb-lang-btn" id="langEn" onclick="switchLang('en')">English</button>
     </div>
     <!-- dev 모드: 로그인 버튼 비활성 표시 -->
-    <button id="headerLoginBtn" style="cursor:default; opacity:0.5;" onclick="return false;">로그인 (dev)</button>
+    <button id="headerLoginBtn" style="cursor:default; opacity:0.5;" onclick="return false;" data-i18n="button.login">로그인</button>
     <div id="userInfoBar" style="display:none;"></div>
   </div>
 </aside>
 
 <!-- ── v2 Topbar ───────────────────────────────── -->
 <div class="v2-topbar" id="v2Topbar">
-  <span class="v2-topbar-title" id="v2PageTitle">스마트입력</span>
+  <span class="v2-topbar-title" id="v2PageTitle" data-i18n="v2.title.smart-input">스마트입력</span>
   <div class="v2-topbar-right">
     <span class="dev-badge">DEV PREVIEW — design/ui-v2</span>
     <button class="v2-neo-toggle" onclick="toggleNeoPanel()">
@@ -215,7 +227,11 @@ var tabCache = {};
 function loadTab(tabId) {
   var el = document.getElementById(tabId);
   if (!el) return;
-  if (tabCache[tabId]) { el.innerHTML = tabCache[tabId]; return; }
+  if (tabCache[tabId]) {
+    el.innerHTML = tabCache[tabId];
+    if (typeof i18n !== 'undefined') i18n.translatePage();
+    return;
+  }
 
   el.innerHTML = '<div class="dev-loading">불러오는 중…</div>';
   fetch('tabs/' + tabId + '.html')
@@ -223,10 +239,27 @@ function loadTab(tabId) {
     .then(function(html) {
       tabCache[tabId] = html;
       el.innerHTML = html;
+      if (typeof i18n !== 'undefined') i18n.translatePage();
     })
     .catch(function() {
       el.innerHTML = '<div class="dev-loading">탭 로드 실패: tabs/' + tabId + '.html</div>';
     });
+}
+
+/* 언어 전환 */
+function switchLang(lang) {
+  if (typeof i18n === 'undefined') return;
+  i18n.changeLanguage(lang);
+  document.documentElement.lang = lang;
+  var ko = document.getElementById('langKo');
+  var en = document.getElementById('langEn');
+  if (ko) ko.className = 'v2-sb-lang-btn' + (lang === 'ko' ? ' v2-sb-lang-active' : '');
+  if (en) en.className = 'v2-sb-lang-btn' + (lang === 'en' ? ' v2-sb-lang-active' : '');
+  var titleEl = document.getElementById('v2PageTitle');
+  if (titleEl) {
+    var key = titleEl.getAttribute('data-i18n');
+    if (key) titleEl.textContent = i18n.t(key);
+  }
 }
 
 /* 탭 전환 */
@@ -249,9 +282,13 @@ function devNav(tabId, btn) {
   });
   if (btn) btn.classList.add('active');
 
-  /* 탑바 타이틀 */
+  /* 탑바 타이틀 (i18n 우선) */
   var titleEl = document.getElementById('v2PageTitle');
-  if (titleEl && V2_TITLES[tabId]) titleEl.textContent = V2_TITLES[tabId];
+  if (titleEl) {
+    var key = 'v2.title.' + tabId;
+    titleEl.setAttribute('data-i18n', key);
+    titleEl.textContent = (typeof i18n !== 'undefined') ? i18n.t(key) : (V2_TITLES[tabId] || tabId);
+  }
 
   /* 스크롤 초기화 */
   window.scrollTo(0, 0);
@@ -295,6 +332,17 @@ function handleLanguageChange()         {}
 
 /* ── 초기 로드: smart-input 탭 ── */
 document.addEventListener('DOMContentLoaded', function() {
+  /* 저장된 언어 적용 */
+  if (typeof i18n !== 'undefined') {
+    var savedLang = localStorage.getItem('neogen_language') || 'ko';
+    i18n.changeLanguage(savedLang);
+    document.documentElement.lang = savedLang;
+    var ko = document.getElementById('langKo');
+    var en = document.getElementById('langEn');
+    if (ko) ko.className = 'v2-sb-lang-btn' + (savedLang === 'ko' ? ' v2-sb-lang-active' : '');
+    if (en) en.className = 'v2-sb-lang-btn' + (savedLang === 'en' ? ' v2-sb-lang-active' : '');
+  }
+
   /* 모든 탭 hide */
   document.querySelectorAll('.tab-content').forEach(function(t) {
     t.style.display = 'none';

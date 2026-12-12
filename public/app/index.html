@@ -308,32 +308,33 @@
     <aside class="v2-sidebar" id="v2Sidebar">
         <!-- Brand -->
         <div class="v2-sb-brand">
-            <img src="neo-character.png?v=2" alt="Neo" class="v2-sb-logo-img">
-            <span class="v2-sb-brand-name">NeoGen</span>
+            <img src="neogen-logo.png" alt="NeoGen" class="v2-sb-logo-img">
+            <div><span class="v2-sb-brand-name">NeoGen</span><span class="v2-sb-maker">ZenithUs Labs</span></div>
         </div>
 
         <!-- Navigation -->
         <nav class="v2-sb-nav">
             <div class="v2-sb-section">
                 <span class="v2-sb-label">WORKSPACE</span>
-                <button class="v2-ni" onclick="v2Nav('dashboard', this)">대시보드</button>
-                <button class="v2-ni active" onclick="v2Nav('smart-input', this)">스마트입력</button>
-                <button class="v2-ni" onclick="v2Nav('file-import', this)">파일가져오기</button>
+                <button class="v2-ni" onclick="v2Nav('dashboard', this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="1" width="5.5" height="5.5" rx="1.3"/><rect x="8.5" y="1" width="5.5" height="5.5" rx="1.3"/><rect x="1" y="8.5" width="5.5" height="5.5" rx="1.3"/><rect x="8.5" y="8.5" width="5.5" height="5.5" rx="1.3"/></svg><span data-i18n="v2.nav.dashboard">대시보드</span></button>
+                <button class="v2-ni active" onclick="v2Nav('smart-input', this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8.5a4.5 4.5 0 1 0-9 0.9L2 13l3.5-.9A4.5 4.5 0 0 0 12 8.5z"/><path d="M5.5 7.5h4M7.5 5.5v4" stroke-width="1.5"/></svg><span data-i18n="v2.nav.smart-input">스마트입력</span></button>
+                <button class="v2-ni" onclick="v2Nav('file-import', this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 10V3M5 5.5l2.5-2.5 2.5 2.5"/><path d="M3 11v1.5a1 1 0 001 1h7a1 1 0 001-1V11"/></svg><span data-i18n="v2.nav.file-import">파일가져오기</span></button>
             </div>
             <div class="v2-sb-section">
                 <span class="v2-sb-label">ACCOUNTING</span>
-                <button class="v2-ni" onclick="v2Nav('accounts', this)">계정과목</button>
-                <button class="v2-ni" onclick="v2Nav('journal', this)">분개장</button>
-                <button class="v2-ni" onclick="v2Nav('ledger', this)">원장</button>
-                <button class="v2-ni" onclick="v2Nav('reports', this)">재무제표</button>
-                <button class="v2-ni" onclick="v2Nav('annual-report', this)">연말공시</button>
+                <button class="v2-ni" onclick="v2Nav('accounts', this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h8M5 7.5h8M5 11h8M2.5 4h.5M2.5 7.5h.5M2.5 11h.5"/></svg><span data-i18n="v2.nav.accounts">계정과목</span></button>
+                <button class="v2-ni" onclick="v2Nav('journal', this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2h7a1 1 0 011 1v9a1 1 0 01-1 1H3a1 1 0 01-1-1V3a1 1 0 011-1zM7.5 2v12"/></svg><span data-i18n="v2.nav.journal">분개장</span></button>
+                <button class="v2-ni" onclick="v2Nav('ledger', this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="2" width="3.5" height="11" rx=".8"/><rect x="5.75" y="2" width="3.5" height="11" rx=".8"/><rect x="10.5" y="2" width="3.5" height="11" rx=".8"/></svg><span data-i18n="v2.nav.ledger">원장</span></button>
+                <button class="v2-ni" onclick="v2Nav('reports', this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="8" width="2.5" height="5.5" rx=".8"/><rect x="6.25" y="5" width="2.5" height="8.5" rx=".8"/><rect x="10.5" y="2" width="2.5" height="11.5" rx=".8"/></svg><span data-i18n="v2.nav.reports">재무제표</span></button>
+                <button class="v2-ni" onclick="v2Nav('annual-report', this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="11" height="10" rx="1.3"/><path d="M5 1.5v2.5M10 1.5v2.5M2 7h11"/></svg><span data-i18n="v2.nav.annual-report">연말공시</span></button>
             </div>
             <div class="v2-sb-section">
                 <span class="v2-sb-label">SUPPORT</span>
-                <button class="v2-ni" onclick="v2Nav('tutorial', this)">회계배우기 <span class="v2-ni-soon">SOON</span></button>
-                <button class="v2-ni" onclick="v2Nav('faq', this)">FAQ &amp; 지원</button>
-                <button class="v2-ni" onclick="v2Nav('settings', this)">설정</button>
+                <button class="v2-ni" onclick="v2Nav('tutorial', this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 2L2 4.8l5.5 2.7 5.5-2.7L7.5 2zM2 4.8v5M13 4.8v5"/><path d="M5 7v3.5l2.5 1.3L10 10.5V7"/></svg><span data-i18n="v2.nav.tutorial">회계배우기</span> <span class="v2-ni-soon">SOON</span></button>
+                <button class="v2-ni" onclick="v2Nav('faq', this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="7.5" r="5.5"/><path d="M6 5.8a1.5 1.5 0 013 0c0 1-1.5 1.4-1.5 2.4"/><circle cx="7.5" cy="11.5" r=".5" fill="currentColor" stroke="none"/></svg><span data-i18n="v2.nav.faq">FAQ</span></button>
+                <button class="v2-ni" onclick="v2Nav('settings', this)"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="7.5" r="2.3"/><path d="M7.5 1v1.8M7.5 12.2V14M1 7.5h1.8M12.2 7.5H14M2.9 2.9l1.3 1.3M10.8 10.8l1.3 1.3M2.9 12.1l1.3-1.3M10.8 4.2l1.3-1.3"/></svg><span data-i18n="v2.nav.settings">설정</span></button>
             </div>
+            <button class="v2-ni-neo" onclick="toggleNeoPanel()"><svg width="15" height="15" viewBox="0 0 15 15" fill="currentColor" stroke="none"><path d="M7.5 1.5l1.3 3.8 3.9.3-2.9 2.6.9 3.8-3.2-1.9-3.2 1.9.9-3.8-2.9-2.6 3.9-.3z"/></svg>Neo AI</button>
         </nav>
 
         <!-- Footer: language + user -->
@@ -345,7 +346,7 @@
             </div>
 
             <!-- 비로그인: 로그인 버튼 -->
-            <button id="headerLoginBtn" onclick="openLoginModal()">로그인</button>
+            <button id="headerLoginBtn" onclick="openLoginModal()" data-i18n="button.login">로그인</button>
 
             <!-- 로그인 후: 유저 정보 -->
             <div id="userInfoBar" style="display:none;">
@@ -364,7 +365,7 @@
 
     <!-- ── v2 Topbar ───────────────────────────────── -->
     <div class="v2-topbar" id="v2Topbar">
-        <span class="v2-topbar-title" id="v2PageTitle">스마트입력</span>
+        <span class="v2-topbar-title" id="v2PageTitle" data-i18n="v2.title.smart-input">스마트입력</span>
         <div class="v2-topbar-right">
             <button class="v2-neo-toggle" onclick="toggleNeoPanel()">
                 <img src="neo-character.png?v=2" alt="Neo">
@@ -661,7 +662,7 @@
 
     <!-- v2 Navigation & Panel helpers -->
     <script>
-    // Page titles per tab
+    // Page titles per tab (fallback if i18n not loaded)
     var V2_TITLES = {
         'dashboard':     '대시보드',
         'smart-input':   '스마트입력',
@@ -672,9 +673,35 @@
         'reports':       '재무제표',
         'annual-report': '연말공시',
         'tutorial':      '회계배우기',
-        'faq':           'FAQ & 지원',
+        'faq':           'FAQ',
         'settings':      '설정'
     };
+
+    // Language switcher — in-page, no navigation
+    function switchLang(lang) {
+        if (typeof i18n === 'undefined') return;
+        i18n.changeLanguage(lang);
+        document.documentElement.lang = lang;
+        // Sync active state
+        var ko = document.getElementById('langKo');
+        var en = document.getElementById('langEn');
+        if (ko) ko.className = 'v2-sb-lang-btn' + (lang === 'ko' ? ' v2-sb-lang-active' : '');
+        if (en) en.className = 'v2-sb-lang-btn' + (lang === 'en' ? ' v2-sb-lang-active' : '');
+        // Re-translate topbar title for currently shown tab
+        var titleEl = document.getElementById('v2PageTitle');
+        if (titleEl) {
+            var key = titleEl.getAttribute('data-i18n');
+            if (key) titleEl.textContent = i18n.t(key);
+        }
+    }
+
+    function v2NavSetTitle(tab) {
+        var titleEl = document.getElementById('v2PageTitle');
+        if (!titleEl) return;
+        var key = 'v2.title.' + tab;
+        titleEl.setAttribute('data-i18n', key);
+        titleEl.textContent = (typeof i18n !== 'undefined') ? i18n.t(key) : (V2_TITLES[tab] || tab);
+    }
 
     function v2Nav(tab, el) {
         // Update sidebar + mobile nav active state
@@ -683,9 +710,8 @@
         });
         if (el) el.classList.add('active');
 
-        // Update topbar title
-        var titleEl = document.getElementById('v2PageTitle');
-        if (titleEl && V2_TITLES[tab]) titleEl.textContent = V2_TITLES[tab];
+        // Update topbar title with i18n
+        v2NavSetTitle(tab);
 
         // Trigger existing tab system
         if (typeof showTab === 'function') showTab(tab);
@@ -693,6 +719,17 @@
 
     // Also sync v2 sidebar when showTab is called from other places (e.g. main.js goToHome)
     document.addEventListener('DOMContentLoaded', function() {
+        // Apply saved language preference
+        var savedLang = (typeof i18n !== 'undefined') ? i18n.getCurrentLanguage() : (localStorage.getItem('neogen_language') || 'ko');
+        var ko = document.getElementById('langKo');
+        var en = document.getElementById('langEn');
+        if (ko) ko.className = 'v2-sb-lang-btn' + (savedLang === 'ko' ? ' v2-sb-lang-active' : '');
+        if (en) en.className = 'v2-sb-lang-btn' + (savedLang === 'en' ? ' v2-sb-lang-active' : '');
+        if (savedLang === 'en' && typeof i18n !== 'undefined') {
+            i18n.changeLanguage('en');
+            document.documentElement.lang = 'en';
+        }
+
         var _origShowTab = window.showTab;
         window.showTab = function(tabName, triggerEl) {
             // Update sidebar items
@@ -704,9 +741,8 @@
                     n.classList.remove('active');
                 }
             });
-            // Update topbar title
-            var titleEl = document.getElementById('v2PageTitle');
-            if (titleEl && V2_TITLES[tabName]) titleEl.textContent = V2_TITLES[tabName];
+            // Update topbar title with i18n
+            v2NavSetTitle(tabName);
             // Call original
             if (_origShowTab) _origShowTab(tabName, triggerEl);
         };
@@ -752,6 +788,7 @@
                 .then(function(html) {
                     el.innerHTML = html;
                     _loadedTabs[tabName] = true;
+                    if (typeof i18n !== 'undefined') i18n.translatePage();
                 })
                 .catch(function(err) {
                     console.warn('[loadTab] ' + err.message);

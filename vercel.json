@@ -32,6 +32,13 @@
       ]
     }
   ],
+  "redirects": [
+    {
+      "source": "/app/dev.html",
+      "destination": "/app/",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/app/modules/firebase-config.js",
