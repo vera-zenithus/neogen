@@ -1,6 +1,6 @@
 import React from 'react'
 import { motion } from 'framer-motion'
-import { ArrowRight, Play, TrendingUp, Shield, Zap } from 'lucide-react'
+import { ArrowRight, Play, Zap } from 'lucide-react'
 import { useLang } from '../context/LangContext'
 import translations from '../i18n/translations'
 
@@ -162,47 +162,43 @@ const Hero: React.FC = () => {
               </div>
             </div>
 
-            {/* Mock chart area */}
-            <div className="grid grid-cols-3 gap-4 mb-6">
-              {[
-                { label: lang === 'ko' ? '총 자산' : 'Total Assets', value: '$124,500', change: '+12.4%', up: true },
-                { label: lang === 'ko' ? '순이익' : 'Net Income', value: '$18,230', change: '+8.7%', up: true },
-                { label: lang === 'ko' ? '부채비율' : 'Debt Ratio', value: '24.3%', change: '-3.2%', up: false },
-              ].map((item, i) => (
-                <div key={i} className="bg-white/5 rounded-xl p-4 border border-white/5">
-                  <div className="text-xs text-slate-500 mb-1">{item.label}</div>
-                  <div className="text-lg font-bold text-white">{item.value}</div>
-                  <div className={`text-xs font-medium mt-1 flex items-center gap-1 ${item.up ? 'text-teal-400' : 'text-red-400'}`}>
-                    <TrendingUp className="w-3 h-3" />
-                    {item.change}
+            {/* KPI cards — primary + 3 sub */}
+            <div className="mb-5">
+              <div className="bg-white/5 rounded-xl p-4 border border-cyan-500/20 mb-3">
+                <div className="text-xs text-slate-500 mb-1">{lang === 'ko' ? '순자산 (Net Assets)' : 'Net Assets'}</div>
+                <div className="text-2xl font-bold text-white">₩ 42,580,000</div>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                {[
+                  { label: lang === 'ko' ? '총자산' : 'Total Assets', value: '58,200,000' },
+                  { label: lang === 'ko' ? '총부채' : 'Total Liabilities', value: '15,620,000' },
+                  { label: lang === 'ko' ? '당기순이익' : 'Net Income', value: '+3,420,000', accent: true },
+                ].map((item, i) => (
+                  <div key={i} className="bg-white/5 rounded-xl p-3 border border-white/5">
+                    <div className="text-xs text-slate-500 mb-1">{item.label}</div>
+                    <div className={`text-sm font-bold ${item.accent ? 'text-teal-400' : 'text-white'}`}>₩{item.value}</div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
 
-            {/* Mock journal entries */}
-            <div className="space-y-2">
-              <div className="text-xs text-slate-500 mb-3 font-medium uppercase tracking-wider">
-                {lang === 'ko' ? '최근 분개' : 'Recent Journal Entries'}
-              </div>
-              {[
-                { date: '2026-03-21', desc: lang === 'ko' ? '매출 발생 — 클라이언트 A' : 'Revenue — Client A', debit: '$5,200', credit: '', verified: true },
-                { date: '2026-03-20', desc: lang === 'ko' ? '운영비 지출' : 'Operating Expenses', debit: '', credit: '$1,450', verified: true },
-                { date: '2026-03-19', desc: lang === 'ko' ? '외화 환전 (USD → KRW)' : 'FX Conversion (USD → KRW)', debit: '$3,000', credit: '', verified: false },
-              ].map((entry, i) => (
-                <div key={i} className="flex items-center gap-4 py-2.5 px-3 rounded-lg hover:bg-white/5 transition-colors">
-                  <div className="text-xs text-slate-600 font-mono w-20 shrink-0">{entry.date}</div>
-                  <div className="text-sm text-slate-300 flex-1 truncate">{entry.desc}</div>
-                  <div className="text-sm font-mono text-teal-400 w-20 text-right">{entry.debit}</div>
-                  <div className="text-sm font-mono text-red-400 w-20 text-right">{entry.credit}</div>
-                  <div className="shrink-0">
-                    {entry.verified
-                      ? <Shield className="w-3.5 h-3.5 text-cyan-500" />
-                      : <div className="w-3.5 h-3.5 rounded-full border border-yellow-500/50" />
-                    }
+            {/* Monthly bar chart */}
+            <div>
+              <div className="text-xs text-slate-500 mb-2 font-medium">{lang === 'ko' ? '월별 수입·지출 (만원)' : 'Monthly Income/Expense (₩K)'}</div>
+              <div className="flex items-end gap-2 h-16">
+                {(lang === 'ko'
+                  ? [['7월',55],['8월',72],['9월',68],['10월',85],['11월',78],['12월',100]]
+                  : [['Jul',55],['Aug',72],['Sep',68],['Oct',85],['Nov',78],['Dec',100]]
+                ).map(([label, h], i) => (
+                  <div key={i} className="flex-1 flex flex-col items-center gap-1">
+                    <div
+                      className="w-full rounded-sm bg-cyan-500/40 hover:bg-cyan-500/60 transition-colors"
+                      style={{ height: `${(h as number) / 100 * 100}%` }}
+                    />
+                    <div className="text-[10px] text-slate-600">{label}</div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </div>
         </motion.div>

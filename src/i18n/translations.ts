@@ -9,11 +9,11 @@ const translations = {
         },
         hero: {
             badge: 'AI 기반 복식부기 플랫폼',
-            title1: '스마트한 회계,',
-            title2: '명확한 인사이트.',
-            description: 'NeoGen은 AI 기반 복식부기 플랫폼입니다. 자동 분개 추천, 재무제표 자동 생성, 클라우드 동기화 — 조직·기업·개인의 재무를 지능적으로 관리하세요.',
-            cta1: '무료 시작하기',
-            cta2: '기능 보기',
+            title1: '회계는 더 쉽게.',
+            title2: '재무관리는 더 정확하게.',
+            description: 'AI가 거래를 자동 분류하고 분개를 추천합니다. 소규모 기관의 재무관리를 혁신적으로 간단하게.',
+            cta1: '무료로 시작하기',
+            cta2: '데모 보기',
         },
         features: {
             label: '핵심 기능',
@@ -141,11 +141,11 @@ const translations = {
         },
         hero: {
             badge: 'AI-Powered Accounting',
-            title1: 'Smarter accounting.',
-            title2: 'Clearer financial insights.',
-            description: 'AI-powered accounting for organizations, businesses, and individuals. Automated journal entries, financial statements, and cloud sync — Intelligent Accounting, Effortlessly.',
-            cta1: 'Start Free',
-            cta2: 'See Features',
+            title1: 'Smart finance for small orgs.',
+            title2: 'Effortlessly.',
+            description: 'AI-powered journal entry recommendations. Real-time financial visibility. No accounting degree required.',
+            cta1: 'Start for free',
+            cta2: 'Watch demo',
         },
         features: {
             label: 'Features',
