@@ -2,7 +2,7 @@
 
 // 초기화 함수
 function init() {
-    loadData();
+    if (ledgerOwner === 'guest' && ledgerReady) loadData();
     setupEventListeners();
     renderDashboard();
     renderAccounts();
@@ -13,7 +13,7 @@ function init() {
     // 기본 계정이 없으면 생성 (완전히 빈 상태일 때만)
     if (accounts.length === 0) {
         console.log('📋 계정과목이 없음 - 기본 계정 생성');
-        accounts = [...DEFAULT_ACCOUNTS];
+        accounts = DEFAULT_ACCOUNTS.map(account => ({...account}));
         saveData();
     } else {
         console.log('📋 기존 계정과목 유지:', accounts.length, '개');
@@ -260,7 +260,7 @@ function validateDataConsistency() {
 
 // 자동 저장 및 백업 시스템
 function autoSaveAndSync() {
-    saveData();
+    if (!saveData()) return;
 
     // 로컬 스토리지 백업
     const backupData = {
@@ -270,7 +270,7 @@ function autoSaveAndSync() {
         timestamp: new Date().toISOString()
     };
 
-    localStorage.setItem('neogen_backup', JSON.stringify(backupData));
+    localStorage.setItem(ledgerStorageKey('backup'), JSON.stringify(backupData));
 
     // 네오에게 저장 완료 알림
     if (Math.random() < 0.3) { // 30% 확률로 저장 알림
@@ -280,6 +280,7 @@ function autoSaveAndSync() {
 
 // 스마트 데이터 초기화 함수 (계정과목 구조는 보존)
 function resetAllData() {
+    if (!ledgerReady) return;
     console.log('🔄 스마트 초기화 함수 호출됨');
 
     if (confirm(i18n.t('main.reset_confirm1'))) {
@@ -296,24 +297,20 @@ function resetAllData() {
 
                 // 1. 분개 내역 삭제
                 journalEntries = [];
-                localStorage.removeItem(STORAGE_KEYS.JOURNAL_ENTRIES);
                 console.log('✅ 분개 내역 삭제 완료');
 
                 // 2. 계정 잔액을 0으로 리셋 (계정과목은 유지)
                 accounts.forEach(account => {
                     account.balance = 0;
                 });
-                localStorage.setItem(STORAGE_KEYS.ACCOUNTS, JSON.stringify(accounts));
                 console.log('✅ 계정 잔액 리셋 완료 (계정과목 구조 보존)');
 
                 // 3. AI 학습 데이터 초기화
                 learnedPatterns = [];
-                localStorage.removeItem(STORAGE_KEYS.LEARNED_PATTERNS);
                 console.log('✅ AI 학습 패턴 삭제 완료');
 
                 // 4. 분개 ID 리셋
                 currentJournalId = 1;
-                localStorage.setItem(STORAGE_KEYS.CURRENT_JOURNAL_ID, '1');
                 console.log('✅ 분개 ID 리셋 완료');
 
                 // 5. 현재 추천 초기화
@@ -342,7 +339,8 @@ function resetAllData() {
                 console.log('✅ 초기화 완료! 즉시 페이지 새로고침 실행');
 
                 // 즉시 페이지 새로고침으로 완전히 초기화 (캐시 무시)
-                window.location.reload(true);
+                saveData();
+                updateAllPages();
 
             } catch (error) {
                 console.error('❌ 초기화 중 오류 발생:', error);
@@ -728,7 +726,7 @@ function testResetButton() {
 // 기본 계정 생성 함수 (초기화 후 필요시 사용)
 function createDefaultAccounts() {
     if (accounts.length === 0) {
-        accounts = [...DEFAULT_ACCOUNTS];
+        accounts = DEFAULT_ACCOUNTS.map(account => ({...account}));
         saveData();
         renderAccounts();
         updateJournalAccountSelects();
