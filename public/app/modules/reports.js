@@ -39,7 +39,7 @@ function generateBalanceSheet() {
 
     const totalRevenue = calculateTotalByType('revenue');
     const totalExpenses = calculateTotalByType('expense');
-    const netIncome = totalRevenue - totalExpenses;
+    const netIncome = subtractMoney(totalRevenue, totalExpenses);
 
     let html = `
         <div class="financial-statement">
@@ -56,7 +56,7 @@ function generateBalanceSheet() {
                 <span>${account.name}</span>
                 <span>${formatCurrency(account.balance)}</span>
             </div>`;
-            totalAssets += account.balance;
+            totalAssets = addMoney(totalAssets, account.balance);
         }
     });
 
@@ -78,7 +78,7 @@ function generateBalanceSheet() {
                 <span>${account.name}</span>
                 <span>${formatCurrency(account.balance)}</span>
             </div>`;
-            totalLiabilities += account.balance;
+            totalLiabilities = addMoney(totalLiabilities, account.balance);
         }
     });
 
@@ -100,7 +100,7 @@ function generateBalanceSheet() {
                 <span>${account.name}</span>
                 <span>${formatCurrency(account.balance)}</span>
             </div>`;
-            totalEquity += account.balance;
+            totalEquity = addMoney(totalEquity, account.balance);
         }
     });
 
@@ -109,7 +109,7 @@ function generateBalanceSheet() {
             <span>${i18n.t('stmt.net_income')}</span>
             <span>${formatCurrency(netIncome)}</span>
         </div>`;
-        totalEquity += netIncome;
+        totalEquity = addMoney(totalEquity, netIncome);
     }
 
     html += `
@@ -154,7 +154,7 @@ function generateIncomeStatement() {
                 <span>${account.name}</span>
                 <span>${formatCurrency(account.balance)}</span>
             </div>`;
-            totalRevenue += account.balance;
+            totalRevenue = addMoney(totalRevenue, account.balance);
         }
     });
 
@@ -176,7 +176,7 @@ function generateIncomeStatement() {
                 <span>${account.name}</span>
                 <span>${formatCurrency(account.balance)}</span>
             </div>`;
-            totalExpenses += account.balance;
+            totalExpenses = addMoney(totalExpenses, account.balance);
         }
     });
 
@@ -190,7 +190,7 @@ function generateIncomeStatement() {
                 <div class="statement-section">
                     <div class="statement-item statement-total">
                         <span>${i18n.t('stmt.net_income')}</span>
-                        <span>${formatCurrency(totalRevenue - totalExpenses)}</span>
+                        <span>${formatCurrency(subtractMoney(totalRevenue, totalExpenses))}</span>
                     </div>
                 </div>
             </div>
@@ -216,7 +216,7 @@ function generateKeyMetrics() {
     const totalEquity = calculateTotalByType('equity');
     const totalRevenue = calculateTotalByType('revenue');
     const totalExpenses = calculateTotalByType('expense');
-    const netIncome = totalRevenue - totalExpenses;
+    const netIncome = subtractMoney(totalRevenue, totalExpenses);
 
     // 재무 건전성 지표
     const currentRatio = totalLiabilities > 0 ? (totalAssets / totalLiabilities) : 0;
@@ -229,7 +229,7 @@ function generateKeyMetrics() {
         </div>
         <div class="metric-item">
             <span>${i18n.t('reports.metric_net_assets')}</span>
-            <span class="metric-value metric-${totalEquity + netIncome >= 0 ? 'positive' : 'negative'}">${formatCurrency(totalEquity + netIncome)}</span>
+            <span class="metric-value metric-${addMoney(totalEquity, netIncome) >= 0 ? 'positive' : 'negative'}">${formatCurrency(addMoney(totalEquity, netIncome))}</span>
         </div>
         <div class="metric-item">
             <span>${i18n.t('reports.metric_net_income')}</span>
@@ -255,7 +255,7 @@ function generateMonthlyStatus() {
     // 현재는 전체 기간 요약만 표시 (향후 월별 분석 기능 추가 가능)
     const totalRevenue = calculateTotalByType('revenue');
     const totalExpenses = calculateTotalByType('expense');
-    const netIncome = totalRevenue - totalExpenses;
+    const netIncome = subtractMoney(totalRevenue, totalExpenses);
 
     let html = `
         <div class="metric-item">
@@ -349,11 +349,11 @@ async function exportToPDF() {
         const totalAssets = calculateTotalByType('asset');
         const totalLiabilities = calculateTotalByType('liability');
         const totalEquity = calculateTotalByType('equity');
-        const netIncome = calculateTotalByType('revenue') - calculateTotalByType('expense');
+        const netIncome = subtractMoney(calculateTotalByType('revenue'), calculateTotalByType('expense'));
         for (const [key, amount] of [
             ['dashboard.total_assets', totalAssets],
             ['dashboard.total_liabilities', totalLiabilities],
-            ['dashboard.net_assets', totalEquity + netIncome],
+            ['dashboard.net_assets', addMoney(totalEquity, netIncome)],
             ['dashboard.net_income', netIncome]
         ]) write(i18n.t(key) + ': ' + formatCurrency(amount));
         if (journalEntries.length) {
@@ -424,13 +424,13 @@ function exportToExcel() {
         const totalEquity = calculateTotalByType('equity');
         const totalRevenue = calculateTotalByType('revenue');
         const totalExpenses = calculateTotalByType('expense');
-        const netIncome = totalRevenue - totalExpenses;
+        const netIncome = subtractMoney(totalRevenue, totalExpenses);
 
         const summaryData = [
             [i18n.t('export.item'), i18n.t('journal.amount')],
             [i18n.t('dashboard.total_assets'), totalAssets],
             [i18n.t('dashboard.total_liabilities'), totalLiabilities],
-            [i18n.t('dashboard.net_assets'), totalEquity + netIncome],
+            [i18n.t('dashboard.net_assets'), addMoney(totalEquity, netIncome)],
             [i18n.t('reports.metric_revenue'), totalRevenue],
             [i18n.t('reports.metric_expenses'), totalExpenses],
             [i18n.t('dashboard.net_income'), netIncome]
@@ -476,8 +476,8 @@ function printReports() {
                 <h3>${i18n.t('export.overview')}</h3>
                 <div class="metric">${i18n.t('dashboard.total_assets')}: ${formatCurrency(calculateTotalByType('asset'))}</div>
                 <div class="metric">${i18n.t('dashboard.total_liabilities')}: ${formatCurrency(calculateTotalByType('liability'))}</div>
-                <div class="metric">${i18n.t('dashboard.net_assets')}: ${formatCurrency(calculateTotalByType('equity') + (calculateTotalByType('revenue') - calculateTotalByType('expense')))}</div>
-                <div class="metric">${i18n.t('dashboard.net_income')}: ${formatCurrency(calculateTotalByType('revenue') - calculateTotalByType('expense'))}</div>
+                <div class="metric">${i18n.t('dashboard.net_assets')}: ${formatCurrency(calculateTotalByType('equity') + (subtractMoney(calculateTotalByType('revenue'), calculateTotalByType('expense'))))}</div>
+                <div class="metric">${i18n.t('dashboard.net_income')}: ${formatCurrency(subtractMoney(calculateTotalByType('revenue'), calculateTotalByType('expense')))}</div>
             </div>
 
             <div class="section">
