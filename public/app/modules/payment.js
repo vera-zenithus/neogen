@@ -209,7 +209,7 @@ async function _startPaddleCheckout(plan) {
         variant: 'one-page',
         successUrl: `${location.origin}/app/payment-success.html?source=paddle`,
         theme: 'dark',
-        locale: 'ko',
+        locale: (typeof i18n !== 'undefined' && i18n.currentLanguage === 'en') ? 'en' : 'ko',
     };
     try {
         if (paddleTxnId) {

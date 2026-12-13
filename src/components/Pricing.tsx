@@ -12,7 +12,7 @@ const Pricing: React.FC = () => {
 
   const handleCheckout = async (plan: any) => {
     if (plan.price === '0') {
-      window.location.href = plan.href
+      window.location.href = lang === 'en' ? `${plan.href}?lang=en` : plan.href
       return
     }
 
@@ -26,7 +26,8 @@ const Pricing: React.FC = () => {
       // 결제는 로그인한 계정에 연결되어야 하므로 앱에서 진행한다.
       // 앱이 ?upgrade= 값을 읽어 업그레이드 창을 연다 (로그인 안 되어 있으면 로그인부터).
       const upgradePlan = plan.name === 'Pro_Yearly' ? 'pro_yearly' : 'pro_monthly'
-      window.location.href = `/app/?upgrade=${upgradePlan}`
+      const langParam = lang === 'en' ? '&lang=en' : ''
+      window.location.href = `/app/?upgrade=${upgradePlan}${langParam}`
     } catch (error) {
       console.error('Checkout error:', error)
       alert(lang === 'ko' ? '결제 창을 여는 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.' : 'Error opening checkout. Please try again later.')
