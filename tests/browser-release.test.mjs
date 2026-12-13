@@ -204,8 +204,20 @@ try {
                     assert.ok(result.formats.EUR.includes('€'));
                     assert.ok(result.formats.KRW.includes('₩'));
                 });
+                await check('Client premium gate rejects missing invalid and expired grants',async()=>{
+                    const result=await page.evaluate(()=>{
+                        window.userPlan='pro';
+                        window.userPlanExpiresAt=null;const missing=isPremium();
+                        window.userPlanExpiresAt=new Date(NaN);const invalid=isPremium();
+                        window.userPlanExpiresAt=new Date(Date.now()-1000);const expired=isPremium();
+                        window.userPlanExpiresAt=new Date(Date.now()+3600000);const valid=isPremium();
+                        onUserLoggedOut();const loggedOut=isPremium();
+                        return {missing,invalid,expired,valid,loggedOut};
+                    });
+                    assert.deepEqual(result,{missing:false,invalid:false,expired:false,valid:true,loggedOut:false});
+                });
                 for (const lang of ['ko','en']) await check('Excel '+lang+' workbook round-trip',async()=>{
-                    await page.evaluate(l=>{switchLang(l);window.userPlan='pro';},lang);
+                    await page.evaluate(l=>{switchLang(l);window.userPlan='pro';window.userPlanExpiresAt=new Date(Date.now()+3600000);},lang);
                     const expected=await page.evaluate(()=>({rows:journalEntries.reduce((n,e)=>n+e.entries.length,0),ids:journalEntries.flatMap(e=>e.entries.map(()=>e.id)),assets:calculateTotalByType('asset'),net:subtractMoney(calculateTotalByType('revenue'),calculateTotalByType('expense'))}));
                     const pending=page.waitForEvent('download',{timeout:30000});
                     await page.evaluate(()=>exportToExcel());
@@ -259,7 +271,7 @@ try {
                 });
                 for(const lang of ['ko','en']) await check('Pro '+lang+' PDF download smoke',async()=>{
                     await page.waitForFunction(()=>!!window.jspdf?.jsPDF);
-                    await page.evaluate(l=>{switchLang(l);window.userPlan='pro';},lang);
+                    await page.evaluate(l=>{switchLang(l);window.userPlan='pro';window.userPlanExpiresAt=new Date(Date.now()+3600000);},lang);
                     const pending=page.waitForEvent('download',{timeout:30000});
                     await page.evaluate(()=>{void exportToPDF();});
                     const download=await pending;
