@@ -353,22 +353,32 @@ async function loadUserData(uid, epoch = ledgerEpoch) {
     }
 }
 
+// Serialize writes per account in this browser tab; never send a queued write
+// under a different login session. Pending snapshots remain available for recovery.
+const ledgerWriteQueues = new Map();
 async function saveUserDataToFirestore(uid, snapshot = ledgerSnapshot(), epoch = ledgerEpoch) {
     if (!ledgerReady || ledgerEpoch !== epoch || currentUser?.uid !== uid || ledgerOwner !== 'uid:'+uid) return false;
     const owner='uid:'+uid;
     const raw=pendingLedgerWrite(snapshot,owner);
-    try {
-        await db.collection('userData').doc(uid).set({
-            ...snapshot,
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
-        acknowledgeLedgerWrite(raw,owner);
-        return true;
-    } catch (error) {
-        console.error('Cloud ledger write failed:',error);
-        if (ledgerEpoch === epoch) alert(i18n.currentLanguage === 'en' ? 'Cloud save failed. Your local copy is retained.' : '클라우드 저장에 실패했습니다. 로컬 사본은 보존됩니다.');
-        return false;
-    }
+    const previous=ledgerWriteQueues.get(owner) || Promise.resolve();
+    const work=previous.catch(()=>{}).then(async()=>{
+        if(!ledgerReady || ledgerEpoch!==epoch || currentUser?.uid!==uid || ledgerOwner!==owner) return false;
+        try {
+            await db.collection('userData').doc(uid).set({
+                ...snapshot,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            acknowledgeLedgerWrite(raw,owner);
+            return true;
+        } catch (error) {
+            console.error('Cloud ledger write failed:',error?.code || 'unknown');
+            if (ledgerEpoch === epoch) alert(i18n.currentLanguage === 'en' ? 'Cloud save failed. Your local copy is retained.' : '클라우드 저장에 실패했습니다. 로컬 사본은 보존됩니다.');
+            return false;
+        }
+    });
+    ledgerWriteQueues.set(owner,work);
+    try{return await work;}
+    finally{if(ledgerWriteQueues.get(owner)===work)ledgerWriteQueues.delete(owner);}
 }
 
 function saveData() {
