@@ -22,6 +22,8 @@
 import crypto from 'crypto';
 import { db, admin, applyCors, requireUser } from './_lib/firebaseAdmin.js';
 import { isSalesEnabled } from './_lib/salesControl.js';
+import { resolvePaddleConfig } from './_lib/paddleEnv.js';
+import { deletionBlockReason } from './_lib/accountDeletionPolicy.js';
 
 export default async function handler(req, res) {
     applyCors(req, res);
@@ -50,6 +52,20 @@ export default async function handler(req, res) {
         return res.status(503).json({ error: 'paddle_not_configured' });
     }
 
+    const cfg = resolvePaddleConfig();
+    if (cfg.error) return res.status(503).json({ error: 'paddle_not_configured' });
+    const {env:paddleEnv,apiKey:paddleApiKey,base:paddleBase} = cfg;
+    const isProduction = paddleEnv === 'production';
+    // Do not create checkout sessions for deleted accounts or ongoing subscriptions.
+    try {
+        const profile = await db.collection('users').doc(user.uid).get();
+        const data = profile.exists ? profile.data() : {};
+        if (data.deleted === true) return res.status(403).json({error:'account_deleted'});
+        if (deletionBlockReason(data)) return res.status(409).json({error:'subscription_active'});
+    } catch {
+        return res.status(503).json({error:'account_check_failed'});
+    }
+
     // 사용자별 중복 세션 방지: 동일 uid+plan의 유효한 pending 세션이 있으면 재사용
     // 새 세션이 필요할 때마다 Checkout을 열 수 있도록 허용하되, 불필요한 세션 중복 생성 차단
     try {
@@ -64,7 +80,7 @@ export default async function handler(req, res) {
         if (!existing.empty) {
             const doc = existing.docs[0];
             const expMs = doc.data().expires_at?.toDate?.()?.getTime?.() ?? 0;
-            if (expMs > Date.now()) {
+            if (expMs > Date.now() && doc.data().paddle_environment === paddleEnv && /^txn_[a-zA-Z0-9]+$/.test(doc.data().paddle_txn_id || '')) {
                 // 유효한 세션 재사용 (Checkout 중복 열기 방지)
                 // paddle_txn_id도 함께 반환 — 클라이언트가 transactionId 기반 Checkout을 열 수 있도록
                 const existingPaddleTxnId = doc.data().paddle_txn_id || null;
@@ -92,15 +108,6 @@ export default async function handler(req, res) {
     //           session_id 연결이 보장되지 않아 웹훅 uid 검증이 불가해짐.
     //   - Sandbox / 비운영 환경: 경고 로그 후 세션 전용 모드 폴백 허용.
     let paddleTxnId = null;
-    const paddleEnv = process.env.PADDLE_ENVIRONMENT || '';
-    const isProduction = paddleEnv === 'production';
-    const paddleApiKey = paddleEnv === 'sandbox'
-        ? (process.env.PADDLE_API_KEY_2 || '')
-        : (process.env.PADDLE_API_KEY || '');
-    const paddleBase = paddleEnv === 'sandbox'
-        ? 'https://sandbox-api.paddle.com'
-        : 'https://api.paddle.com';
-
     if (paddleApiKey) {
         try {
             const txCreateR = await fetch(`${paddleBase}/transactions`, {
@@ -117,6 +124,7 @@ export default async function handler(req, res) {
             if (txCreateR.ok) {
                 const txData = await txCreateR.json();
                 paddleTxnId = txData?.data?.id || null;
+                if (!/^txn_[a-zA-Z0-9]+$/.test(paddleTxnId || '')) return res.status(503).json({error:'paddle_txn_creation_failed'});
             } else {
                 const errBody = await txCreateR.json().catch(() => ({}));
                 const errDetail = errBody?.error?.type || errBody?.error?.detail || '';
@@ -139,11 +147,14 @@ export default async function handler(req, res) {
         return res.status(503).json({ error: 'paddle_not_configured' });
     }
 
+    if (!paddleTxnId) return res.status(503).json({error:'paddle_txn_creation_failed'});
+    if (!(await isSalesEnabled())) return res.status(503).json({error:'sales_disabled'});
     await db.collection('checkout_sessions').doc(sessionId).set({
         uid:        user.uid,
         plan,
         priceId,
         ...(paddleTxnId ? { paddle_txn_id: paddleTxnId } : {}),
+        paddle_environment: paddleEnv,
         status:     'pending',
         created_at: admin.firestore.FieldValue.serverTimestamp(),
         expires_at: admin.firestore.Timestamp.fromDate(expiresAt),
