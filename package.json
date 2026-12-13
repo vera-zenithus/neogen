@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "lint": "eslint . --ext js,jsx,ts,tsx",
     "type-check": "tsc --noEmit",
-    "test:rules": "npx firebase-tools emulators:exec --only firestore --project neogen-emulator-test 'node tests/firestore-rules.test.mjs'"
+    "test:rules": "npx firebase-tools emulators:exec --only firestore --project neogen-emulator-test 'node tests/firestore-rules.test.mjs'",
+    "test:i18n": "node tests/i18n-integrity.test.mjs"
   },
   "dependencies": {
     "@stripe/stripe-js": "^2.4.0",
