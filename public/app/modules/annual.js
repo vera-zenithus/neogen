@@ -281,32 +281,17 @@ function getCurrencyInfo(currency) {
 
 // ESG 데이터 생성 (ESG 통합보고서용)
 function generateESGData() {
+    const ko = i18n.currentLanguage === 'ko';
+    const metric = (name) => ({name, value: ko ? '미평가 — 근거 자료 필요' : 'Not assessed — evidence required', unit: ''});
     return {
-        environmental: {
-            scope: 'Environmental Impact',
-            metrics: [
-                { name: 'Carbon Footprint', value: 'Not applicable (Financial Institution)', unit: 'tCO2e' },
-                { name: 'Energy Efficiency', value: 'Digital-first operations', unit: 'Qualitative' },
-                { name: 'Waste Management', value: 'Paperless transactions', unit: 'Qualitative' }
-            ]
-        },
-        social: {
-            scope: 'Social Responsibility',
-            metrics: [
-                { name: 'Community Impact', value: 'SME Financial Transparency', unit: 'Qualitative' },
-                { name: 'Stakeholder Engagement', value: 'Open Source Technology', unit: 'Qualitative' },
-                { name: 'Accessibility', value: 'Multi-language Support', unit: 'Qualitative' }
-            ]
-        },
-        governance: {
-            scope: 'Governance & Ethics',
-            metrics: [
-                { name: 'Transparency', value: 'Full Data Visibility', unit: 'Score: 10/10' },
-                { name: 'Data Security', value: 'Local Storage Only', unit: 'Score: 10/10' },
-                { name: 'Compliance', value: 'International Standards', unit: 'Score: 10/10' }
-            ]
-        }
+        environmental: {metrics: [metric(ko ? '온실가스 배출' : 'Greenhouse gas emissions'), metric(ko ? '에너지 사용' : 'Energy use'), metric(ko ? '폐기물 관리' : 'Waste management')]},
+        social: {metrics: [metric(ko ? '지역사회 영향' : 'Community impact'), metric(ko ? '이해관계자 참여' : 'Stakeholder engagement'), metric(ko ? '접근성' : 'Accessibility')]},
+        governance: {metrics: [metric(ko ? '투명성' : 'Transparency'), metric(ko ? '데이터 보안' : 'Data security'), metric(ko ? '규정 준수' : 'Compliance')]}
     };
+}
+
+function escapeAnnualText(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
 // 🌍 국제기준 연말공시 HTML 템플릿 생성
@@ -319,7 +304,7 @@ function createInternationalAnnualReportHTML(data) {
     const reportTypeNames = {
         'annual': language === 'ko' ? '연말 재무공시' : 'Annual Financial Disclosure',
         'general': language === 'ko' ? '정기총회 재무보고' : 'General Assembly Financial Report',
-        'audit': language === 'ko' ? '감사보고서' : 'Audit Report',
+        'audit': language === 'ko' ? '감사 검토용 초안' : 'Draft for audit review',
         'government': language === 'ko' ? '정부제출용 재무제표' : 'Government Financial Statements',
         'esg-integrated': language === 'ko' ? 'ESG 통합보고서' : 'ESG Integrated Report'
     };
@@ -337,7 +322,7 @@ function createInternationalAnnualReportHTML(data) {
     // 회계기준 정보 섹션
     const standardsSection = `
         <div class="card standards-info" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border-left: none;">
-            <h2 style="color: white; border-bottom-color: rgba(255,255,255,0.3);">🌍 ${language === 'ko' ? '적용 회계기준' : 'Accounting Standards Applied'}</h2>
+            <h2 style="color: white; border-bottom-color: rgba(255,255,255,0.3);">🌍 ${language === 'ko' ? '선택한 참고 회계기준' : 'Selected reference framework'}</h2>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px;">
                 <div>
                     <strong>${language === 'ko' ? '기준명' : 'Standard'}:</strong><br>
@@ -354,7 +339,7 @@ function createInternationalAnnualReportHTML(data) {
                     <small>${data.currencyInfo.country}</small>
                 </div>
                 <div>
-                    <strong>${language === 'ko' ? '준수기준' : 'Compliance'}:</strong><br>
+                    <strong>${language === 'ko' ? '관련 참고기관 및 기준' : 'Reference bodies and standards'}:</strong><br>
                     ${data.standardInfo.compliance.join(', ')}
                 </div>
             </div>
@@ -366,7 +351,7 @@ function createInternationalAnnualReportHTML(data) {
     if (isESGReport && data.esgData) {
         esgSection = `
         <div class="card esg-section" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; border-left: none;">
-            <h2 style="color: white; border-bottom-color: rgba(255,255,255,0.3);">🌿 ESG ${language === 'ko' ? '성과 및 영향' : 'Performance & Impact'}</h2>
+            <h2 style="color: white; border-bottom-color: rgba(255,255,255,0.3);">🌿 ESG ${language === 'ko' ? '평가 준비 항목 (미평가)' : 'Assessment checklist (not assessed)'}</h2>
 
             <h3 style="margin-top: 20px;">🌱 Environmental</h3>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-top: 15px;">
@@ -429,7 +414,7 @@ function createInternationalAnnualReportHTML(data) {
         )
         .replace(
             '<div class="card">',
-            standardsSection + esgSection + '<div class="card">'
+            `<div class="card"><strong>${language === 'ko' ? '검토용 초안 — 회계기준 준수·감사·ESG 성과를 인증하지 않습니다. 통화 표시는 환율 환산이 아닙니다.' : 'Draft for review — not a certification of accounting compliance, audit assurance or ESG performance. Currency display is not FX conversion.'}</strong></div>` + standardsSection + esgSection + '<div class="card">'
         )
         .replace(
             'NeoGen AI Accounting System',
@@ -446,7 +431,7 @@ function createAnnualReportHTML(data) {
     const reportTypeNames = {
         'annual': tr('연말 재무공시', 'Annual Financial Disclosure'),
         'general': tr('정기총회 재무보고', 'General Assembly Financial Report'),
-        'audit': tr('감사보고서', 'Audit Report'),
+        'audit': tr('감사 검토용 초안', 'Draft for audit review'),
         'government': tr('정부제출용 재무제표', 'Government Financial Statements'),
         'esg-integrated': tr('ESG 통합보고서', 'ESG Integrated Report')
     };
@@ -458,8 +443,8 @@ function createAnnualReportHTML(data) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                <title>${data.orgName} ${data.reportYear}${tr("년", "")} ${reportTypeNames[data.reportType]}</title>
-    <meta name="description" content="${data.orgName} ${data.reportYear}${tr("년", "")} ${tr("재무공시 - 네오젠(NeoGen) by Zenithus Labs로 생성", "Financial Disclosure - generated by NeoGen by Zenithus Labs")}">
+                <title>${escapeAnnualText(data.orgName)} ${escapeAnnualText(data.reportYear)}${tr("년", "")} ${reportTypeNames[data.reportType]}</title>
+    <meta name="description" content="${escapeAnnualText(data.orgName)} ${escapeAnnualText(data.reportYear)}${tr("년", "")} ${tr("재무공시 - 네오젠(NeoGen) by Zenithus Labs로 생성", "Financial Disclosure - generated by NeoGen by Zenithus Labs")}">
     <style>
         * {
             margin: 0;
@@ -656,8 +641,8 @@ function createAnnualReportHTML(data) {
 <body>
     <div class="container">
         <header class="header">
-            <h1>${data.orgName}</h1>
-            <div class="subtitle">${data.reportYear}${tr("년", "")} ${reportTypeNames[data.reportType]}</div>
+            <h1>${escapeAnnualText(data.orgName)}</h1>
+            <div class="subtitle">${escapeAnnualText(data.reportYear)}${tr("년", "")} ${reportTypeNames[data.reportType]}</div>
             <div style="margin-top: 15px; font-size: 0.9em; opacity: 0.8;">
                 ${tr("생성일:", "Generated on:")} ${generateDate} | 네오젠(NeoGen) by Zenithus Labs
             </div>
@@ -763,8 +748,8 @@ function createAnnualReportHTML(data) {
                 <tbody>
                     ${data.journalEntries.slice(-10).map(entry => `
                         <tr>
-                            <td>${entry.date}</td>
-                            <td>${entry.description}</td>
+                            <td>${escapeAnnualText(entry.date)}</td>
+                            <td>${escapeAnnualText(entry.description)}</td>
                             <td class="amount">${formatCurrency(entry.entries[0].amount)}</td>
                         </tr>
                     `).join('')}
@@ -774,20 +759,20 @@ function createAnnualReportHTML(data) {
 
         <div class="footer">
             <div style="margin-bottom: 20px;">
-                <p style="font-size: 1.1em; font-weight: bold;">${data.orgName}</p>
-                <p>${tr(`위 재무제표는 ${data.reportYear}년 회계기간의 재무상태와 경영성과를 적정하게 표시하고 있음을 확인합니다.`, `We confirm that the above financial statements fairly present the financial position and operating results for the ${data.reportYear} reporting period.`)}</p>
+                <p style="font-size: 1.1em; font-weight: bold;">${escapeAnnualText(data.orgName)}</p>
+                <p>${tr(`위 재무제표는 ${escapeAnnualText(data.reportYear)}년 회계기간의 재무상태와 경영성과를 적정하게 표시하고 있음을 확인합니다.`, `We confirm that the above financial statements fairly present the financial position and operating results for the ${escapeAnnualText(data.reportYear)} reporting period.`)}</p>
             </div>
 
             <div class="signature-section">
                 ${data.presidentName ? `
                 <div class="signature-box">
                     <div class="signature-title">${tr("회장", "Chairperson")}</div>
-                    <div class="signature-line">${data.presidentName}</div>
+                    <div class="signature-line">${escapeAnnualText(data.presidentName)}</div>
                 </div>` : ''}
                 ${data.treasurerName ? `
                 <div class="signature-box">
                     <div class="signature-title">${tr("재무이사", "Treasurer")}</div>
-                    <div class="signature-line">${data.treasurerName}</div>
+                    <div class="signature-line">${escapeAnnualText(data.treasurerName)}</div>
                 </div>` : ''}
                 <div class="signature-box">
                     <div class="signature-title">${tr("작성일", "Date Prepared")}</div>
@@ -811,7 +796,7 @@ function generateAccountRows(accounts, type) {
         .filter(acc => acc.type === type && acc.balance !== 0)
         .map(account => `
             <tr>
-                <td style="padding-left: 20px;">${account.name}</td>
+                <td style="padding-left: 20px;">${escapeAnnualText(account.name)}</td>
                 <td class="amount">${formatCurrency(account.balance)}</td>
             </tr>
         `).join('');
