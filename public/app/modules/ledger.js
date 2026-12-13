@@ -16,8 +16,10 @@ function updateLedgerSelect() {
 
 // 원장 표시
 function showLedger() {
-    const accountCode = document.getElementById('ledgerAccountSelect').value;
+    const select = document.getElementById('ledgerAccountSelect');
     const ledgerContent = document.getElementById('ledgerContent');
+    if (!select || !ledgerContent) return;
+    const accountCode = select.value;
 
     if (!accountCode) {
         ledgerContent.innerHTML = `<p class="no-data">${i18n.t('ledger.select_prompt')}</p>`;

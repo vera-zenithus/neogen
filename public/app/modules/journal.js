@@ -47,6 +47,7 @@ function renderJournalEntries() {
 // 최근 거래 렌더링
 function renderRecentTransactions() {
     const recentContainer = document.getElementById('recentTransactions');
+    if (!recentContainer) return;
     const recentEntries = journalEntries.slice(-5).reverse();
 
     if (recentEntries.length === 0) {
@@ -629,6 +630,7 @@ function hideBatchApplyProgress() {
 // 학습된 패턴 렌더링
 function renderLearnedPatterns() {
     const learnedPatternsDiv = document.getElementById('learnedPatterns');
+    if (!learnedPatternsDiv) return;
 
     if (learnedPatterns.length === 0) {
         learnedPatternsDiv.innerHTML = `<p class="no-data">${i18n.t('journal.no_patterns_msg')}</p>`;

@@ -210,6 +210,7 @@ function generateSocietyReport() {
 // 주요 재무 지표 생성
 function generateKeyMetrics() {
     const keyMetrics = document.getElementById('keyMetrics');
+    if (!keyMetrics) return;
 
     const totalAssets = calculateTotalByType('asset');
     const totalLiabilities = calculateTotalByType('liability');
@@ -251,6 +252,7 @@ function generateKeyMetrics() {
 // 월별 수지 현황 생성 (향후 개선 가능)
 function generateMonthlyStatus() {
     const monthlyStatus = document.getElementById('monthlyStatus');
+    if (!monthlyStatus) return;
 
     // 현재는 전체 기간 요약만 표시 (향후 월별 분석 기능 추가 가능)
     const totalRevenue = calculateTotalByType('revenue');

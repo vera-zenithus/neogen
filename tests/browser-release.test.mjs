@@ -45,11 +45,18 @@ try {
         });
         const page=await context.newPage();
         const errors=[];
+        const updateErrors=[];
         page.on('pageerror',e=>errors.push(e.message));
-        page.on('dialog',d=>d.dismiss());
+        page.on('console',m=>{if(m.type()==='error' && m.text().includes('updateAllPages 오류')) updateErrors.push(m.text());});
+        page.on('dialog',async d=>{if(d.type()==='alert' && /Cannot set properties of null|Cannot read properties of null|페이지 업데이트 중 오류|error updating/i.test(d.message())) updateErrors.push(d.message()); await d.dismiss();});
         try {
             await page.goto(origin+'/app/?lang=en',{waitUntil:'domcontentloaded'});
             await page.waitForFunction(()=>typeof accounts!=='undefined'&&accounts.length>0&&document.querySelector('#smart-input').children.length>0);
+            await check(device+' refresh before lazy tabs load',async()=>{
+                const before=updateErrors.length;
+                await page.evaluate(()=>updateAllPages());
+                assert.equal(updateErrors.length,before);
+            });
             for(const lang of ['en','ko','en']){
                 await check(device+' language '+lang,async()=>{
                     await page.evaluate(l=>switchLang(l),lang);
@@ -447,6 +454,7 @@ try {
                 });
             }
             await check(device+' uncaught JavaScript errors',async()=>assert.deepEqual(errors,[]));
+            await check(device+' page update errors',async()=>assert.deepEqual(updateErrors,[]));
         } finally {await context.close();}
     }
 } finally {if(browser)await browser.close();await new Promise(r=>server.close(r));}
