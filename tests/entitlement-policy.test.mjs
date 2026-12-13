@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {resolveEntitlement,activeExpiry} from '../api/_lib/entitlementPolicy.js';
+const now=100000, future=200000, later=300000;
+const ent=(expires_at,status='active')=>({expires_at,status});
+test('valid subscription',()=>assert.deepEqual(resolveEntitlement({web_entitlement:ent(future)},now),{plan:'pro',expiresMs:future}));
+for(const [name,expiry] of [['missing',null],['invalid',NaN],['malformed','invalid'],['expired',now-1],['boundary',now]])test(name,()=>assert.equal(activeExpiry(ent(expiry),now),0));
+test('cancel scheduled preserves paid period',()=>assert.equal(activeExpiry(ent(future,'cancel_scheduled'),now),future));
+test('billing issue preserves only paid period',()=>assert.equal(activeExpiry(ent(future,'billing_issue'),now),future));
+test('expired status overrides future date',()=>assert.equal(activeExpiry(ent(future,'expired'),now),0));
+test('other platform survives expiry',()=>assert.deepEqual(resolveEntitlement({ios_entitlement:ent(future,'expired'),android_entitlement:ent(later)},now),{plan:'pro',expiresMs:later}));
+test('longest valid platform expiry wins',()=>assert.equal(resolveEntitlement({web_entitlement:ent(future),ios_entitlement:ent(later)},now).expiresMs,later));
+test('legacy future expiry supported',()=>assert.equal(resolveEntitlement({plan:'pro',plan_expires_at:future},now).plan,'pro'));
+test('stale aggregate cannot override expired platform',()=>assert.equal(resolveEntitlement({plan:'pro',plan_expires_at:later,web_entitlement:ent(future,'expired')},now).plan,'free'));
+test('timestamp-like value',()=>assert.equal(activeExpiry(ent({toDate:()=>new Date(future)}),now),future));
