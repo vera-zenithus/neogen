@@ -164,7 +164,7 @@ function renderDashboard() {
     const totalEquity = calculateTotalByType('equity');
     const totalRevenue = calculateTotalByType('revenue');
     const totalExpenses = calculateTotalByType('expense');
-    const netIncome = totalRevenue - totalExpenses;
+    const netIncome = subtractMoney(totalRevenue, totalExpenses);
 
     console.log('💰 대시보드 계산 결과:');
     console.log(`   총 자산: ${totalAssets}`);
@@ -176,7 +176,7 @@ function renderDashboard() {
 
     document.getElementById('totalAssets').textContent = formatCurrency(totalAssets);
     document.getElementById('totalLiabilities').textContent = formatCurrency(totalLiabilities);
-    document.getElementById('totalEquity').textContent = formatCurrency(totalEquity + netIncome);
+    document.getElementById('totalEquity').textContent = formatCurrency(addMoney(totalEquity, netIncome));
     document.getElementById('netIncome').textContent = formatCurrency(netIncome);
 
     console.log('✅ 대시보드 DOM 업데이트 완료');
@@ -246,7 +246,7 @@ function validateDataConsistency() {
     const totalExpenses = calculateTotalByType('expense');
 
     // 대차대조표 균형 검증
-    const balanceSheetDifference = totalAssets - (totalLiabilities + totalEquity + (totalRevenue - totalExpenses));
+    const balanceSheetDifference = subtractMoney(totalAssets, addMoney(addMoney(totalLiabilities, totalEquity), subtractMoney(totalRevenue, totalExpenses)));
 
     if (Math.abs(balanceSheetDifference) > 0.01) {
         console.warn('⚠️ 대차대조표 불균형 감지:', balanceSheetDifference);
@@ -404,7 +404,7 @@ function downloadBackup() {
         const totalEquity = calculateTotalByType('equity');
         const totalRevenue = calculateTotalByType('revenue');
         const totalExpenses = calculateTotalByType('expense');
-        const netIncome = totalRevenue - totalExpenses;
+        const netIncome = subtractMoney(totalRevenue, totalExpenses);
 
         const summaryData = [
             ['항목', '금액', '백업일시'],
