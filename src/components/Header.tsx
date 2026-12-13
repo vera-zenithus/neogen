@@ -73,7 +73,7 @@ const Header: React.FC = () => {
             </button>
 
             <a
-              href="https://neogenworld.com/app"
+              href="/app/"
               className="btn-primary text-sm"
             >
               {t.startFree}
@@ -123,7 +123,7 @@ const Header: React.FC = () => {
                 )
               )}
               <a
-                href="https://neogenworld.com/app"
+                href="/app/"
                 className="block w-full text-center py-3 mt-2 bg-cyan-500 hover:bg-cyan-400 text-white rounded-xl font-semibold transition-colors"
                 onClick={() => setIsMenuOpen(false)}
               >

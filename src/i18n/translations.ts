@@ -73,7 +73,7 @@ const translations = {
                     ],
                     cta: '무료 시작하기',
                     highlighted: false,
-                    href: 'https://neogenworld.com/app',
+                    href: '/app/',
                 },
                 {
                     name: 'Pro',
@@ -206,7 +206,7 @@ const translations = {
                     ],
                     cta: 'Start Free',
                     highlighted: false,
-                    href: 'https://neogenworld.com/app',
+                    href: '/app/',
                 },
                 {
                     name: 'Pro',
