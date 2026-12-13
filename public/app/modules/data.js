@@ -73,6 +73,11 @@ function selectLedgerOwner(uid) {
     ledgerEpoch++;
     ledgerReady = !uid;
     resetLedgerMemory();
+    if (typeof clearLedgerInputState === 'function') clearLedgerInputState();
+    const frame = document.getElementById('annualFrame'); if (frame) frame.srcdoc = '';
+    for (const id of ['journalModal','editJournalModal','accountModal','annualPreview']) {
+        const el = document.getElementById(id); if (el) el.style.display = 'none';
+    }
     return ledgerEpoch;
 }
 function ledgerSnapshot() {
