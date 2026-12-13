@@ -204,6 +204,59 @@ try {
                     assert.ok(result.formats.EUR.includes('€'));
                     assert.ok(result.formats.KRW.includes('₩'));
                 });
+                for (const lang of ['ko','en']) await check('Excel '+lang+' workbook round-trip',async()=>{
+                    await page.evaluate(l=>{switchLang(l);window.userPlan='pro';},lang);
+                    const expected=await page.evaluate(()=>({rows:journalEntries.reduce((n,e)=>n+e.entries.length,0),ids:journalEntries.flatMap(e=>e.entries.map(()=>e.id)),assets:calculateTotalByType('asset'),net:subtractMoney(calculateTotalByType('revenue'),calculateTotalByType('expense'))}));
+                    const pending=page.waitForEvent('download',{timeout:30000});
+                    await page.evaluate(()=>exportToExcel());
+                    const file=await pending;
+                    const bytes=await readFile(await file.path());
+                    const actual=await page.evaluate(bytes=>{
+                        const book=XLSX.read(new Uint8Array(bytes),{type:'array'});
+                        const rows=XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[1]],{header:1});
+                        const summary=XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[2]],{header:1});
+                        return {rows:rows.length-1,ids:rows.slice(1).map(r=>r[6]),assets:summary[1][1],net:summary[6][1],debits:rows.slice(1).reduce((n,r)=>addMoney(n,Number(r[4]||0)),0),credits:rows.slice(1).reduce((n,r)=>addMoney(n,Number(r[5]||0)),0)};
+                    },Array.from(bytes));
+                    assert.equal(actual.rows,expected.rows);
+                    assert.deepEqual(actual.ids,expected.ids);
+                    assert.equal(actual.assets,expected.assets);
+                    assert.equal(actual.net,expected.net);
+                    assert.equal(actual.debits,actual.credits);
+                });
+                await check('Backup snapshot round-trip preserves complete ledger',async()=>{
+                    const expected=await page.evaluate(()=>JSON.stringify({accounts,journalEntries,currentJournalId,learnedPatterns}));
+                    const pending=page.waitForEvent('download',{timeout:30000});
+                    await page.evaluate(()=>downloadBackup());
+                    const file=await pending;
+                    const bytes=await readFile(await file.path());
+                    const actual=await page.evaluate(bytes=>{
+                        const book=XLSX.read(new Uint8Array(bytes),{type:'array'});
+                        const rows=XLSX.utils.sheet_to_json(book.Sheets.NEOGEN_SNAPSHOT_V1,{header:1}).slice(1);
+                        if(!rows.every((r,i)=>r[0]===i+1))throw Error('Invalid chunk sequence');
+                        const snapshot=JSON.parse(rows.map(r=>r[1]).join(''));
+                        if(snapshot.schemaVersion!==1)throw Error('Invalid schema');
+                        const {accounts,journalEntries,currentJournalId,learnedPatterns}=snapshot;
+                        return JSON.stringify({accounts,journalEntries,currentJournalId,learnedPatterns});
+                    },Array.from(bytes));
+                    assert.equal(actual,expected);
+                });
+                await check('Annual ESG draft does not invent evidence and escapes text',async()=>{
+                    await page.evaluate(()=>v2Nav('annual-report',null));
+                    await page.waitForFunction(()=>document.getElementById('annual-report').classList.contains('active')&&document.getElementById('reportType'));
+                    const result=await page.evaluate(()=>{
+                        switchLang('en');
+                        document.getElementById('organizationName').value='<img src=x onerror=alert(1)>';
+                        document.getElementById('accountingStandard').value='ifrs-sme';
+                        updateAccountingStandardInfo();
+                        document.getElementById('reportType').value='esg-integrated';
+                        generateAnnualReport();
+                        return window.generatedAnnualHTML;
+                    });
+                    assert.match(result,/Draft for review/);
+                    assert.match(result,/Not assessed/);
+                    assert.match(result,/&lt;img/);
+                    assert.doesNotMatch(result,/<img src=x|Score: 10\/10|Local Storage Only/);
+                });
                 for(const lang of ['ko','en']) await check('Pro '+lang+' PDF download smoke',async()=>{
                     await page.waitForFunction(()=>!!window.jspdf?.jsPDF);
                     await page.evaluate(l=>{switchLang(l);window.userPlan='pro';},lang);
