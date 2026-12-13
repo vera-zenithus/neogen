@@ -287,6 +287,100 @@ try {
                     });
                     assert.equal(result,true);
                 });
+                await check('Older acknowledgment cannot erase newer pending snapshot',async()=>{
+                    const result=await page.evaluate(()=>{
+                        const owner='uid:qa-ack';
+                        const a=ledgerSnapshot(),b={...a,currentJournalId:a.currentJournalId+1};
+                        try {
+                            const first=pendingLedgerWrite(a,owner),second=pendingLedgerWrite(b,owner);
+                            acknowledgeLedgerWrite(first,owner);
+                            const preserved=localStorage.getItem(ledgerStorageKey('pending',owner))===second;
+                            const conflict=hasLedgerConflict(a,owner),match=!hasLedgerConflict(b,owner);
+                            acknowledgeLedgerWrite(second,owner);
+                            return {preserved,conflict,match,cleared:localStorage.getItem(ledgerStorageKey('pending',owner))===null};
+                        } finally {localStorage.removeItem(ledgerStorageKey('pending',owner));}
+                    });
+                    assert.deepEqual(result,{preserved:true,conflict:true,match:true,cleared:true});
+                });
+                await check('Cloud conflict preserves pending and local snapshot without overwrite',async()=>{
+                    const result=await page.evaluate(async()=>{
+                        const uid='qa-conflict',owner='uid:'+uid,original=db.collection;
+                        try {
+                            currentUser={uid};const epoch=selectLedgerOwner(uid);ledgerReady=true;
+                            currentJournalId=7;saveLocalLedger();
+                            const local=ledgerSnapshot(),raw=pendingLedgerWrite(local,owner);
+                            const remote={...local,currentJournalId:2};
+                            db.collection=()=>({doc:()=>({get:async()=>({exists:true,data:()=>remote})})});
+                            await loadUserData(uid,epoch);
+                            return {blocked:!ledgerReady,snapshot:localStorage.getItem(ledgerStorageKey('snapshot',owner))===JSON.stringify(local),pending:localStorage.getItem(ledgerStorageKey('pending',owner))===raw,saveBlocked:saveData()===false};
+                        } finally {
+                            db.collection=original;currentUser=null;
+                            for(const k of ['snapshot','pending'])localStorage.removeItem(ledgerStorageKey(k,owner));
+                            onUserLoggedOut();
+                        }
+                    });
+                    assert.deepEqual(result,{blocked:true,snapshot:true,pending:true,saveBlocked:true});
+                });
+                await check('Matching cloud snapshot acknowledges pending recovery',async()=>{
+                    const result=await page.evaluate(async()=>{
+                        const uid='qa-match',owner='uid:'+uid,original=db.collection;
+                        try {
+                            currentUser={uid};const epoch=selectLedgerOwner(uid);ledgerReady=true;
+                            currentJournalId=7;const local=ledgerSnapshot();pendingLedgerWrite(local,owner);
+                            db.collection=()=>({doc:()=>({get:async()=>({exists:true,data:()=>local})})});
+                            await loadUserData(uid,epoch);
+                            return {ready:ledgerReady,id:currentJournalId,cleared:localStorage.getItem(ledgerStorageKey('pending',owner))===null};
+                        } finally {
+                            db.collection=original;currentUser=null;
+                            for(const k of ['snapshot','pending'])localStorage.removeItem(ledgerStorageKey(k,owner));
+                            onUserLoggedOut();
+                        }
+                    });
+                    assert.deepEqual(result,{ready:true,id:7,cleared:true});
+                });
+                await check('Cloud writes are serialized and failed write remains pending',async()=>{
+                    const result=await page.evaluate(async()=>{
+                        const uid='qa-queue',owner='uid:'+uid,original=db.collection,oldFirebase=window.firebase;
+                        const calls=[],releases=[];
+                        const wait=async n=>{for(let i=0;i<100&&calls.length<n;i++)await new Promise(r=>setTimeout(r,10));if(calls.length<n)throw Error('write did not start');};
+                        try {
+                            window.firebase={firestore:{FieldValue:{serverTimestamp:()=>0}}};
+                            db.collection=()=>({doc:()=>({set:data=>{calls.push(data.currentJournalId);return new Promise((resolve,reject)=>releases.push({resolve,reject}));}})});
+                            currentUser={uid};const epoch=selectLedgerOwner(uid);ledgerReady=true;
+                            const a={...ledgerSnapshot(),currentJournalId:2},b={...a,currentJournalId:3};
+                            const first=saveUserDataToFirestore(uid,a,epoch);
+                            const second=saveUserDataToFirestore(uid,b,epoch);
+                            await wait(1);const serialized=calls.length===1;
+                            releases[0].resolve();await first;await wait(2);
+                            releases[1].reject(Error('QA write failure'));
+                            const failed=await second===false;
+                            return {serialized,calls,failed,preserved:JSON.parse(localStorage.getItem(ledgerStorageKey('pending',owner))).currentJournalId===3};
+                        } finally {
+                            db.collection=original;window.firebase=oldFirebase;currentUser=null;
+                            localStorage.removeItem(ledgerStorageKey('pending',owner));onUserLoggedOut();
+                        }
+                    });
+                    assert.deepEqual(result,{serialized:true,calls:[2,3],failed:true,preserved:true});
+                });
+                await check('Recovery download contains only active owner records',async()=>{
+                    const fixture=await page.evaluate(()=>{
+                        const uid='qa-recovery',owner='uid:'+uid;
+                        currentUser={uid};selectLedgerOwner(uid);ledgerReady=true;
+                        currentJournalId=17;saveLocalLedger();pendingLedgerWrite(ledgerSnapshot(),owner);
+                        localStorage.setItem(ledgerStorageKey('snapshot','uid:qa-other'),'OTHER_PRIVATE_FIXTURE');
+                        return {owner,snapshot:localStorage.getItem(ledgerStorageKey('snapshot')),pending:localStorage.getItem(ledgerStorageKey('pending'))};
+                    });
+                    try {
+                        const pending=page.waitForEvent('download',{timeout:10000});
+                        await page.evaluate(()=>{const old=window.confirm;try{window.confirm=()=>true;downloadLedgerRecovery();}finally{window.confirm=old;}});
+                        const file=await pending;const raw=await readFile(await file.path(),'utf8');const actual=JSON.parse(raw);
+                        assert.equal(actual.schemaVersion,1);assert.equal(actual.owner,fixture.owner);
+                        assert.equal(actual.snapshot,fixture.snapshot);assert.equal(actual.pending,fixture.pending);
+                        assert.equal(Object.hasOwn(actual,'legacy'),false);assert.ok(!raw.includes('OTHER_PRIVATE_FIXTURE'));
+                    } finally {
+                        await page.evaluate(()=>{for(const k of ['snapshot','pending'])localStorage.removeItem(ledgerStorageKey(k,'uid:qa-recovery'));localStorage.removeItem(ledgerStorageKey('snapshot','uid:qa-other'));currentUser=null;onUserLoggedOut();});
+                    }
+                });
                 for (const lang of ['ko','en']) await check('Excel '+lang+' workbook round-trip',async()=>{
                     await page.evaluate(l=>{switchLang(l);window.userPlan='pro';window.userPlanExpiresAt=new Date(Date.now()+3600000);},lang);
                     const expected=await page.evaluate(()=>({rows:journalEntries.reduce((n,e)=>n+e.entries.length,0),ids:journalEntries.flatMap(e=>e.entries.map(()=>e.id)),assets:calculateTotalByType('asset'),net:subtractMoney(calculateTotalByType('revenue'),calculateTotalByType('expense'))}));
