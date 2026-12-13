@@ -1,4 +1,11 @@
-// === NeoGen: Auth Module ===
+// === NeoGen: Auth Module (unified KO/EN) ===
+// 모든 UI 문자열은 i18n.t(key)를 통해 현재 언어에 맞게 반환된다.
+// 언어 변경 시 translatePage()가 data-i18n 요소를 갱신하고,
+// 동적으로 생성되는 모달(verifyEmailModal 등)은 _t()를 통해 현재 언어를 반영한다.
+
+function _t(key) {
+    return (typeof i18n !== 'undefined') ? i18n.t(key) : key;
+}
 
 let currentUser = null;
 
@@ -33,14 +40,18 @@ function showVerifyEmailModal(user) {
     const m = document.createElement('div');
     m.id = 'verifyEmailModal';
     m.style.cssText = 'position:fixed;inset:0;z-index:9500;background:rgba(5,10,30,.85);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:20px;';
+    const isEn = (typeof i18n !== 'undefined') && i18n.currentLanguage === 'en';
+    const verifyBody = isEn
+        ? `We sent a verification email to <b>${esc(user.email)}</b>. Click the link in that email, then press <b>Done</b> below.<br><span style="opacity:.6;font-size:12px">Please check your spam folder if you do not see it.</span>`
+        : `<b>${esc(user.email)}</b>에게 인증 메일을 보냈어요.<br>메일의 링크를 누른 뒤 아래 <b>인증 완료</b>를 눌러 주세요.<br><span style="opacity:.6;font-size:12px">메일이 안 보이면 스팸함을 확인해 주세요.</span>`;
     m.innerHTML = `
       <div style="background:#0f1f3d;border:1px solid rgba(6,182,212,.25);border-radius:22px;padding:30px 24px;max-width:380px;width:100%;color:#fff;text-align:center;">
-        <h3 style="margin:0 0 12px;">📧 이메일 인증이 필요해요</h3>
-        <p style="margin:0 0 20px;font-size:14px;line-height:1.7;color:rgba(255,255,255,.75);"><b>${esc(user.email)}</b>에게 인증 메일을 보냈어요.<br>메일의 링크를 누른 뒤 아래 <b>인증 완료</b>를 눌러 주세요.<br><span style="opacity:.6;font-size:12px">메일이 안 보이면 스팸함을 확인해 주세요.</span></p>
+        <h3 style="margin:0 0 12px;">${_t('auth.verify.title')}</h3>
+        <p style="margin:0 0 20px;font-size:14px;line-height:1.7;color:rgba(255,255,255,.75);">${verifyBody}</p>
         <div id="verifyMsg" style="min-height:18px;font-size:12px;color:#fcd34d;margin-bottom:10px;"></div>
-        <button id="verifyDone" style="width:100%;padding:13px;border-radius:12px;border:none;background:#06b6d4;color:#0a1628;font-weight:700;cursor:pointer;font-family:inherit;margin-bottom:8px;">인증 완료</button>
-        <button id="verifyResend" style="width:100%;padding:11px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:transparent;color:#fff;cursor:pointer;font-family:inherit;margin-bottom:8px;">메일 다시 보내기</button>
-        <button id="verifyOut" style="background:none;border:none;color:rgba(255,255,255,.4);cursor:pointer;font-family:inherit;font-size:13px;">다른 계정으로 로그인</button>
+        <button id="verifyDone" style="width:100%;padding:13px;border-radius:12px;border:none;background:#06b6d4;color:#0a1628;font-weight:700;cursor:pointer;font-family:inherit;margin-bottom:8px;">${_t('auth.verify.done')}</button>
+        <button id="verifyResend" style="width:100%;padding:11px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:transparent;color:#fff;cursor:pointer;font-family:inherit;margin-bottom:8px;">${_t('auth.verify.resend')}</button>
+        <button id="verifyOut" style="background:none;border:none;color:rgba(255,255,255,.4);cursor:pointer;font-family:inherit;font-size:13px;">${_t('auth.verify.other')}</button>
       </div>`;
     document.body.appendChild(m);
     const msg = (t) => { m.querySelector('#verifyMsg').textContent = t; };
@@ -54,13 +65,13 @@ function showVerifyEmailModal(user) {
                 currentUser = fresh;
                 await onUserLoggedIn(fresh);
             } else {
-                msg('아직 인증이 확인되지 않았어요. 메일의 링크를 먼저 눌러 주세요.');
+                msg(_t('auth.verify.not_yet'));
             }
-        } catch (e) { msg('잠시 후 다시 시도해 주세요.'); }
+        } catch (e) { msg(_t('auth.verify.retry')); }
     };
     m.querySelector('#verifyResend').onclick = async () => {
-        try { await user.sendEmailVerification(); msg('인증 메일을 다시 보냈어요.'); }
-        catch (e) { msg('잠시 후 다시 시도해 주세요.'); }
+        try { await user.sendEmailVerification(); msg(_t('auth.verify.resent')); }
+        catch (e) { msg(_t('auth.verify.retry')); }
     };
     m.querySelector('#verifyOut').onclick = async () => { m.remove(); await auth.signOut(); openLoginModal(); };
 }
@@ -102,7 +113,11 @@ async function onUserLoggedIn(user) {
     // 데이터 동기화 후 UI 갱신
     updateAllPages();
 
-    showNeoBubble(`안녕하세요, ${user.displayName?.split(' ')[0] || ''}! 👋 네오예요!`, 3000);
+    const firstName = user.displayName?.split(' ')[0] || '';
+    const welcomeMsg = (typeof i18n !== 'undefined' && i18n.currentLanguage === 'en')
+        ? `Welcome back, ${firstName}! I'm Neo! 👋`
+        : `안녕하세요, ${firstName}! 👋 네오예요!`;
+    showNeoBubble(welcomeMsg, 3000);
 }
 
 // ── 로그아웃 후 처리 ──────────────────────────────
@@ -128,7 +143,7 @@ async function signInWithEmail() {
     const password = document.getElementById('loginPassword')?.value;
 
     if (!email || !password) {
-        showLoginError('이메일과 비밀번호를 입력해주세요.');
+        showLoginError(_t('auth.err.empty'));
         return;
     }
 
@@ -148,11 +163,11 @@ async function signUpWithEmail() {
     const password = document.getElementById('loginPassword')?.value;
 
     if (!email || !password) {
-        showLoginError('이메일과 비밀번호를 입력해주세요.');
+        showLoginError(_t('auth.err.empty'));
         return;
     }
     if (password.length < 6) {
-        showLoginError('비밀번호는 6자 이상이어야 합니다.');
+        showLoginError(_t('auth.err.short_pw'));
         return;
     }
 
@@ -171,7 +186,7 @@ async function signUpWithEmail() {
 
 // ── 로그아웃 ──────────────────────────────
 async function signOut() {
-    if (!confirm('로그아웃 하시겠습니까?')) return;
+    if (!confirm(_t('auth.signout_confirm'))) return;
     try {
         await auth.signOut();
     } catch (error) {
@@ -184,11 +199,11 @@ async function deleteAccount() {
     const user = auth.currentUser;
     if (!user) return;
 
-    const confirmed = confirm(
-        '⚠️ 계정을 삭제하시겠습니까?\n\n' +
-        '계정을 삭제하면 모든 데이터(분개장, 계정과목, 재무제표 등)가 영구적으로 삭제되며 복구할 수 없습니다.\n\n' +
-        '정말로 삭제하시려면 확인을 눌러주세요.'
-    );
+    const isEn = (typeof i18n !== 'undefined') && i18n.currentLanguage === 'en';
+    const confirmMsg = isEn
+        ? '⚠️ Delete your account?\n\nThis will permanently delete all your data (journal entries, chart of accounts, financial reports, etc.) and cannot be undone.\n\nPress OK to confirm.'
+        : '⚠️ 계정을 삭제하시겠습니까?\n\n계정을 삭제하면 모든 데이터(분개장, 계정과목, 재무제표 등)가 영구적으로 삭제되며 복구할 수 없습니다.\n\n정말로 삭제하시려면 확인을 눌러주세요.';
+    const confirmed = confirm(confirmMsg);
     if (!confirmed) return;
 
     try {
@@ -202,14 +217,20 @@ async function deleteAccount() {
 
     try {
         await user.delete();
-        alert('계정이 삭제되었습니다. 그동안 네오젠을 이용해주셔서 감사합니다.');
+        alert(isEn
+            ? 'Your account has been deleted. Thank you for using NeoGen.'
+            : '계정이 삭제되었습니다. 그동안 네오젠을 이용해주셔서 감사합니다.');
     } catch (error) {
         if (error.code === 'auth/requires-recent-login') {
-            alert('보안을 위해 계정 삭제는 최근 로그인이 필요합니다.\n로그아웃 후 다시 로그인하고 계정 삭제를 시도해주세요.');
+            alert(isEn
+                ? 'For security, account deletion requires a recent login.\nPlease sign out, sign in again, and then delete your account.'
+                : '보안을 위해 계정 삭제는 최근 로그인이 필요합니다.\n로그아웃 후 다시 로그인하고 계정 삭제를 시도해주세요.');
             await auth.signOut();
         } else {
             console.error('계정 삭제 오류:', error);
-            alert('계정 삭제 중 오류가 발생했습니다. 다시 시도해주세요.');
+            alert(isEn
+                ? 'An error occurred while deleting your account. Please try again.'
+                : '계정 삭제 중 오류가 발생했습니다. 다시 시도해주세요.');
         }
     }
 }
@@ -218,12 +239,12 @@ async function deleteAccount() {
 async function resetPassword() {
     const email = document.getElementById('loginEmail')?.value?.trim();
     if (!email) {
-        showLoginError('이메일을 입력 후 클릭해주세요.');
+        showLoginError(_t('auth.err.no_email'));
         return;
     }
     try {
         await auth.sendPasswordResetEmail(email);
-        showLoginError('✅ 재설정 이메일을 보냈어요! 메일함을 확인해주세요.');
+        showLoginError(_t('auth.reset_sent'));
     } catch (error) {
         showLoginError(getAuthErrorMessage(error.code));
     }
@@ -344,7 +365,10 @@ function canAddJournalEntry(dateStr, silent = false) {
     if (isPremium()) return true;
     if (countJournalEntriesInMonth(dateStr) < FREE_MONTHLY_JOURNAL_LIMIT) return true;
     if (!silent) {
-        showNeoBubble(`📊 Free 플랜은 한 달에 분개 ${FREE_MONTHLY_JOURNAL_LIMIT}건까지 기록할 수 있어요.<br>Pro로 업그레이드하면 무제한이에요!`, 5000);
+        const limitMsg = (typeof i18n !== 'undefined' && i18n.currentLanguage === 'en')
+            ? `📊 The Free plan allows ${FREE_MONTHLY_JOURNAL_LIMIT} journal entries per month.<br>Upgrade to Pro for unlimited entries!`
+            : `📊 Free 플랜은 한 달에 분개 ${FREE_MONTHLY_JOURNAL_LIMIT}건까지 기록할 수 있어요.<br>Pro로 업그레이드하면 무제한이에요!`;
+        showNeoBubble(limitMsg, 5000);
         showUpgradeModal();
     }
     return false;
@@ -352,7 +376,10 @@ function canAddJournalEntry(dateStr, silent = false) {
 
 function requirePremium(featureName) {
     if (!isPremium()) {
-        showNeoBubble(`⚡ "${featureName}"은 Pro 플랜 기능이에요!<br>업그레이드하면 네오 AI를 제한 없이 사용할 수 있어요!`, 4000);
+        const proMsg = (typeof i18n !== 'undefined' && i18n.currentLanguage === 'en')
+            ? `⚡ "${featureName}" is a Pro feature!<br>Upgrade to use Neo AI without limits!`
+            : `⚡ "${featureName}"은 Pro 플랜 기능이에요!<br>업그레이드하면 네오 AI를 제한 없이 사용할 수 있어요!`;
+        showNeoBubble(proMsg, 4000);
         showUpgradeModal();
         return false;
     }
@@ -418,16 +445,17 @@ function toggleAuthMode() {
     }
 }
 
-// ── 에러 메시지 한국어화 ──────────────────────────────
+// ── 에러 메시지 (i18n) ──────────────────────────────
 function getAuthErrorMessage(code) {
-    const messages = {
-        'auth/user-not-found':       '등록되지 않은 이메일이에요.',
-        'auth/wrong-password':       '비밀번호가 틀렸어요.',
-        'auth/email-already-in-use': '이미 사용 중인 이메일이에요.',
-        'auth/invalid-email':        '올바른 이메일 형식이 아니에요.',
-        'auth/weak-password':        '비밀번호가 너무 약해요. (6자 이상)',
-        'auth/popup-closed-by-user': '로그인 창이 닫혔어요. 다시 시도해주세요.',
-        'auth/network-request-failed': '네트워크 오류예요. 인터넷 연결을 확인해주세요.',
+    const keyMap = {
+        'auth/user-not-found':         'auth.firebase.user-not-found',
+        'auth/wrong-password':         'auth.firebase.wrong-password',
+        'auth/invalid-credential':     'auth.firebase.wrong-password',
+        'auth/email-already-in-use':   'auth.firebase.email-in-use',
+        'auth/invalid-email':          'auth.firebase.invalid-email',
+        'auth/weak-password':          'auth.firebase.weak-password',
+        'auth/popup-closed-by-user':   'auth.firebase.popup-closed',
+        'auth/network-request-failed': 'auth.firebase.network',
     };
-    return messages[code] || '오류가 발생했어요. 다시 시도해주세요.';
+    return _t(keyMap[code] || 'auth.firebase.default');
 }
