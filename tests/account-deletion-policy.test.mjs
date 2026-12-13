@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {recentAuthentication,deletionBlockReason} from '../api/_lib/accountDeletionPolicy.js';
+const now=1800000000000;
+test('recent sign-in accepted',()=>assert.equal(recentAuthentication(now/1000-60,now),true));
+test('old sign-in rejected',()=>assert.equal(recentAuthentication(now/1000-301,now),false));
+test('missing and future sign-in rejected',()=>{for(const t of [undefined,NaN,now/1000+1])assert.equal(recentAuthentication(t,now),false);});
+test('free account eligible',()=>assert.equal(deletionBlockReason({},now),null));
+test('active app entitlement blocks deletion',()=>assert.equal(deletionBlockReason({ios_entitlement:{status:'active',expires_at:now+1000}},now),'subscription_active'));
+test('stale expiry does not prove recurring billing ended',()=>assert.equal(deletionBlockReason({paddle_subscription_status:'past_due'},now),'subscription_active'));
+test('ended subscription eligible',()=>assert.equal(deletionBlockReason({paddle_subscription_status:'canceled',web_entitlement:{status:'expired',expires_at:now-1}},now),null));
