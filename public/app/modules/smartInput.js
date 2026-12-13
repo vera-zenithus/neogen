@@ -2,6 +2,8 @@
 
 // 파일 업로드용 전역 변수
 let uploadedFileData = null;
+let importInProgress = false;
+let importedRowsInCurrentPreview = new Set();
 
 // 스마트 입력 초기화
 function initSmartInput() {
@@ -769,8 +771,15 @@ function parseCSV(csvText) {
     return result;
 }
 
+function escapeImportPreview(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 function displayFilePreview(data, fileName) {
+    if (importInProgress) return;
     uploadedFileData = data;
+    importedRowsInCurrentPreview = new Set();
+    document.getElementById('conversionResult').style.display = 'none';
 
     console.log('미리보기 데이터:', data);
     console.log('파일명:', fileName);
@@ -814,7 +823,7 @@ function displayFilePreview(data, fileName) {
                     ${headers.map((header, index) =>
                         `<div style="background: white; padding: 12px; border-radius: 6px; border: 1px solid #e2e8f0; display: flex; align-items: center;">
                             <span style="background: #2563eb; color: white; width: 24px; height: 24px; border-radius: 4px; display: flex; align-items: center; justify-content: center; margin-right: 10px; font-size: 12px; font-weight: 600;">${index + 1}</span>
-                            <span style="color: #374151; font-weight: 500;">${header || i18n.t('si.empty_col')}</span>
+                            <span style="color: #374151; font-weight: 500;">${escapeImportPreview(header || i18n.t('si.empty_col'))}</span>
                         </div>`
                     ).join('')}
                 </div>
@@ -857,7 +866,7 @@ function displayFilePreview(data, fileName) {
                 cellValue = '';
             }
 
-            resultHTML += `<${tag} style="${style}">${cellValue}</${tag}>`;
+            resultHTML += `<${tag} style="${style}">${escapeImportPreview(cellValue)}</${tag}>`;
         });
         resultHTML += '</tr>';
     }
@@ -910,7 +919,7 @@ function populateColumnSelectors(headers) {
     headers.forEach((header, index) => {
         if (!header) return;
 
-        const lowerHeader = header.toLowerCase().trim();
+        const lowerHeader = String(header).toLowerCase().trim();
         console.log(`컬럼 ${index + 1}: "${header}" (분석: "${lowerHeader}")`);
 
         // 날짜 패턴 매핑
@@ -971,6 +980,7 @@ function populateColumnSelectors(headers) {
 }
 
 function convertToDoubleEntry() {
+    if (importInProgress) return;
     if (!uploadedFileData) {
         alert(i18n.t('si.no_upload'));
         return;
@@ -991,54 +1001,55 @@ function convertToDoubleEntry() {
         return;
     }
 
+    const selectedColumns = [dateCol, descCol, withdrawalCol, depositCol].filter(v => v !== '');
+    if (new Set(selectedColumns).size !== selectedColumns.length) {
+        alert(i18n.t('si.distinct_columns')); return;
+    }
+    importInProgress = true;
+    const sourceRows = uploadedFileData;
+    const processedRows = importedRowsInCurrentPreview;
     showNeoAnalyzing();
 
     setTimeout(() => {
         let successCount = 0;
         let errorCount = 0;
+        let skippedCount = 0;
+        const failedRows = [];
+        try {
 
         // 헤더 제외하고 데이터 처리
-        for (let i = 1; i < uploadedFileData.length; i++) {
-            const row = uploadedFileData[i];
+        for (let i = 1; i < sourceRows.length; i++) {
+            if (processedRows.has(i)) { skippedCount++; continue; }
+            const row = sourceRows[i];
 
             try {
                 const date = row[dateCol];
                 const description = row[descCol];
 
-                // 지급/입금 금액 처리
-                let amount = 0;
-                let isWithdrawal = false;
-
-                if (withdrawalCol && row[withdrawalCol]) {
-                    const withdrawalAmount = parseFloat(String(row[withdrawalCol]).replace(/[^\d.-]/g, ''));
-                    if (!isNaN(withdrawalAmount) && withdrawalAmount > 0) {
-                        amount = withdrawalAmount;
-                        isWithdrawal = true;
-                    }
-                }
-
-                if (!amount && depositCol && row[depositCol]) {
-                    const depositAmount = parseFloat(String(row[depositCol]).replace(/[^\d.-]/g, ''));
-                    if (!isNaN(depositAmount) && depositAmount > 0) {
-                        amount = depositAmount;
-                        isWithdrawal = false;
-                    }
-                }
-
-                if (date && description && amount > 0) {
+                // Strict parsing: never turn negative, malformed or ambiguous amounts into positive transactions.
+                const withdrawal = parseImportAmount(withdrawalCol === '' ? '' : row[withdrawalCol]);
+                const deposit = parseImportAmount(depositCol === '' ? '' : row[depositCol]);
+                if (withdrawal > 0 && deposit > 0) throw new Error('Both amount columns populated');
+                const amount = withdrawal || deposit;
+                const isWithdrawal = withdrawal > 0;
+                const normalizedDate = normalizeImportDate(date);
+                if (normalizedDate && String(description ?? '').trim() && amount > 0) {
                     // AI 기반 자동 분개 생성
-                    const journalEntry = generateJournalEntryFromCSV(date, description, amount, isWithdrawal);
+                    const journalEntry = generateJournalEntryFromCSV(normalizedDate, String(description), amount, isWithdrawal);
 
                     // 분개 저장
                     journalEntries.push(journalEntry);
                     updateAccountBalances(journalEntry);
+                    processedRows.add(i);
                     successCount++;
                 } else {
                     errorCount++;
+                    failedRows.push(i + 1);
                 }
             } catch (error) {
-                console.error('행 처리 오류:', error, '행 데이터:', row);
+                console.warn('Import row rejected:', i + 1, error.message);
                 errorCount++;
+                failedRows.push(i + 1);
             }
         }
 
@@ -1051,6 +1062,10 @@ function convertToDoubleEntry() {
 
         hideNeoAnalyzing();
         showConversionResult(successCount, errorCount);
+        const summary = document.getElementById('conversionSummary');
+        const details = document.createElement('p');
+        details.textContent = i18n.t('si.import_skipped').replace('{n}', String(skippedCount)) + (failedRows.length ? ' ' + i18n.t('si.failed_rows').replace('{rows}', failedRows.join(', ')) : '');
+        summary.appendChild(details);
         if (errorCount > 0) alert(i18n.t('si.import_review').replace('{n}', String(errorCount)));
 
         // 네오 축하 메시지
@@ -1058,8 +1073,31 @@ function convertToDoubleEntry() {
 
         // 사용자 행동 추적
         trackUserAction('file_conversion');
+        } finally { importInProgress = false; hideNeoAnalyzing(); }
 
     }, 3000);
+}
+
+function parseImportAmount(value) {
+    if (value === undefined || value === null || String(value).trim() === '') return 0;
+    const text = String(value).trim();
+    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(text)) throw new Error('Invalid amount');
+    const amount = Number(text.replace(/,/g, ''));
+    if (!Number.isFinite(amount)) throw new Error('Invalid amount');
+    return amount;
+}
+
+function normalizeImportDate(value) {
+    if (typeof value === 'number' && Number.isFinite(value) && typeof XLSX !== 'undefined') {
+        const parts = XLSX.SSF.parse_date_code(value);
+        if (!parts) return null;
+        value = [parts.y,String(parts.m).padStart(2,'0'),String(parts.d).padStart(2,'0')].join('-');
+    }
+    const match = String(value ?? '').trim().match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+    if (!match) return null;
+    const iso = match[1]+'-'+match[2].padStart(2,'0')+'-'+match[3].padStart(2,'0');
+    const date = new Date(iso+'T00:00:00Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10) === iso ? iso : null;
 }
 
 // Resolve the suggested account by its meaning, not by a conflicting legacy code.

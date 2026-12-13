@@ -134,6 +134,42 @@ try {
                     assert.deepEqual(result.codes,['504','101']);
                     assert.equal(result.rejected,true);
                 });
+                await check('CSV 100 rows through file upload and repeat-preview guard',async()=>{
+                    await page.evaluate(()=>v2Nav('file-import',null));
+                    await page.waitForFunction(()=>document.getElementById('file-import').classList.contains('active'));
+                    const rows=Array.from({length:100},()=> '2026-12-13,office supplies,10,');
+                    await page.locator('#fileInput').setInputFiles({name:'qa.csv',mimeType:'text/csv',buffer:Buffer.from(['Date,Description,Withdrawal,Deposit',...rows].join('\n'))});
+                    await page.waitForFunction(()=>uploadedFileData?.length===101&&document.getElementById('withdrawalColumn').value==='2');
+                    await page.evaluate(()=>{convertToDoubleEntry();convertToDoubleEntry();});
+                    await page.waitForFunction(()=>!importInProgress&&journalEntries.length===130);
+                    assert.equal(await page.evaluate(()=>accounts.find(a=>a.code==='504').balance),1000);
+                    await page.evaluate(()=>convertToDoubleEntry());
+                    await page.waitForFunction(()=>!importInProgress);
+                    assert.equal(await page.evaluate(()=>journalEntries.length),130);
+                });
+                await check('Excel 100 rows through real XLSX upload and balances',async()=>{
+                    const bytes=await page.evaluate(()=>{
+                        const rows=[['Date','Description','Withdrawal','Deposit'],...Array.from({length:100},()=>['2026-12-13','sales revenue','',20])];
+                        const book=XLSX.utils.book_new();
+                        XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(rows),'QA');
+                        return Array.from(new Uint8Array(XLSX.write(book,{bookType:'xlsx',type:'array'})));
+                    });
+                    await page.locator('#fileInput').setInputFiles({name:'qa.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(bytes)});
+                    await page.waitForFunction(()=>uploadedFileData?.[1]?.[1]==='sales revenue');
+                    await page.evaluate(()=>convertToDoubleEntry());
+                    await page.waitForFunction(()=>!importInProgress&&journalEntries.length===230);
+                    const totals=await page.evaluate(()=>({asset:calculateTotalByType('asset'),revenue:calculateTotalByType('revenue'),expense:calculateTotalByType('expense')}));
+                    assert.deepEqual(totals,{asset:4000,revenue:5000,expense:1000});
+                });
+                await check('Reject invalid dates, negative and ambiguous amount rows',async()=>{
+                    await page.evaluate(()=>{
+                        displayFilePreview([['Date','Description','Withdrawal','Deposit'],['2026-02-30','office supplies','10',''],['2026-12-13','office supplies','-10',''],['2026-12-13','office supplies','10','20'],['2026-12-13','office supplies','1,00','']],'invalid.csv');
+                        convertToDoubleEntry();
+                    });
+                    await page.waitForFunction(()=>!importInProgress);
+                    assert.equal(await page.evaluate(()=>journalEntries.length),230);
+                    assert.match(await page.locator('#conversionSummary').innerText(),/2, 3, 4, 5/);
+                });
                 for(const lang of ['ko','en']) await check('Pro '+lang+' PDF download smoke',async()=>{
                     await page.waitForFunction(()=>!!window.jspdf?.jsPDF);
                     await page.evaluate(l=>{switchLang(l);window.userPlan='pro';},lang);

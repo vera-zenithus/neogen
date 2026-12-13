@@ -44,6 +44,9 @@ class NeoGenI18n {
     loadTranslations() {
         this.translations = {
             ko: {
+                'si.distinct_columns': "날짜, 적요, 출금, 입금은 서로 다른 열로 지정해 주세요.",
+                'si.import_skipped': "이번 미리보기에서 이미 저장된 행 {n}개를 건너뛰었습니다.",
+                'si.failed_rows': "확인이 필요한 데이터 행(헤더 포함 기준): {rows}",
                 'journal.invalid_lines': "유효한 계정과 양수 금액을 사용하고 차변·대변 합계를 일치시켜 주세요. 기존 거래는 변경되지 않았습니다.",
                 'si.import_review': "{n}개 행을 저장하지 못했습니다. 원본 파일과 계정과목을 확인해 주세요. 성공한 행은 저장되었습니다. 전체 파일을 다시 가져오면 중복될 수 있습니다.",
                 'neo.guide.0': "💡 팁: 거래 내용을 자세히 적을수록 AI 분류가 정확해져요!",
@@ -763,6 +766,9 @@ class NeoGenI18n {
             },
 
             en: {
+                'si.distinct_columns': "Choose distinct columns for date, description, withdrawal and deposit.",
+                'si.import_skipped': "Skipped {n} rows already saved from this preview.",
+                'si.failed_rows': "Rows requiring review (including header): {rows}",
                 'journal.invalid_lines': "Use valid accounts and positive amounts, and ensure debits equal credits. Existing transactions were not changed.",
                 'si.import_review': "{n} rows were not saved. Review the source file and chart of accounts. Successful rows were saved; importing the entire file again may create duplicates.",
                 'neo.guide.0': "💡 Tip: Detailed transaction descriptions can improve classification.",
