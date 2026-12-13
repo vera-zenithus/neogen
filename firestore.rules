@@ -11,7 +11,8 @@ service cloud.firestore {
               'paddle_subscription_id', 'paddle_customer_id',
               'paddle_subscription_status', 'paddle_last_subscription_event_at',
               'next_billing_date', 'last_order_id', 'last_payment_key',
-              'web_entitlement', 'ios_entitlement', 'android_entitlement'];
+              'web_entitlement', 'ios_entitlement', 'android_entitlement',
+              'deleted', 'deletedAt', 'deletionState', 'retainUntil'];
     }
     // update 전용: plan 변경도 차단
     function billingFieldsWithPlan() {
@@ -27,6 +28,11 @@ service cloud.firestore {
         || request.auth.token.email_verified == true;
     }
 
+    function isDeleted(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.get('deleted', false) == true;
+    }
+
     match /users/{userId} {
       allow read: if isOwner(userId);
       // 신규 가입: free 플랜으로만 만들 수 있음 (엔타이틀먼트 필드 포함 모든 결제 필드 차단)
@@ -34,16 +40,16 @@ service cloud.firestore {
         && request.resource.data.plan == 'free'
         && !request.resource.data.keys().hasAny(billingFields());
       // 수정: 결제 관련 필드 및 plan 변경 불가
-      allow update: if isOwner(userId) && isVerified()
+      allow update: if isOwner(userId) && isVerified() && !isDeleted(userId)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(billingFieldsWithPlan());
-      // 삭제: Pro 활성 중 클라이언트 삭제 차단 (서버 Admin SDK는 규칙 우회)
-      allow delete: if isOwner(userId)
-        && !(resource.data.get('plan', 'free') == 'pro');
+      // Account deletion must use the authenticated server endpoint.
+      allow delete: if false;
     }
 
     match /userData/{userId} {
-      allow read, delete: if isOwner(userId);
-      allow create, update: if isOwner(userId) && isVerified();
+      allow read: if isOwner(userId) && isVerified() && !isDeleted(userId);
+      allow create, update: if isOwner(userId) && isVerified() && !isDeleted(userId);
+      allow delete: if false;
     }
 
     // 결제 주문: 클라이언트 접근 금지 (서버 전용)
