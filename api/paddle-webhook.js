@@ -23,7 +23,7 @@
 
 export const config = { api: { bodyParser: false } };
 
-import crypto from 'crypto';
+import {verifyPaddleSignature,validPaddleEventId,validPaddleItems,validPendingSession} from './_lib/paddleWebhookPolicy.js';
 import { db, admin, applyPaidOrder, addCalendarPeriod } from './_lib/firebaseAdmin.js';
 import { syncKvEntitlement } from './_lib/kvHelper.js';
 import { expireAppEntitlementInTx, isActiveStatus } from './_lib/entitlement.js';
@@ -44,23 +44,6 @@ async function readRawBody(req) {
         chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
     }
     return Buffer.concat(chunks).toString('utf8');
-}
-
-function verifyPaddleSignature(sigHeader, rawBody) {
-    const secret = process.env.PADDLE_WEBHOOK_SECRET || '';
-    if (!secret) return false;
-    const parts = {};
-    for (const part of String(sigHeader || '').split(';')) {
-        const idx = part.indexOf('=');
-        if (idx > 0) parts[part.slice(0, idx)] = part.slice(idx + 1);
-    }
-    const ts = parts['ts'];
-    const h1 = parts['h1'];
-    if (!ts || !h1) return false;
-    const payload = `${ts}:${rawBody}`;
-    const expected = crypto.createHmac('sha256', secret).update(payload).digest('hex');
-    if (expected.length !== h1.length) return false;
-    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(h1));
 }
 
 function parseEventMs(occurred_at) {
@@ -109,9 +92,8 @@ async function claimNotification(notifRef, event_type, eventOccurredAt, eventId,
     } catch (e) {
         if (e.code === 'DUPLICATE')    return { claimed: false, reason: 'duplicate' };
         if (e.code === 'IN_PROGRESS')  return { claimed: false, reason: 'in_progress' };
-        // Firestore 오류 → fail-open (처리 차단보다 이벤트 손실 방지 우선)
         console.warn('[paddle-webhook] event claim error:', e.message);
-        return { claimed: true };
+        return { claimed: false, reason: 'claim_failed' };
     }
 }
 
@@ -120,7 +102,7 @@ async function claimNotification(notifRef, event_type, eventOccurredAt, eventId,
 //   1순위: checkout_sessions/{session_id} — 서버 생성·검증된 uid/plan/priceId
 //   2순위: subscription_id → orders — 자동갱신 처리
 //   3순위: custom_data.uid — 레거시 (pre-session, staging 한정)
-async function resolveTransactionContext(data) {
+async function resolveTransactionContext(data,occurredMs) {
     const sessionId = data?.custom_data?.session_id;
     const subId     = data?.subscription_id;
 
@@ -148,7 +130,7 @@ async function resolveTransactionContext(data) {
                 return { uid: session.uid, plan: session.plan, priceId: session.priceId, sessionRef: null };
             }
             const expMs = session.expires_at?.toDate?.()?.getTime?.() ?? 0;
-            if (expMs < Date.now()) {
+            if (occurredMs > expMs) {
                 // 세션 만료 — 자동갱신(subscription_id)이 있으면 허용, 없으면 거부
                 if (subId) {
                     const uid = await resolveUidFromSubscription(subId);
@@ -159,7 +141,7 @@ async function resolveTransactionContext(data) {
             }
             // paddle_txn_id 사전 연결 검증: checkout-prepare가 Paddle 트랜잭션을 사전 발급한 경우
             // 서버가 발급한 txn_id와 반드시 일치해야 함 — 불일치 시 위변조 의심
-            if (session.paddle_txn_id && session.paddle_txn_id !== txId) {
+            if (!validPendingSession(session,txId,process.env.PADDLE_ENVIRONMENT,occurredMs)) {
                 console.error('[paddle-webhook] paddle_txn_id mismatch',
                     { sessionId, expected: session.paddle_txn_id, got: txId });
                 return null;
@@ -247,7 +229,7 @@ async function handleApprovedFullRefund(uid, transactionId) {
     const userRef = db.collection('users').doc(uid);
     await db.runTransaction(async (tx) => {
         const snap = await tx.get(userRef);
-        if (!snap.exists) return;
+        if (!snap.exists || snap.data().deleted===true) return;
         const currentData = snap.data();
         const lastOrderId   = currentData?.web_entitlement?.last_order_id;
         const refundOrderId = transactionId ? `PAD-${transactionId}` : null;
@@ -290,7 +272,7 @@ export default async function handler(req, res) {
     }
 
     const rawBody = await readRawBody(req);
-    if (!verifyPaddleSignature(req.headers['paddle-signature'] || '', rawBody)) {
+    if (!verifyPaddleSignature(req.headers['paddle-signature'] || '', rawBody,process.env.PADDLE_WEBHOOK_SECRET)) {
         return res.status(401).json({ error: 'invalid_signature' });
     }
 
@@ -314,11 +296,13 @@ export default async function handler(req, res) {
     const notificationId  = event?.notification_id;
     const eventOccurredAt = event?.occurred_at || null;
     const idempotencyKey  = eventId || notificationId;
+    if (!validPaddleEventId(idempotencyKey) || !parseEventMs(eventOccurredAt)) return res.status(400).json({error:'invalid_event_metadata'});
     let notifRef = null;
     if (idempotencyKey) {
         notifRef = db.collection('paddle_notification_log').doc(idempotencyKey);
         const { claimed, reason } = await claimNotification(notifRef, event_type, eventOccurredAt, eventId, notificationId);
         if (!claimed) {
+            if(reason!=='duplicate') return res.status(503).json({error:`event_${reason}`});
             return res.status(200).json({ ok: true, skipped: `event_${reason}` });
         }
     }
@@ -340,7 +324,7 @@ export default async function handler(req, res) {
             }
 
             // 거래 컨텍스트: session_id(신규) → subscription_id(갱신) → legacy uid
-            const ctx = await resolveTransactionContext(data);
+            const ctx = await resolveTransactionContext(data,parseEventMs(eventOccurredAt));
             if (!ctx) {
                 console.warn('[paddle-webhook] no uid context for transaction', txId);
                 return res.status(200).json({ ok: true, skipped: 'no_uid_context' });
@@ -356,14 +340,7 @@ export default async function handler(req, res) {
             // 아이템 검증: 모든 items가 유효해야 함 (추가 악의적 항목 차단)
             // some → every: 한 항목이라도 허용되지 않은 priceId이면 거래 전체 차단
             const txItems = data?.items || [];
-            const hasValidItem = txItems.length > 0 && txItems.every((item) => {
-                const pid = item?.price?.id;
-                const qty = Number(item?.quantity);
-                if (!pid || qty !== 1) return false;
-                return ctxPriceId
-                    ? pid === ctxPriceId
-                    : allowedPriceIds.includes(pid);
-            });
+            const hasValidItem = validPaddleItems(txItems,allowedPriceIds,ctxPriceId);
             if (!hasValidItem) {
                 console.error('[paddle-webhook] transaction items invalid', txId,
                     txItems.map(i => ({ price: i?.price?.id, qty: i?.quantity })));
@@ -381,18 +358,16 @@ export default async function handler(req, res) {
                 const [orderSnap, userSnap, sessionSnap] = await Promise.all(reads);
 
                 if (orderSnap.exists) return; // 중복 거래 차단
+                if(userSnap.exists && userSnap.data().deleted===true) {
+                    tx.set(orderRef,{uid,provider:'paddle',status:'manual_review',reason:'deleted_account',paddle_transaction_id:txId,createdAt:admin.firestore.FieldValue.serverTimestamp()});
+                    return;
+                }
 
                 // 세션 최종 검증 (트랜잭션 안에서 원자적 확인)
                 if (sessionRef && sessionSnap) {
                     const session = sessionSnap.data();
-                    if (!session || session.status !== 'pending') {
-                        console.error('[paddle-webhook] session status invalid in tx', uid, session?.status);
-                        return;
-                    }
-                    const expMs = session.expires_at?.toDate?.()?.getTime?.() ?? 0;
-                    if (expMs < Date.now()) {
-                        console.error('[paddle-webhook] session expired in tx', uid);
-                        return;
+                    if (!validPendingSession(session,txId,process.env.PADDLE_ENVIRONMENT,parseEventMs(eventOccurredAt)) || session.uid!==uid || session.priceId!==ctxPriceId || session.plan!==resolvedPlan) {
+                        throw new Error('Checkout session changed during transaction');
                     }
                 }
 
@@ -476,7 +451,7 @@ export default async function handler(req, res) {
             const userRef = db.collection('users').doc(uid);
             await db.runTransaction(async (tx) => {
                 const snap = await tx.get(userRef);
-                if (!snap.exists) return;
+                if (!snap.exists || snap.data().deleted===true) return;
                 const currentData = snap.data();
 
                 const lastMs = currentData?.paddle_last_subscription_event_at
@@ -530,7 +505,7 @@ export default async function handler(req, res) {
             const userRef = db.collection('users').doc(uid);
             await db.runTransaction(async (tx) => {
                 const snap = await tx.get(userRef);
-                if (!snap.exists) return;
+                if (!snap.exists || snap.data().deleted===true) return;
                 const currentData = snap.data();
 
                 const lastMs = currentData?.paddle_last_subscription_event_at
@@ -574,7 +549,7 @@ export default async function handler(req, res) {
             const userRef = db.collection('users').doc(uid);
             await db.runTransaction(async (tx) => {
                 const snap = await tx.get(userRef);
-                if (!snap.exists) return;
+                if (!snap.exists || snap.data().deleted===true) return;
                 const currentData = snap.data();
 
                 const lastMs = currentData?.paddle_last_subscription_event_at
@@ -604,7 +579,7 @@ export default async function handler(req, res) {
                 const userRef = db.collection('users').doc(uid);
                 await db.runTransaction(async (tx) => {
                     const snap = await tx.get(userRef);
-                    if (!snap.exists) return;
+                    if (!snap.exists || snap.data().deleted===true) return;
                     const currentData = snap.data();
 
                     const lastMs = currentData?.paddle_last_subscription_event_at
