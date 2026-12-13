@@ -91,7 +91,7 @@ try {
                             addJournalEntry({preventDefault(){}});
                         }
                     });
-                    const saved=await page.evaluate(()=>({entries:JSON.parse(localStorage.getItem('zenithus_journal_entries')),accounts:JSON.parse(localStorage.getItem('zenithus_accounts'))}));
+                    const saved=await page.evaluate(()=>{const data=JSON.parse(localStorage.getItem(ledgerStorageKey('snapshot')));return {entries:data.journalEntries,accounts:data.accounts};});
                     assert.equal(saved.entries.length,31);
                     assert.equal(saved.accounts.find(a=>a.code==='101').balance,3100);
                     assert.equal(saved.accounts.find(a=>a.code==='401').balance,3100);
@@ -215,6 +215,77 @@ try {
                         return {missing,invalid,expired,valid,loggedOut};
                     });
                     assert.deepEqual(result,{missing:false,invalid:false,expired:false,valid:true,loggedOut:false});
+                });
+                await check('Guest and two account storage namespaces are isolated',async()=>{
+                    const result=await page.evaluate(()=>{
+                        const guest=JSON.stringify(ledgerSnapshot());
+                        const legacyKey=STORAGE_KEYS.JOURNAL_ENTRIES;
+                        const previous=localStorage.getItem(legacyKey);
+                        localStorage.setItem(legacyKey,'[{"id":999,"description":"legacy private"}]');
+                        try {
+                            selectLedgerOwner('qa-user-a');ledgerReady=true;loadData();
+                            const aStartsEmpty=journalEntries.length===0;
+                            journalEntries=[{id:1,description:'A only',entries:[]}];currentJournalId=2;saveLocalLedger();
+                            selectLedgerOwner('qa-user-b');ledgerReady=true;loadData();
+                            const bStartsEmpty=journalEntries.length===0;
+                            journalEntries=[{id:1,description:'B only',entries:[]}];saveLocalLedger();
+                            selectLedgerOwner('qa-user-a');ledgerReady=true;loadData();
+                            const aRestored=journalEntries.length===1&&journalEntries[0].description==='A only';
+                            selectLedgerOwner('qa-user-b');ledgerReady=true;loadData();
+                            const bRestored=journalEntries.length===1&&journalEntries[0].description==='B only';
+                            const legacyPreserved=localStorage.getItem(legacyKey).includes('legacy private');
+                            selectLedgerOwner(null);loadData();
+                            return {aStartsEmpty,bStartsEmpty,aRestored,bRestored,legacyPreserved,guestRestored:JSON.stringify(ledgerSnapshot())===guest};
+                        } finally {
+                            if(previous===null)localStorage.removeItem(legacyKey);else localStorage.setItem(legacyKey,previous);
+                            for(const owner of ['uid:qa-user-a','uid:qa-user-b'])localStorage.removeItem(ledgerStorageKey('snapshot',owner));
+                            selectLedgerOwner(null);loadData();updateAllPages();
+                        }
+                    });
+                    assert.deepEqual(result,{aStartsEmpty:true,bStartsEmpty:true,aRestored:true,bRestored:true,legacyPreserved:true,guestRestored:true});
+                });
+                await check('Stale cloud read cannot replace the next account ledger',async()=>{
+                    const result=await page.evaluate(async()=>{
+                        let finish;
+                        const original=db.collection;
+                        try {
+                            db.collection=()=>({doc:()=>({get:()=>new Promise(r=>{finish=r;})})});
+                            currentUser={uid:'qa-a'};const epoch=selectLedgerOwner('qa-a');
+                            const pending=loadUserData('qa-a',epoch);
+                            currentUser={uid:'qa-b'};selectLedgerOwner('qa-b');ledgerReady=true;
+                            journalEntries=[{id:2,description:'B private',entries:[]}];
+                            finish({exists:true,data:()=>({accounts:[],journalEntries:[{id:1,description:'A private',entries:[]}],currentJournalId:2,learnedPatterns:[]})});
+                            await pending;
+                            return journalEntries.length===1&&journalEntries[0].description==='B private';
+                        } finally {db.collection=original;currentUser=null;onUserLoggedOut();}
+                    });
+                    assert.equal(result,true);
+                });
+                await check('Cloud read failure blocks local and remote ledger overwrite',async()=>{
+                    const result=await page.evaluate(async()=>{
+                        const original=db.collection;let writes=0;
+                        try {
+                            db.collection=()=>({doc:()=>({get:async()=>{throw Error('QA offline');},set:async()=>{writes++;}})});
+                            currentUser={uid:'qa-offline'};const epoch=selectLedgerOwner('qa-offline');
+                            await loadUserData('qa-offline',epoch);
+                            const blocked=saveData()===false;
+                            return {blocked,writes,ready:ledgerReady,empty:journalEntries.length===0};
+                        } finally {db.collection=original;currentUser=null;onUserLoggedOut();}
+                    });
+                    assert.deepEqual(result,{blocked:true,writes:0,ready:false,empty:true});
+                });
+                await check('Pending file conversion cannot post after account switch',async()=>{
+                    const result=await page.evaluate(async()=>{
+                        await v2Nav('file-import',null);
+                        displayFilePreview([['Date','Description','Withdrawal','Deposit'],['2026-12-13','office supplies','10','']],'qa-private.csv');
+                        convertToDoubleEntry();
+                        selectLedgerOwner('qa-next');ledgerReady=true;
+                        await new Promise(r=>setTimeout(r,3300));
+                        const safe=journalEntries.length===0&&uploadedFileData===null&&!importInProgress;
+                        selectLedgerOwner(null);loadData();updateAllPages();
+                        return safe;
+                    });
+                    assert.equal(result,true);
                 });
                 for (const lang of ['ko','en']) await check('Excel '+lang+' workbook round-trip',async()=>{
                     await page.evaluate(l=>{switchLang(l);window.userPlan='pro';window.userPlanExpiresAt=new Date(Date.now()+3600000);},lang);
