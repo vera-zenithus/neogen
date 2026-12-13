@@ -170,6 +170,40 @@ try {
                     assert.equal(await page.evaluate(()=>journalEntries.length),230);
                     assert.match(await page.locator('#conversionSummary').innerText(),/2, 3, 4, 5/);
                 });
+                await check('Decimal arithmetic and balanced split posting',async()=>{
+                    const result=await page.evaluate(()=>{
+                        const lines=[{account:'101',amount:0.1,debit:true,credit:false},{account:'101',amount:0.2,debit:true,credit:false},{account:'401',amount:0.3,debit:false,credit:true}];
+                        return {valid:validateJournalLines(lines),sum:addMoney(0.1,0.2),difference:subtractMoney(0.3,0.1)};
+                    });
+                    assert.deepEqual(result,{valid:true,sum:0.3,difference:0.2});
+                });
+                await check('Financial equation and currency display preserve amounts',async()=>{
+                    const result=await page.evaluate(()=>{
+                        const before=JSON.stringify({accounts,journalEntries});
+                        const previous=localStorage.getItem('zenithus_report_currency');
+                        const assets=calculateTotalByType('asset'), liabilities=calculateTotalByType('liability'), equity=calculateTotalByType('equity');
+                        const net=subtractMoney(calculateTotalByType('revenue'),calculateTotalByType('expense'));
+                        const formats={};
+                        try {
+                            for(const currency of ['USD','EUR','KRW']){
+                                localStorage.setItem('zenithus_report_currency',currency);
+                                formats[currency]=formatCurrency(1234);
+                            }
+                            switchLang('ko');switchLang('en');
+                        } finally {
+                            if(previous===null)localStorage.removeItem('zenithus_report_currency');
+                            else localStorage.setItem('zenithus_report_currency',previous);
+                        }
+                        return {assets,net,balanced:assets===addMoney(addMoney(liabilities,equity),net),formats,unchanged:before===JSON.stringify({accounts,journalEntries})};
+                    });
+                    assert.equal(result.assets,4000);
+                    assert.equal(result.net,4000);
+                    assert.equal(result.balanced,true);
+                    assert.equal(result.unchanged,true);
+                    assert.ok(result.formats.USD.includes('$'));
+                    assert.ok(result.formats.EUR.includes('€'));
+                    assert.ok(result.formats.KRW.includes('₩'));
+                });
                 for(const lang of ['ko','en']) await check('Pro '+lang+' PDF download smoke',async()=>{
                     await page.waitForFunction(()=>!!window.jspdf?.jsPDF);
                     await page.evaluate(l=>{switchLang(l);window.userPlan='pro';},lang);
