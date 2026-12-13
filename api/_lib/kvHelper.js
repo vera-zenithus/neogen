@@ -18,20 +18,42 @@ export async function writeKvPlan(uid, plan, expiresAt) {
     if (!accountId || !namespaceId || !apiToken) return // 환경변수 미설정 시 조용히 건너뜀
 
     const key = `plan:${uid}`
-    const ttlSec = Math.max(60, Math.floor((expiresAt.getTime() - Date.now()) / 1000))
+    const remaining = Math.floor((expiresAt.getTime() - Date.now()) / 1000);
+    // Cloudflare minimum TTL is 60 seconds. Do not extend a nearly expired Pro grant.
+    if (plan === 'pro' && (!Number.isFinite(remaining) || remaining < 60)) {
+        return invalidateKvPlan(uid);
+    }
+    const ttlSec = plan === 'pro' ? Math.min(300, remaining) : 60;
 
     const url = `${BASE()}/${encodeURIComponent(key)}?expiration_ttl=${ttlSec}`
-    await fetch(url, {
+    const response = await fetch(url, {
         method: 'PUT',
         headers: {
             Authorization: `Bearer ${apiToken}`,
             'Content-Type': 'text/plain',
         },
         body: plan,
-    })
+    });
+    if (!response.ok) throw new Error('KV write failed: ' + response.status);
 }
 
 // KV plan:{uid} = 'free' (만료/취소 시)
 export async function clearKvPlan(uid) {
     await writeKvPlan(uid, 'free', new Date(Date.now() + 60 * 1000))
+}
+
+export async function invalidateKvPlan(uid) {
+    if (!process.env.CF_ACCOUNT_ID || !process.env.CF_KV_NAMESPACE_ID || !process.env.CF_API_TOKEN) return;
+    const response = await fetch(`${BASE()}/${encodeURIComponent('plan:'+uid)}`, {
+        method:'DELETE', headers:{Authorization:`Bearer ${process.env.CF_API_TOKEN}`}
+    });
+    if (!response.ok && response.status !== 404) throw new Error('KV invalidation failed: '+response.status);
+}
+
+// Call after a committed entitlement transaction; Firestore remains authoritative.
+export async function syncKvEntitlement(uid) {
+    const {verifyEntitlement} = await import('./entitlement.js');
+    const result = await verifyEntitlement(uid);
+    if (!result.ok) return clearKvPlan(uid);
+    return writeKvPlan(uid,'pro',new Date(result.expiresMs));
 }
