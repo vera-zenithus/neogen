@@ -34,10 +34,10 @@ function initNeo() {
     setInterval(() => {
         if (neoContext.userActions.length > 0 && Math.random() < 0.3) { // 30% 확률
             const helpfulTips = [
-                '💡 팁: 거래 내용을 자세히 적을수록 AI 분류가 정확해져요!',
-                '🎯 알고 계셨나요? 네오는 사용할수록 더 똑똑해진답니다!',
-                '📊 재무제표도 확인해보세요! 자동으로 생성되어 있어요!',
-                '🔍 궁금한 회계 용어가 있으면 검색해보세요!'
+                i18n.t('neo.guide.0'),
+                i18n.t('neo.guide.1'),
+                i18n.t('neo.guide.2'),
+                i18n.t('neo.guide.3')
             ];
             const tip = helpfulTips[Math.floor(Math.random() * helpfulTips.length)];
             showNeoBubble(tip, 3000);
@@ -104,13 +104,13 @@ function getContextualNeoMessage() {
 
 function getBeginnerGuideMessage(currentTab) {
     const beginnerMessages = {
-        'dashboard': '👋 네오젠에 오신 걸 환영해요!<br>🚀 <strong>AI 스마트 입력</strong>부터 시작해보세요!',
-        'smart-input': '💡 여기가 핵심이에요!<br>거래 내용만 입력하면 <strong>AI가 자동으로 분개를 만들어드려요!</strong>',
-        'journal': '📝 분개장이에요!<br>모든 거래 내역을 여기서 확인할 수 있어요!',
-        'accounts': '📊 계정 관리 페이지예요!<br>새로운 계정을 추가하거나 기존 계정을 수정할 수 있어요!',
-        'ledger': '📈 총계정원장이에요!<br>특정 계정의 모든 거래를 한눈에 볼 수 있어요!',
-        'reports': '📋 재무제표 생성 페이지예요!<br>PDF나 Excel로 내보낼 수 있어요!',
-        'annual': '🌟 연말 공시 페이지예요!<br>투명한 조직 운영을 위한 특별 기능이에요!'
+        'dashboard': i18n.t('neo.guide.4'),
+        'smart-input': i18n.t('neo.guide.5'),
+        'journal': i18n.t('neo.guide.6'),
+        'accounts': i18n.t('neo.guide.7'),
+        'ledger': i18n.t('neo.guide.8'),
+        'reports': i18n.t('neo.guide.9'),
+        'annual': i18n.t('neo.guide.10')
     };
 
     return beginnerMessages[currentTab] || beginnerMessages['dashboard'];
@@ -118,37 +118,37 @@ function getBeginnerGuideMessage(currentTab) {
 
 function getSmartInputTips() {
     const tips = [
-        '💡 <strong>팁:</strong> "사무용품 구입 5만원" 이렇게 구체적으로 써보세요!',
-        '🎯 <strong>비밀:</strong> 금액과 내용을 정확히 쓸수록 AI가 더 똑똑해져요!',
-        '✨ <strong>노하우:</strong> 거래 상대방도 함께 쓰면 더 정확해요!',
-        '🚀 <strong>꿀팁:</strong> 비슷한 거래를 반복하면 AI가 학습해서 더 빨라져요!'
+        i18n.t('neo.guide.11'),
+        i18n.t('neo.guide.12'),
+        i18n.t('neo.guide.13'),
+        i18n.t('neo.guide.14')
     ];
     return tips[Math.floor(Math.random() * tips.length)];
 }
 
 function getJournalTips() {
     const tips = [
-        '📝 <strong>잠깐!</strong> 분개 내역을 더블클릭하면 수정할 수 있어요!',
-        '🔍 <strong>알고 계셨나요?</strong> 날짜순으로 정렬되어 관리가 쉬워요!',
-        '💼 <strong>프로 팁:</strong> 정기적으로 확인하면 실수를 줄일 수 있어요!'
+        i18n.t('neo.guide.15'),
+        i18n.t('neo.guide.16'),
+        i18n.t('neo.guide.17')
     ];
     return tips[Math.floor(Math.random() * tips.length)];
 }
 
 function getAccountsTips() {
     const tips = [
-        '📊 <strong>계정 관리 팁:</strong> 자주 쓰는 계정을 먼저 추가해보세요!',
-        '🎯 <strong>추천:</strong> 학회라면 "회비수입", "행사비" 계정이 유용해요!',
-        '✨ <strong>꿀팁:</strong> 계정명을 명확하게 하면 나중에 찾기 쉬워요!'
+        i18n.t('neo.guide.18'),
+        i18n.t('neo.guide.19'),
+        i18n.t('neo.guide.20')
     ];
     return tips[Math.floor(Math.random() * tips.length)];
 }
 
 function getLedgerTips() {
     const tips = [
-        '📈 <strong>총계정원장 활용법:</strong> 현금 계정을 자주 확인해보세요!',
-        '💰 <strong>체크 포인트:</strong> 잔액이 음수면 뭔가 이상할 수 있어요!',
-        '🔍 <strong>분석 팁:</strong> 월별로 패턴을 보면 예산 계획에 도움돼요!'
+        i18n.t('neo.guide.21'),
+        i18n.t('neo.guide.22'),
+        i18n.t('neo.guide.23')
     ];
     return tips[Math.floor(Math.random() * tips.length)];
 }
@@ -156,32 +156,32 @@ function getLedgerTips() {
 function getReportsTips() {
     const reportCount = journalEntries.length;
     if (reportCount === 0) {
-        return '📋 <strong>아직 데이터가 없어요!</strong><br>먼저 AI 스마트 입력에서 거래를 입력해보세요!';
+        return i18n.t('neo.guide.24');
     }
 
     const tips = [
-        '📊 <strong>재무제표 완성!</strong> PDF로 저장해서 회의에서 발표해보세요!',
-        '💼 <strong>프로 팁:</strong> 정기적으로 재무제표를 만들면 조직 상황을 파악하기 쉬워요!',
-        `🎉 <strong>현재 ${reportCount}개 거래 기록!</strong> 투명한 회계 관리를 하고 계시네요!`
+        i18n.t('neo.guide.25'),
+        i18n.t('neo.guide.26'),
+        i18n.t('neo.report_count').replace('{n}', String(reportCount))
     ];
     return tips[Math.floor(Math.random() * tips.length)];
 }
 
 function getAnnualTips() {
     const tips = [
-        '🌟 <strong>연말 공시!</strong> 투명한 조직의 상징이에요!',
-        '🏆 <strong>차별화 포인트:</strong> 이런 기능이 있는 회계 시스템은 네오젠이 유일해요!',
-        '💡 <strong>활용법:</strong> 홈페이지에 올리면 조직 신뢰도가 UP!'
+        i18n.t('neo.guide.27'),
+        i18n.t('neo.guide.28'),
+        i18n.t('neo.guide.29')
     ];
     return tips[Math.floor(Math.random() * tips.length)];
 }
 
 function getGeneralTips() {
     const tips = [
-        '😊 안녕하세요! 회계 업무 어떠세요?<br>궁금한 게 있으면 언제든 말씀해주세요!',
-        '🚀 AI 스마트 입력을 써보셨나요?<br>정말 편리해요!',
-        '💙 네오젠과 함께 하는 회계, 어떠세요?<br>더 나은 기능이 필요하면 피드백 주세요!',
-        '⭐ 오늘도 투명한 회계 관리 화이팅이에요!'
+        i18n.t('neo.guide.30'),
+        i18n.t('neo.guide.31'),
+        i18n.t('neo.guide.32'),
+        i18n.t('neo.guide.33')
     ];
     return tips[Math.floor(Math.random() * tips.length)];
 }
@@ -189,7 +189,7 @@ function getGeneralTips() {
 // 커밍순 기능
 function showComingSoon(feature) {
     const featureNames = {
-        'tutorial': '회계 튜토리얼'
+        'tutorial': i18n.t('neo.guide.34')
     };
 
     showNeoBubble(i18n.t('neo.coming_soon_msg').replace('{feature}', featureNames[feature] || feature), 4000);
@@ -219,13 +219,8 @@ function initNeoSearchAutocomplete() {
     const searchInput = document.getElementById('neoSearchInput');
     if (!searchInput) return;
 
-    const suggestions = [
-        '복식부기란?', '분개 작성법', '대차대조표', '손익계산서',
-        '자산 계정', '부채 계정', '수익 계정', '비용 계정',
-        '회계 원리', '재무제표 읽는 법', '학회 회계', '단체 회계'
-    ];
-
     searchInput.addEventListener('input', function() {
+        const suggestions = Array.from({length: 12}, (_, i) => i18n.t('neo.suggest.' + i));
         const value = this.value.toLowerCase();
         if (value.length > 1) {
             const matches = suggestions.filter(s => s.toLowerCase().includes(value));
@@ -308,6 +303,21 @@ function searchWithNeo(query) {
 
 function getNeoAnswer(query) {
     const lowerQuery = query.toLowerCase();
+    if (i18n.currentLanguage === 'en') {
+        const topics = [
+            [/double.entry|accounting principles|복식부기/, '<strong>Double-entry bookkeeping</strong> records each transaction with equal total debits and credits. At least two accounts are affected.'],
+            [/journal|분개/, '<strong>Journal entries</strong> record transactions by date, account, debit and credit. Identify the affected accounts, check the amounts and confirm that debits equal credits.'],
+            [/balance sheet|대차대조표|재무상태표/, '<strong>Balance sheet</strong> reports assets, liabilities and equity at a particular date. Assets = liabilities + equity.'],
+            [/income statement|손익계산서/, '<strong>Income statement</strong> reports revenue, expenses and net income over a period.'],
+            [/debit|차변/, '<strong>Debit</strong> is the left side of an account. Debits generally increase assets and expenses, and decrease liabilities, equity and revenue.'],
+            [/credit|대변/, '<strong>Credit</strong> is the right side of an account. Credits generally increase liabilities, equity and revenue, and decrease assets and expenses.'],
+            [/account|asset|liabilit|revenue|expense|계정|자산|부채|수익|비용/, '<strong>Accounts</strong> classify transactions into assets, liabilities, equity, revenue and expenses. Use the appropriate account code and review each entry.'],
+            [/financial statement|재무제표/, '<strong>Financial statements</strong> summarize financial position and performance. Review the balance sheet and income statement together.']
+        ];
+        for (const [pattern, answer] of topics) if (pattern.test(lowerQuery)) return answer;
+        if (/how|method|방법/.test(lowerQuery)) return 'Enter transaction details in AI Smart Input, review the suggested entry, save it and check your reports.';
+        return 'No matching accounting term found. Try double-entry bookkeeping, journal entry, accounts, debit, credit or financial statements.';
+    }
 
     // 회계 용어 사전
     const answers = {
@@ -394,7 +404,7 @@ function getNeoAnswer(query) {
     }
 
     // 기본 답변
-    return `죄송해요, "${query}"에 대한 정보를 찾지 못했어요. 😅<br><br>
+    return `해당 검색어에 대한 정보를 찾지 못했어요. 😅<br><br>
     🔍 <strong>다른 키워드로 검색해보세요:</strong><br>
     • 복식부기, 분개, 계정과목<br>
     • 차변, 대변, 재무제표<br>
