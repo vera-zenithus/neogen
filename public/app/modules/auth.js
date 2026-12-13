@@ -219,44 +219,40 @@ async function signOut() {
 }
 
 // ── 계정 삭제 ──────────────────────────────
+let deletionInProgress = false;
 async function deleteAccount() {
-    const user = auth.currentUser;
-    if (!user) return;
-
-    const isEn = (typeof i18n !== 'undefined') && i18n.currentLanguage === 'en';
-    const confirmMsg = isEn
-        ? '⚠️ Delete your account?\n\nThis will permanently delete all your data (journal entries, chart of accounts, financial reports, etc.) and cannot be undone.\n\nPress OK to confirm.'
-        : '⚠️ 계정을 삭제하시겠습니까?\n\n계정을 삭제하면 모든 데이터(분개장, 계정과목, 재무제표 등)가 영구적으로 삭제되며 복구할 수 없습니다.\n\n정말로 삭제하시려면 확인을 눌러주세요.';
-    const confirmed = confirm(confirmMsg);
-    if (!confirmed) return;
-
+    const user=auth.currentUser;
+    if(!user || deletionInProgress) return;
+    const en=i18n.currentLanguage==='en';
+    if(!confirm(en?'Permanently delete your account and ledger? Export a backup first. Required billing records may be retained.':'계정과 회계 데이터를 영구 삭제하시겠습니까? 먼저 백업해 주세요. 보존이 필요한 결제 기록은 남을 수 있습니다.')) return;
+    deletionInProgress=true;
+    const epoch=ledgerEpoch;
     try {
-        // Firestore 데이터 삭제
-        await db.collection('userData').doc(user.uid).delete();
-        await db.collection('users').doc(user.uid).delete();
-    } catch (error) {
-        console.error('Firestore 데이터 삭제 오류:', error);
-        // 데이터 삭제 실패해도 계정 삭제는 계속 진행
-    }
-
-    try {
-        await user.delete();
-        alert(isEn
-            ? 'Your account has been deleted. Thank you for using NeoGen.'
-            : '계정이 삭제되었습니다. 그동안 네오젠을 이용해주셔서 감사합니다.');
-    } catch (error) {
-        if (error.code === 'auth/requires-recent-login') {
-            alert(isEn
-                ? 'For security, account deletion requires a recent login.\nPlease sign out, sign in again, and then delete your account.'
-                : '보안을 위해 계정 삭제는 최근 로그인이 필요합니다.\n로그아웃 후 다시 로그인하고 계정 삭제를 시도해주세요.');
-            await auth.signOut();
-        } else {
-            console.error('계정 삭제 오류:', error);
-            alert(isEn
-                ? 'An error occurred while deleting your account. Please try again.'
-                : '계정 삭제 중 오류가 발생했습니다. 다시 시도해주세요.');
+        const token=await user.getIdToken(true);
+        if(auth.currentUser?.uid!==user.uid || ledgerEpoch!==epoch) return;
+        const res=await fetch('/api/delete-account',{method:'POST',headers:{Authorization:'Bearer '+token}});
+        const result=await res.json();
+        if(!res.ok || result.ok!==true) {
+            const messages={
+                recent_login_required:en?'Sign out and sign in again before deleting your account.':'로그아웃 후 다시 로그인하여 탈퇴를 진행해 주세요.',
+                subscription_active:en?'A subscription may still be active. Manage it with the billing provider before requesting deletion.':'유효하거나 갱신 가능한 구독이 있습니다. 결제 플랫폼에서 구독을 확인한 후 탈퇴를 요청해 주세요.',
+                deletion_pending:en?'Ledger deletion was processed, but account cleanup is pending. Please retry.':'회계 데이터 삭제는 처리되었으나 계정 정리가 완료되지 않았습니다. 다시 시도해 주세요.'
+            };
+            if(result.error==='deletion_pending' && ledgerEpoch===epoch) {
+                ledgerReady=false;resetLedgerMemory();updateAllPages();
+            }
+            alert(messages[result.error] || (en?'Account deletion could not be confirmed.':'계정 삭제 완료를 확인하지 못했습니다.'));
+            return;
         }
-    }
+        for(const key of ['snapshot','backup']) localStorage.removeItem(ledgerStorageKey(key,'uid:'+user.uid));
+        if(ledgerEpoch===epoch && auth.currentUser?.uid===user.uid) {
+            ledgerReady=false;resetLedgerMemory();updateAllPages();
+            await auth.signOut();
+        }
+        alert(en?'Account deleted.':'계정이 삭제되었습니다.');
+    } catch(e) {
+        alert(en?'Account deletion could not be confirmed.':'계정 삭제 완료를 확인하지 못했습니다.');
+    } finally {deletionInProgress=false;}
 }
 
 // ── 비밀번호 재설정 ──────────────────────────────
