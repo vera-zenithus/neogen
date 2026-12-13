@@ -234,7 +234,7 @@ function loadTab(tabId) {
   }
 
   el.innerHTML = '<div class="dev-loading">불러오는 중…</div>';
-  fetch('tabs/' + tabId + '.html')
+  fetch('tabs/' + tabId + '.html?v=20261213')
     .then(function(r) { return r.text(); })
     .then(function(html) {
       tabCache[tabId] = html;

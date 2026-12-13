@@ -5,6 +5,7 @@ function renderJournalEntries() {
     console.log('📝 분개장 렌더링 시작, 총 분개 수:', journalEntries.length);
     console.log('분개 데이터:', journalEntries);
     const tbody = document.getElementById('journalTableBody');
+    if (!tbody) return;
 
     if (journalEntries.length === 0) {
         tbody.innerHTML = '<tr><td colspan="6" class="text-center no-data">분개 내역이 없습니다.</td></tr>';

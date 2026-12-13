@@ -134,6 +134,11 @@ function showTab(tabName, triggerElement = null) {
 
 // 대시보드 렌더링
 function renderDashboard() {
+    // 탭 HTML이 아직 로드되지 않았으면 건너뜀 (init 전체 중단 방지)
+    if (!document.getElementById('totalAssets')) {
+        console.warn('[renderDashboard] 대시보드 DOM 없음 - 건너뜀');
+        return;
+    }
     console.log('📈 renderDashboard 시작...');
     console.log('현재 accounts 배열:', accounts.map(acc => ({
         code: acc.code,
@@ -739,24 +744,9 @@ window.onclick = function(event) {
     }
 };
 
-// 전역 에러 핸들링 (자동 버그 리포트 유도)
+// 전역 에러 핸들링
 window.addEventListener('error', function(e) {
-    console.error('에러 발생:', e);
-
-    // 에러 발생시 사용자에게 피드백 요청
-    if (confirm('오류가 발생했습니다. 개발팀에 리포트를 보내주시겠어요?')) {
-        scrollToFeedback();
-
-        setTimeout(() => {
-            const typeSelect = document.querySelector('select[name="type"]');
-            const messageTextarea = document.querySelector('textarea[name="message"]');
-
-            if (typeSelect) typeSelect.value = '버그신고';
-            if (messageTextarea) {
-                messageTextarea.value = `자동 에러 리포트\n\n에러 내용: ${e.message}\n페이지: ${window.location.href}\n시간: ${new Date().toLocaleString()}\n\n추가 설명:`;
-            }
-        }, 500);
-    }
+    console.error('에러 발생:', e.message, e.filename, e.lineno);
 });
 
 // DOM 로드 완료 시 초기화

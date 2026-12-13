@@ -340,9 +340,9 @@
         <!-- Footer: language + user -->
         <div class="v2-sb-foot">
             <div class="v2-sb-lang">
-                <span class="v2-sb-lang-active">한국어</span>
+                <button id="langKo" class="v2-sb-lang-btn v2-sb-lang-active" onclick="switchLang('ko')">한국어</button>
                 <span class="v2-sb-lang-sep">/</span>
-                <a href="en/index.html" class="v2-sb-lang-link">English</a>
+                <button id="langEn" class="v2-sb-lang-btn" onclick="switchLang('en')">English</button>
             </div>
 
             <!-- 비로그인: 로그인 버튼 -->
@@ -780,7 +780,7 @@
             var el = document.getElementById(tabName);
             if (!el) return Promise.resolve();
 
-            return fetch('tabs/' + tabName + '.html')
+            return fetch('tabs/' + tabName + '.html?v=20261213')
                 .then(function(res) {
                     if (!res.ok) throw new Error('Tab not found: ' + tabName);
                     return res.text();

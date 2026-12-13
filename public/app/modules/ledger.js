@@ -3,6 +3,7 @@
 // 원장 선택 업데이트
 function updateLedgerSelect() {
     const select = document.getElementById('ledgerAccountSelect');
+    if (!select) return;
     select.innerHTML = '<option value="">계정을 선택하세요</option>';
 
     accounts.forEach(account => {
