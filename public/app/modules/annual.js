@@ -136,8 +136,8 @@ function generateAnnualReport() {
     const totalEquity = calculateTotalByType('equity');
     const totalRevenue = calculateTotalByType('revenue');
     const totalExpenses = calculateTotalByType('expense');
-    const netIncome = totalRevenue - totalExpenses;
-    const finalEquity = totalEquity + netIncome;
+    const netIncome = subtractMoney(totalRevenue, totalExpenses);
+    const finalEquity = addMoney(totalEquity, netIncome);
 
     // 🌍 국제기준 적용
     const internationalData = {
