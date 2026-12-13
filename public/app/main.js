@@ -383,11 +383,11 @@ function downloadBackup() {
         ];
         journalEntries.forEach(entry => {
             entry.entries.forEach(line => {
-                const account = accounts.find(acc => acc.code === line.account);
+                const account = accounts.find(acc => acc.code === extractAccountCode(line.account));
                 journalData.push([
                     entry.date,
                     entry.description,
-                    line.account,
+                    extractAccountCode(line.account),
                     account ? account.name : '',
                     line.debit ? line.amount : '',
                     line.credit ? line.amount : '',
@@ -439,6 +439,19 @@ function downloadBackup() {
             const patternsSheet = XLSX.utils.aoa_to_sheet(patternsData);
             XLSX.utils.book_append_sheet(wb, patternsSheet, '학습패턴');
         }
+
+        // Machine-readable snapshot: independent of localized spreadsheet labels.
+        const snapshot = {schemaVersion: 1, exportedAt: new Date().toISOString(), accounts, journalEntries, currentJournalId, learnedPatterns};
+        const snapshotText = JSON.stringify(snapshot);
+        const chunks = [];
+        for (let offset = 0; offset < snapshotText.length;) {
+            let end = Math.min(offset + 16000, snapshotText.length);
+            // Avoid splitting a surrogate pair at an Excel cell boundary.
+            if (end < snapshotText.length && /[\uD800-\uDBFF]/.test(snapshotText[end - 1])) end--;
+            chunks.push([chunks.length + 1, snapshotText.slice(offset, end)]);
+            offset = end;
+        }
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['sequence','json_chunk'], ...chunks]), 'NEOGEN_SNAPSHOT_V1');
 
         // 파일 다운로드
         const fileName = `neogen_backup_${new Date().toISOString().split('T')[0]}.xlsx`;
