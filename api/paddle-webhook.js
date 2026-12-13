@@ -25,7 +25,7 @@ export const config = { api: { bodyParser: false } };
 
 import crypto from 'crypto';
 import { db, admin, applyPaidOrder, addCalendarPeriod } from './_lib/firebaseAdmin.js';
-import { writeKvPlan, clearKvPlan } from './_lib/kvHelper.js';
+import { syncKvEntitlement } from './_lib/kvHelper.js';
 import { expireAppEntitlementInTx, isActiveStatus } from './_lib/entitlement.js';
 
 // ── 헬퍼 ──────────────────────────────────────────────
@@ -261,7 +261,7 @@ async function handleApprovedFullRefund(uid, transactionId) {
             updated_at: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
     });
-    await clearKvPlan(uid).catch(() => {});
+    await syncKvEntitlement(uid).catch(e => console.warn('[paddle] KV sync failed:',e.message));
 }
 
 async function handleApprovedChargeback(uid) {
@@ -276,7 +276,7 @@ async function handleApprovedChargeback(uid) {
             updated_at: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
     });
-    await clearKvPlan(uid).catch(() => {});
+    await syncKvEntitlement(uid).catch(e => console.warn('[paddle] KV sync failed:',e.message));
 }
 
 // ── 메인 핸들러 ──────────────────────────────────────────────────
@@ -452,12 +452,7 @@ export default async function handler(req, res) {
                 });
             });
 
-            if (proExpires) {
-            await writeKvPlan(uid, 'pro', proExpires).catch((e) => {
-                // KV 쓰기 실패: Firestore가 소스 오브 트루스 — 로그 후 계속 (Pro 부여는 완료됨)
-                console.warn('[paddle-webhook] KV sync failed (non-fatal):', e?.message);
-            });
-        }
+            await syncKvEntitlement(uid).catch(e => console.warn('[paddle] KV sync failed:',e.message));
         }
 
         // ── subscription.activated ──
@@ -521,9 +516,9 @@ export default async function handler(req, res) {
                             : admin.firestore.FieldValue.serverTimestamp(),
                         updated_at: admin.firestore.FieldValue.serverTimestamp(),
                     }, { merge: true });
-                    await clearKvPlan(uid).catch(() => {});
                 }
             });
+            await syncKvEntitlement(uid).catch(e => console.warn('[paddle] KV sync failed:',e.message));
         }
 
         // ── subscription.paused ──
@@ -554,7 +549,7 @@ export default async function handler(req, res) {
                     updated_at: admin.firestore.FieldValue.serverTimestamp(),
                 }, { merge: true });
             });
-            await clearKvPlan(uid).catch(() => {});
+            await syncKvEntitlement(uid).catch(e => console.warn('[paddle] KV sync failed:',e.message));
         }
 
         // ── subscription.resumed ──
@@ -598,7 +593,7 @@ export default async function handler(req, res) {
                     updated_at: admin.firestore.FieldValue.serverTimestamp(),
                 }, { merge: true });
             });
-            await clearKvPlan(uid).catch(() => {});
+            await syncKvEntitlement(uid).catch(e => console.warn('[paddle] KV sync failed:',e.message));
         }
 
         // ── subscription.updated ──
