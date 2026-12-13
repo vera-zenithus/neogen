@@ -242,11 +242,11 @@ await test('다른 uid 수정 → 거부', async () => {
 });
 
 // ── 3. users/{userId} DELETE ──────────────────────────────
-section('users — DELETE (Pro 활성 중 차단)');
+section('users — DELETE (server only)');
 
-await test('plan=free 사용자 본인 삭제 → 허용', async () => {
+await test('plan=free 사용자 본인 삭제 → 거부', async () => {
     const db = authedUser(UID_A).firestore();
-    await assertSucceeds(db.collection('users').doc(UID_A).delete());
+    await assertFails(db.collection('users').doc(UID_A).delete());
 });
 
 await test('plan=pro 사용자 본인 삭제 → 거부', async () => {
@@ -381,6 +381,48 @@ await test('Admin SDK로 users plan=pro 쓰기 → 성공 (서버 결제 처리)
             }, { merge: true });
         })
     );
+});
+
+// ── Account lifecycle security ──
+section('Account lifecycle — server-owned deletion markers');
+const UID_D='qa_deleted_user';
+await testEnv.withSecurityRulesDisabled(async ctx=>{
+    await ctx.firestore().collection('users').doc(UID_D).set({plan:'free',deleted:true,deletionState:'pending_auth'});
+});
+await test('Client cannot forge deletion marker at signup',async()=>{
+    const uid='qa_marker_forgery';
+    await assertFails(authedUser(uid).firestore().collection('users').doc(uid).set({plan:'free',deleted:true}));
+});
+await test('Client cannot modify deletion state',async()=>{
+    await assertFails(authedUser(UID_A).firestore().collection('users').doc(UID_A).update({deletionState:'completed'}));
+});
+await test('Deleted account cannot remove tombstone',async()=>{
+    await assertFails(authedUser(UID_D).firestore().collection('users').doc(UID_D).update({deleted:false}));
+});
+await test('Deleted account cannot recreate ledger',async()=>{
+    await assertFails(authedUser(UID_D).firestore().collection('userData').doc(UID_D).set({journalEntries:[]}));
+});
+await test('Deleted account cannot read residual ledger',async()=>{
+    await testEnv.withSecurityRulesDisabled(async ctx=>ctx.firestore().collection('userData').doc(UID_D).set({private:'test fixture'}));
+    await assertFails(authedUser(UID_D).firestore().collection('userData').doc(UID_D).get());
+});
+await test('Deleted account cannot update residual ledger',async()=>{
+    await assertFails(authedUser(UID_D).firestore().collection('userData').doc(UID_D).update({private:'changed'}));
+});
+await test('Unverified password account cannot read its ledger',async()=>{
+    await assertFails(authedUser(UID_A,false,'password').firestore().collection('userData').doc(UID_A).get());
+});
+await test('Unverified password account cannot write its ledger',async()=>{
+    await assertFails(authedUser(UID_A,false,'password').firestore().collection('userData').doc(UID_A).set({notes:'test'}));
+});
+await test('Owner cannot bypass server with direct ledger deletion',async()=>{
+    await assertFails(authedUser(UID_A).firestore().collection('userData').doc(UID_A).delete());
+});
+await test('Other account cannot write ledger',async()=>{
+    await assertFails(authedUser(UID_B).firestore().collection('userData').doc(UID_A).set({notes:'test'}));
+});
+await test('Unauthenticated account cannot read ledger',async()=>{
+    await assertFails(anonCtx().firestore().collection('userData').doc(UID_A).get());
 });
 
 // ── 최종 결과 ──────────────────────────────
