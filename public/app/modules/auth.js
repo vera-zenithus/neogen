@@ -365,26 +365,9 @@ function isPremium() {
     return true;
 }
 
-// ── Free 플랜: 월 30건 분개 한도 ──────────────────────────────
-const FREE_MONTHLY_JOURNAL_LIMIT = 30;
-
-function countJournalEntriesInMonth(dateStr) {
-    const month = String(dateStr || new Date().toISOString()).slice(0, 7); // YYYY-MM
-    return (journalEntries || []).filter(e => String(e.date || '').slice(0, 7) === month).length;
-}
-
-// 분개를 하나 더 추가해도 되는지 확인. 한도 초과 시 업그레이드 안내를 띄우고 false.
-function canAddJournalEntry(dateStr, silent = false) {
-    if (isPremium()) return true;
-    if (countJournalEntriesInMonth(dateStr) < FREE_MONTHLY_JOURNAL_LIMIT) return true;
-    if (!silent) {
-        const limitMsg = (typeof i18n !== 'undefined' && i18n.currentLanguage === 'en')
-            ? `📊 The Free plan allows ${FREE_MONTHLY_JOURNAL_LIMIT} journal entries per month.<br>Upgrade to Pro for unlimited entries!`
-            : `📊 Free 플랜은 한 달에 분개 ${FREE_MONTHLY_JOURNAL_LIMIT}건까지 기록할 수 있어요.<br>Pro로 업그레이드하면 무제한이에요!`;
-        showNeoBubble(limitMsg, 5000);
-        showUpgradeModal();
-    }
-    return false;
+// Journal entries are unlimited on all plans. AI and premium feature gates remain separate.
+function canAddJournalEntry() {
+    return true;
 }
 
 function requirePremium(featureName) {
