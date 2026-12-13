@@ -305,7 +305,15 @@ class NeoGenI18n {
                 'auth.firebase.weak-password': '비밀번호가 너무 약해요. (6자 이상)',
                 'auth.firebase.popup-closed': '로그인 창이 닫혔어요. 다시 시도해주세요.',
                 'auth.firebase.network': '네트워크 오류예요. 인터넷 연결을 확인해주세요.',
-                'auth.firebase.default': '오류가 발생했어요. 다시 시도해주세요.'
+                'auth.firebase.default': '오류가 발생했어요. 다시 시도해주세요.',
+
+                // 법적 문서 링크 (언어별 href)
+                'footer.terms_href': 'terms-of-service.html',
+                'footer.privacy_href': 'privacy-policy.html',
+                'footer.refund_href': 'refund-policy.html',
+                'footer.terms_label': '이용약관',
+                'footer.privacy_label': '개인정보처리방침',
+                'footer.refund_label': '환불정책'
             },
 
             en: {
@@ -570,7 +578,15 @@ class NeoGenI18n {
                 'auth.firebase.weak-password': 'Password is too weak. (min. 6 characters)',
                 'auth.firebase.popup-closed': 'Sign-in window was closed. Please try again.',
                 'auth.firebase.network': 'Network error. Please check your connection.',
-                'auth.firebase.default': 'An error occurred. Please try again.'
+                'auth.firebase.default': 'An error occurred. Please try again.',
+
+                // Legal document links (language-specific hrefs)
+                'footer.terms_href': 'terms-of-service-en.html',
+                'footer.privacy_href': 'privacy-policy-en.html',
+                'footer.refund_href': 'refund-policy-en.html',
+                'footer.terms_label': 'Terms of Service',
+                'footer.privacy_label': 'Privacy Policy',
+                'footer.refund_label': 'Refund Policy'
             }
         };
     }
@@ -700,8 +716,17 @@ class NeoGenI18n {
             element.placeholder = this.t(key);
         });
 
+        // data-i18n-href 속성 처리 (언어별 링크 URL)
+        document.querySelectorAll('[data-i18n-href]').forEach(element => {
+            const key = element.getAttribute('data-i18n-href');
+            const href = this.t(key);
+            if (href && href !== key) {
+                element.href = href;
+            }
+        });
+
         // 페이지 제목 업데이트
-        const pageTitle = this.currentLanguage === 'ko' 
+        const pageTitle = this.currentLanguage === 'ko'
             ? '네오젠 (NeoGen) - AI 회계시스템'
             : 'NeoGen - AI Accounting System';
         document.title = pageTitle;

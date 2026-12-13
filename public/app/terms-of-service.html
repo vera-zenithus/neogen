@@ -90,6 +90,20 @@
         }
         a { color: #2563eb; text-decoration: none; }
         a:hover { text-decoration: underline; }
+        .lang-bar {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 20px;
+            background: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            font-size: 12px;
+        }
+        .lang-link { color: #64748b; text-decoration: none; }
+        .lang-link:hover { color: #0f172a; text-decoration: underline; }
+        .lang-link.active { color: #0f172a; font-weight: 600; }
+        .lang-sep { color: #cbd5e1; }
         @media (max-width: 600px) {
             .doc-header, .content { padding: 24px 20px; }
             .meta { flex-direction: column; gap: 8px; }
@@ -98,6 +112,12 @@
 </head>
 <body>
     <div class="container">
+        <div class="lang-bar">
+            <a href="terms-of-service.html" class="lang-link active">한국어</a>
+            <span class="lang-sep">|</span>
+            <a href="terms-of-service-en.html" class="lang-link">English</a>
+        </div>
+
         <div class="doc-header">
             <h1>NeoGen 서비스 이용약관</h1>
             <p>Terms of Service — NeoGen by ZenithUs Labs</p>
@@ -130,12 +150,12 @@
                 <tr>
                     <th>기능</th>
                     <th>Free</th>
-                    <th>Pro (₩20,000/1개월)</th>
+                    <th>Pro ($14/월 · $99/년)</th>
                     <th>Enterprise (별도 협의)</th>
                 </tr>
                 <tr>
                     <td>복식부기 / 분개</td>
-                    <td>월 30건</td>
+                    <td>무제한</td>
                     <td>무제한</td>
                     <td>무제한</td>
                 </tr>
@@ -147,9 +167,9 @@
                 </tr>
                 <tr>
                     <td>Neo AI 스마트 입력 (Claude API)</td>
-                    <td>기본</td>
-                    <td>전체</td>
-                    <td>전체</td>
+                    <td>30회/일</td>
+                    <td>50회/일</td>
+                    <td>50회/일</td>
                 </tr>
                 <tr>
                     <td>클라우드 저장 (Firestore)</td>
@@ -202,15 +222,16 @@
 
             <h3>5.1 유료 플랜</h3>
             <ul>
-                <li><strong>Pro 1개월 구독</strong>: ₩20,000/월 (부가가치세 포함) — 매월 자동 갱신</li>
-                <li><strong>Pro 1년 구독</strong>: ₩140,000/년 (부가가치세 포함) — 매년 자동 갱신</li>
+                <li><strong>Pro 1개월 구독</strong>: USD 14/월 — 매월 자동 갱신</li>
+                <li><strong>Pro 1년 구독</strong>: USD 99/년 — 매년 자동 갱신 (월 환산 약 USD 8.25, 약 41% 절약)</li>
                 <li><strong>Enterprise</strong>: 이용 규모에 따라 별도 계약</li>
+                <li>웹 구독 가격은 USD 기준이며 Paddle을 통해 청구됩니다. Paddle이 현지 통화로 환산 표시할 수 있으며, 환율 및 현지 세금에 따라 실제 청구 금액이 달라질 수 있습니다.</li>
                 <li>카드 결제(Paddle) Pro 구독은 자동으로 갱신·결제됩니다. 구독 취소 시 해당 구독 기간이 끝날 때까지 Pro를 이용할 수 있으며, 이후 Free 플랜으로 전환됩니다.</li>
-                <li>계좌이체(무통장입금) Pro 이용권은 일시불이며 자동갱신 없이 이용 기간이 끝나면 Free 플랜으로 전환됩니다.</li>
+                <li>모바일 앱 구독(App Store / Google Play)은 각 스토어를 통해 현지 통화로 청구되며 가격이 다를 수 있습니다.</li>
             </ul>
 
             <h3>5.2 결제 처리</h3>
-            <p>결제는 <strong>카드(Paddle, 글로벌 결제대행사)</strong> 또는 <strong>계좌이체(무통장입금)</strong>로 할 수 있습니다. 카드 결제는 Paddle이 처리하며, 회사는 카드번호 등 결제 정보를 직접 저장하지 않습니다. 계좌이체는 안내된 주문코드를 입금자명으로 입금해야 하며, 회사가 입금을 확인한 때(통상 영업일 기준 24시간 이내)부터 이용이 시작됩니다.</p>
+            <p>웹 구독 결제는 Merchant of Record인 <strong>Paddle.com(글로벌 결제대행사)</strong>이 처리합니다. 회사는 카드번호 등 민감한 결제 정보를 직접 저장하지 않습니다. 모바일 앱 구독 결제는 Apple(App Store) 또는 Google(Google Play)이 처리합니다.</p>
 
             <h3>5.3 환불 정책</h3>
             <ul>
@@ -219,8 +240,8 @@
             </ul>
 
             <h3>5.4 구독 취소 및 종료</h3>
-            <p><strong>카드(Paddle) 구독</strong>: 구독을 취소하려면 고객 포털(Customer Portal) 또는 billing@neogenworld.com으로 요청하세요. 취소 후에도 이미 결제된 구독 기간이 끝날 때까지 Pro 기능을 이용할 수 있으며, 이후 Free 플랜으로 전환됩니다. 입력한 회계 데이터는 그대로 유지됩니다.</p>
-            <p><strong>계좌이체 이용권</strong>: 자동갱신이 없으므로 별도 해지 절차가 필요 없습니다. 이용 기간이 끝나면 Free 플랜으로 자동 전환됩니다.</p>
+            <p><strong>웹(Paddle) 구독</strong>: 구독을 취소하려면 고객 포털(Customer Portal) 또는 billing@neogenworld.com으로 요청하세요. 취소 후에도 이미 결제된 구독 기간이 끝날 때까지 Pro 기능을 이용할 수 있으며, 이후 Free 플랜으로 전환됩니다. 입력한 회계 데이터는 그대로 유지됩니다.</p>
+            <p><strong>모바일 앱 구독</strong>: App Store(설정 &gt; Apple 계정 &gt; 구독) 또는 Google Play(Play 스토어 &gt; 구독)에서 관리합니다. 해지 후에도 현재 결제 기간이 끝날 때까지 Pro 기능을 이용할 수 있습니다.</p>
 
             <h2>제6조 (데이터 관리 및 책임)</h2>
 
@@ -300,7 +321,7 @@
 
         <footer>
             <p>본 약관은 2026년 11월 30일부터 시행됩니다.</p>
-            <p style="margin-top:6px;">© 2026 ZenithUs Labs. All rights reserved. · <a href="privacy-policy.html">개인정보처리방침</a></p>
+            <p style="margin-top:6px;">© 2026 ZenithUs Labs. All rights reserved. · <a href="privacy-policy.html">개인정보처리방침</a> · <a href="refund-policy.html">환불정책</a></p>
         </footer>
     </div>
 </body>

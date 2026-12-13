@@ -49,8 +49,20 @@
       "destination": "/app/privacy-policy.html"
     },
     {
+      "source": "/privacy-en",
+      "destination": "/app/privacy-policy-en.html"
+    },
+    {
       "source": "/terms",
       "destination": "/app/terms-of-service.html"
+    },
+    {
+      "source": "/terms-en",
+      "destination": "/app/terms-of-service-en.html"
+    },
+    {
+      "source": "/refund-en",
+      "destination": "/app/refund-policy-en.html"
     },
     { "source": "/api/toss-create-order",    "destination": "/api/toss?action=create-order" },
     { "source": "/api/toss-confirm",         "destination": "/api/toss?action=confirm" },

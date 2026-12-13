@@ -98,9 +98,9 @@ const Footer: React.FC = () => {
             <h4 className="text-sm font-semibold text-t1 mb-4">{t.links.legal}</h4>
             <ul className="space-y-2.5">
               {[
-                { label: t.links.privacy, href: '/app/privacy-policy.html' },
-                { label: t.links.terms, href: '/app/terms-of-service.html' },
-                { label: (t.links as any).refund || '환불정책', href: '/app/refund-policy.html' },
+                { label: t.links.privacy, href: lang === 'en' ? '/app/privacy-policy-en.html' : '/app/privacy-policy.html' },
+                { label: t.links.terms, href: lang === 'en' ? '/app/terms-of-service-en.html' : '/app/terms-of-service.html' },
+                { label: (t.links as any).refund || '환불정책', href: lang === 'en' ? '/app/refund-policy-en.html' : '/app/refund-policy.html' },
               ].map((item) => (
                 <li key={item.label}>
                   <a href={item.href} className="text-sm text-t3 hover:text-t1 transition-colors">
@@ -126,11 +126,11 @@ const Footer: React.FC = () => {
               &copy; {currentYear} {t.copyright}
             </p>
             <nav className="flex items-center gap-3 text-xs">
-              <a href="/terms" className="text-t4 hover:text-t2 transition-colors">{t.links.terms}</a>
+              <a href={lang === 'en' ? '/app/terms-of-service-en.html' : '/app/terms-of-service.html'} className="text-t4 hover:text-t2 transition-colors">{t.links.terms}</a>
               <span className="text-border-base">·</span>
-              <a href="/privacy" className="font-semibold text-t3 hover:text-t1 transition-colors">{t.links.privacy}</a>
+              <a href={lang === 'en' ? '/app/privacy-policy-en.html' : '/app/privacy-policy.html'} className="font-semibold text-t3 hover:text-t1 transition-colors">{t.links.privacy}</a>
               <span className="text-border-base">·</span>
-              <a href="/app/refund-policy.html" className="text-t4 hover:text-t2 transition-colors">{(t.links as any).refund || '환불정책'}</a>
+              <a href={lang === 'en' ? '/app/refund-policy-en.html' : '/app/refund-policy.html'} className="text-t4 hover:text-t2 transition-colors">{(t.links as any).refund || '환불정책'}</a>
             </nav>
           </div>
           <a
