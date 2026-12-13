@@ -19,7 +19,7 @@
     <!-- Legacy backup (kept for safety) -->
     <link rel="stylesheet" href="styles.css">
     <!-- v2 Design System Override (Phase 3) -->
-    <link rel="stylesheet" href="styles/v2.css?v=20261213-chat1">
+    <link rel="stylesheet" href="styles/v2.css?v=20261213-chat2">
 
 
     <!-- PDF 생성을 위한 jsPDF 라이브러리 -->
@@ -33,7 +33,7 @@
     <script src="https://cdn.emailjs.com/dist/email.min.js"></script>
 
     <!-- 다국어 지원 시스템 -->
-    <script src="i18n.js"></script>
+    <script src="i18n.js?v=20261213-chat2"></script>
 
     <!-- Firebase SDK -->
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
@@ -477,7 +477,7 @@
     </div>
 
     <!-- ── 네오 도우미 ─────────────────────────────── -->
-    <div id="neoHelper" class="neo-character" onclick="toggleNeoBubble()">
+    <div id="neoHelper" class="neo-character" onclick="openNeoQuestionPanel()">
         <img src="neo-character.png?v=2" alt="Neo Helper" style="width: 100%; height: 100%;">
     </div>
 
@@ -644,7 +644,7 @@
     <!-- NeoGen Modules (order matters) -->
     <script src="modules/data.js"></script>
     <script src="modules/utils.js"></script>
-    <script src="modules/neo.js?v=20261213-chat1"></script>
+    <script src="modules/neo.js?v=20261213-chat2"></script>
     <script src="modules/accounts.js"></script>
     <script src="modules/ledger.js"></script>
     <script src="modules/journal.js"></script>
@@ -745,6 +745,11 @@
     });
 
     // Neo AI panel toggle
+    function openNeoQuestionPanel() {
+        var panel = document.getElementById("neoSearchPanel");
+        if (panel && !panel.classList.contains("v2-open")) toggleNeoPanel();
+        document.getElementById("neoBubble")?.classList.remove("show");
+    }
     function toggleNeoPanel() {
         var panel = document.getElementById('neoSearchPanel');
         if (!panel) return;

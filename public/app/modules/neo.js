@@ -273,7 +273,7 @@ async function searchWithNeo(query) {
     const button = document.getElementById('neoSendBtn');
     if (!result || !input || neoRequestPending || !query.trim()) return;
     hideSearchSuggestions();
-    result.style.display = 'block';
+    result.style.setProperty('display', 'block', 'important');
     const user = typeof auth !== 'undefined' ? auth.currentUser : null;
     if (!user) {
         result.textContent = i18n.t('neo.login_required');
@@ -283,11 +283,13 @@ async function searchWithNeo(query) {
     neoRequestPending = true;
     if (button) button.disabled = true;
     result.textContent = i18n.t('neo.searching');
+    console.info('[Neo AI] request started');
     const lang = i18n.currentLanguage;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 45000);
     try {
         const token = await user.getIdToken();
+        console.info('[Neo AI] token acquired');
         if (auth.currentUser?.uid !== user.uid) return;
         const response = await fetch('/api/neo-chat', {
             method: 'POST',
@@ -296,6 +298,7 @@ async function searchWithNeo(query) {
             signal: controller.signal
         });
         if (auth.currentUser?.uid !== user.uid) return;
+        console.info('[Neo AI] HTTP', response.status);
         if (!response.ok) {
             result.textContent = i18n.t(response.status===429?'neo.limit_error':response.status===401||response.status===403?'neo.login_required':'neo.request_error');
             return;
@@ -306,11 +309,12 @@ async function searchWithNeo(query) {
         if (!answer.trim()) throw new Error('empty response');
         result.textContent = answer;
         input.value = '';
-    } catch {
+    } catch (error) {
+        console.warn('[Neo AI] request failed', error?.name || 'Error');
         if (auth.currentUser?.uid === user.uid) result.textContent = i18n.t('neo.request_error');
     } finally {
         clearTimeout(timeout);
-        if (auth.currentUser?.uid !== user.uid) {result.textContent='';result.style.display='none';}
+        if (auth.currentUser?.uid !== user.uid) {result.textContent='';result.style.setProperty('display','none','important');}
         neoRequestPending = false;
         if (button) button.disabled = false;
     }

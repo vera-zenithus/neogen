@@ -67,6 +67,28 @@ try {
                     assert.equal(await page.locator('#userInfoBar').evaluate(el=>getComputedStyle(el).display!=='none'),false);
                 }
             });
+            await check(device+' Neo AI actual click and rendered mock answer',async()=>{
+                const endpoint=origin+'/api/neo-chat';
+                let requests=0;
+                await page.route(endpoint,async route=>{
+                    requests++;
+                    assert.equal(route.request().method(),'POST');
+                    assert.equal(route.request().postDataJSON().messages[0].content,'QA question');
+                    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({content:[{type:'text',text:'QA response'}]})});
+                });
+                try {
+                    await page.evaluate(()=>{auth.currentUser={uid:'qa-neo',getIdToken:async()=> 'mock-token'};});
+                    await page.locator('.v2-neo-toggle').click();
+                    await page.locator('#neoSearchInput').fill('QA question');
+                    await page.locator('#neoSendBtn').click();
+                    await page.waitForFunction(()=>document.getElementById('neoSearchResult').textContent==='QA response');
+                    assert.equal(await page.locator('#neoSearchResult').isVisible(),true);
+                    assert.equal(requests,1);
+                } finally {
+                    await page.evaluate(()=>{auth.currentUser=null;document.getElementById('neoSearchPanel').classList.remove('v2-open');});
+                    await page.unroute(endpoint);
+                }
+            });
             for(const lang of ['en','ko','en']){
                 await check(device+' language '+lang,async()=>{
                     await page.evaluate(l=>switchLang(l),lang);
