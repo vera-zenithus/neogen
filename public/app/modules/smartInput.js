@@ -17,7 +17,7 @@ function analyzeTransaction() {
     const transactionType = document.getElementById('transactionType').value;
 
     if (!description || !amount || !date) {
-        alert('거래 내용, 금액, 날짜를 모두 입력해주세요.');
+        alert(i18n.t('si.required_fields'));
         return;
     }
 
@@ -363,7 +363,7 @@ function getConfidenceClass(confidence) {
 // 추천 분개 적용
 function applyRecommendation() {
     if (!currentRecommendation) {
-        alert('추천 결과가 없습니다.');
+        alert(i18n.t('si.no_recommendation'));
         return;
     }
 
@@ -450,14 +450,14 @@ function reactToUserAction(action) {
 
             if (recentSuccesses >= 3) {
                 setTimeout(() => {
-                    showNeoBubble('와! 연속으로 잘하고 계시네요! 🔥<br>이제 재무제표도 확인해보세요!', 4000);
+                    showNeoBubble(i18n.t('si.streak_tip'), 4000);
                 }, 2000);
             }
             break;
 
         case 'first_entry':
             setTimeout(() => {
-                showNeoBubble('첫 번째 거래 입력 완료! 🎉<br>이제 패턴을 학습해서 다음엔 더 빨라질 거예요!', 3000);
+                showNeoBubble(i18n.t('si.first_entry'), 3000);
             }, 1000);
             break;
     }
@@ -595,13 +595,13 @@ function handleFileUpload(fileOrInput) {
     }
 
     if (!file) {
-        alert('파일을 선택해주세요.');
+        alert(i18n.t('si.no_file'));
         return;
     }
 
     // 파일 크기 확인 (10MB 제한)
     if (file.size > 10 * 1024 * 1024) {
-        alert('파일 크기가 10MB를 초과합니다. 더 작은 파일을 선택해주세요.');
+        alert(i18n.t('si.file_too_large'));
         return;
     }
 
@@ -609,17 +609,17 @@ function handleFileUpload(fileOrInput) {
     const validExtensions = ['.csv', '.xlsx', '.xls'];
     const fileExtension = file.name.toLowerCase().slice(file.name.lastIndexOf('.'));
     if (!validExtensions.includes(fileExtension)) {
-        alert('지원하지 않는 파일 형식입니다. CSV 또는 Excel 파일을 선택해주세요.');
+        alert(i18n.t('si.invalid_format'));
         return;
     }
 
     console.log('파일 업로드 시작:', file.name, file.size, 'bytes');
-    showNeoBubble('🚀 파일을 분석 중이에요!<br>잠시만 기다려주세요...', 3000);
+    showNeoBubble(i18n.t('si.analyzing_file'), 3000);
 
     const reader = new FileReader();
 
     reader.onerror = function() {
-        alert('파일을 읽는 중 오류가 발생했습니다.');
+        alert(i18n.t('si.read_error'));
         console.error('FileReader error');
     };
 
@@ -645,14 +645,14 @@ function handleFileUpload(fileOrInput) {
                 console.log('최종 파싱된 데이터:', parsedData);
 
                 if (parsedData.length === 0) {
-                    alert('CSV 파일에서 데이터를 찾을 수 없습니다.');
+                    alert(i18n.t('si.csv_no_data'));
                     return;
                 }
 
                 displayFilePreview(parsedData, file.name);
             } catch (error) {
                 console.error('CSV 파싱 오류:', error);
-                alert(`CSV 파일을 분석하는 중 오류가 발생했습니다: ${error.message}`);
+                alert(i18n.t('si.csv_parse_error') + error.message);
             }
         };
 
@@ -679,7 +679,7 @@ function handleFileUpload(fileOrInput) {
                 console.log('엑셀 데이터:', jsonData);
 
                 if (jsonData.length === 0) {
-                    alert('엑셀 파일에 데이터가 없습니다.');
+                    alert(i18n.t('si.excel_no_data'));
                     return;
                 }
 
@@ -689,7 +689,7 @@ function handleFileUpload(fileOrInput) {
                 );
 
                 if (filteredData.length < 2) {
-                    alert('엑셀 파일에 충분한 데이터가 없습니다. 최소 헤더와 1개 행이 필요합니다.');
+                    alert(i18n.t('si.excel_too_few_rows'));
                     return;
                 }
 
@@ -698,7 +698,7 @@ function handleFileUpload(fileOrInput) {
 
             } catch (error) {
                 console.error('Excel 파일 처리 오류:', error);
-                alert(`Excel 파일을 분석하는 중 오류가 발생했습니다: ${error.message}`);
+                alert(i18n.t('si.excel_parse_error') + error.message);
             }
         };
         reader.readAsArrayBuffer(file);
@@ -878,9 +878,9 @@ function displayFilePreview(data, fileName) {
 
     // 사용자 친화적 메시지
     if (headers.length > 1) {
-        showNeoBubble(`🎉 완벽해요!<br>${headers.length}개 컬럼을 모두 인식했어요!`, 4000);
+        showNeoBubble(i18n.t('si.cols_all_ok').replace('{count}', headers.length), 4000);
     } else {
-        showNeoBubble(`⚠️ 컬럼이 ${headers.length}개만 인식되었어요<br>CSV 형식을 확인해주세요!`, 5000);
+        showNeoBubble(i18n.t('si.cols_partial').replace('{count}', headers.length), 5000);
     }
 }
 
@@ -896,12 +896,12 @@ function populateColumnSelectors(headers) {
             return;
         }
 
-        select.innerHTML = '<option value="">선택하세요</option>';
+        select.innerHTML = `<option value="">${i18n.t('si.select_col')}</option>`;
 
         headers.forEach((header, index) => {
             const option = document.createElement('option');
             option.value = index;
-            option.textContent = `${index + 1}열: ${header || '(빈 컬럼)'}`;
+            option.textContent = `${i18n.t('si.col_label').replace('{n}', index + 1)}: ${header || i18n.t('si.empty_col')}`;
             select.appendChild(option);
         });
     });
@@ -963,16 +963,16 @@ function populateColumnSelectors(headers) {
         if (depositCol) mappingResults.push(`💰 입금: ${parseInt(depositCol) + 1}열`);
 
         if (mappingResults.length >= 2) {
-            showNeoBubble(`🎯 자동 매핑 완료!<br>${mappingResults.join(' | ')}`, 5000);
+            showNeoBubble(i18n.t('si.auto_mapped').replace('{result}', mappingResults.join(' | ')), 5000);
         } else {
-            showNeoBubble('⚠️ 최소 날짜와 내용은 필수예요<br>컬럼을 확인해주세요!', 4000);
+            showNeoBubble(i18n.t('si.required_cols_tip'), 4000);
         }
     }, 500);
 }
 
 function convertToDoubleEntry() {
     if (!uploadedFileData) {
-        alert('먼저 파일을 업로드해주세요.');
+        alert(i18n.t('si.no_upload'));
         return;
     }
 
@@ -982,12 +982,12 @@ function convertToDoubleEntry() {
     const depositCol = document.getElementById('depositColumn').value;
 
     if (!dateCol || !descCol) {
-        alert('날짜와 내용 컬럼은 필수 선택 항목입니다.');
+        alert(i18n.t('si.required_columns'));
         return;
     }
 
     if (!withdrawalCol && !depositCol) {
-        alert('지급 또는 입금 컬럼 중 최소 하나는 선택해야 합니다.');
+        alert(i18n.t('si.required_amount_col'));
         return;
     }
 
@@ -1056,12 +1056,12 @@ function convertToDoubleEntry() {
         hideNeoAnalyzing();
         showConversionResult(successCount, errorCount);
         if (limitReached) {
-            showNeoBubble(`📊 Free 플랜 월 ${FREE_MONTHLY_JOURNAL_LIMIT}건 한도에 도달해 ${successCount}건까지만 가져왔어요.<br>Pro로 업그레이드하면 나머지도 모두 가져올 수 있어요!`, 6000);
+            showNeoBubble(i18n.t('si.limit_reached').replace('{limit}', FREE_MONTHLY_JOURNAL_LIMIT).replace('{count}', successCount), 6000);
             showUpgradeModal();
         }
 
         // 네오 축하 메시지
-        if (!limitReached) showNeoBubble(`🎉 변환 완료!<br>${successCount}개의 분개가 생성되었어요!`, 5000);
+        if (!limitReached) showNeoBubble(i18n.t('si.convert_ok').replace('{count}', successCount), 5000);
 
         // 사용자 행동 추적
         trackUserAction('file_conversion');
@@ -1158,10 +1158,10 @@ function generateTestExcel() {
         // 파일 다운로드
         XLSX.writeFile(wb, 'test-accounting-data.xlsx');
 
-        showNeoBubble('📊 테스트용 Excel 파일이 다운로드되었어요!<br>이 파일로 업로드 테스트를 해보세요!', 4000);
+        showNeoBubble(i18n.t('si.sample_downloaded'), 4000);
 
     } catch (error) {
         console.error('Excel 파일 생성 오류:', error);
-        alert('Excel 파일 생성 중 오류가 발생했습니다.');
+        alert(i18n.t('si.excel_export_error'));
     }
 }

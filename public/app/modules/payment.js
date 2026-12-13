@@ -146,7 +146,7 @@ const SALES_OPEN = true;
 async function startCheckout(plan) {
     if (!SALES_OPEN || !_serverSalesEnabled) {
         closeUpgradeModal();
-        showNeoBubble('💎 Pro 이용권 판매를 준비하고 있어요.<br>곧 오픈할게요! 그동안 무료 플랜으로 이용해 주세요.', 5000);
+        showNeoBubble(i18n.t('pay.sales_soon'), 5000);
         return;
     }
     if (!currentUser) {
@@ -162,7 +162,7 @@ async function startCheckout(plan) {
     if (isPaddleReady()) {
         // Paddle이 설정된 경우: SDK 미로드 시 오류 표시 (Toss 자동 폴백 금지)
         if (!window.Paddle) {
-            showNeoBubble('결제 모듈을 불러오지 못했어요. 페이지를 새로고침 후 다시 시도해 주세요.', 4000);
+            showNeoBubble(i18n.t('pay.module_error'), 4000);
             return;
         }
         await _startPaddleCheckout(plan);
@@ -194,7 +194,7 @@ async function _startPaddleCheckout(plan) {
     } catch (err) {
         // 준비 실패 → fail-closed (Toss/계좌이체 자동 폴백 금지)
         console.error('[payment] 체크아웃 세션 오류:', err);
-        showNeoBubble('결제 정보를 불러오지 못했어요. 페이지를 새로고침 후 다시 시도해 주세요.', 4000);
+        showNeoBubble(i18n.t('pay.info_error'), 4000);
         return;
     }
 
@@ -228,7 +228,7 @@ async function _startPaddleCheckout(plan) {
     } catch (err) {
         // Paddle 활성 시 Toss/계좌이체 자동 폴백 차단 — 명시적 오류만 표시
         console.error('[payment] Paddle Checkout 오류:', err);
-        showNeoBubble('결제를 처리하지 못했어요. 잠시 후 다시 시도해 주세요.', 4000);
+        showNeoBubble(i18n.t('pay.process_error'), 4000);
     }
 }
 
@@ -238,7 +238,7 @@ function _onPaddleCheckoutCompleted(data) {
     if (window.Paddle) {
         try { Paddle.Checkout.close(); } catch { /* 무시 */ }
     }
-    showNeoBubble('🎉 결제가 완료됐어요! Pro 이용권이 적용되고 있어요. 잠시 후 새로고침해 주세요.', 7000);
+    showNeoBubble(i18n.t('pay.success'), 7000);
     // 3초 후 앱 메인으로 이동 (Firestore 반영 대기)
     setTimeout(() => {
         location.href = '/app/payment-success.html?source=paddle';
@@ -269,7 +269,7 @@ async function startBankTransfer(plan) {
     const btn = document.getElementById('checkoutProBtn');
     const originalText = btn?.innerHTML;
     try {
-        if (btn) { btn.disabled = true; btn.innerHTML = '<span style="opacity:0.7">처리 중...</span>'; }
+        if (btn) { btn.disabled = true; btn.innerHTML = `<span style="opacity:0.7">${i18n.t('pay.processing')}</span>`; }
         const idToken = await currentUser.getIdToken();
         const res = await fetch('/api/bank-create-order', {
             method: 'POST',
@@ -283,7 +283,7 @@ async function startBankTransfer(plan) {
         showBankTransferModal(data);
     } catch (err) {
         console.error('계좌이체 주문 오류:', err);
-        alert('결제 오류: ' + (err?.message || '알 수 없는 오류'));
+        alert(i18n.t('pay.error_alert') + (err?.message || i18n.t('pay.error_unknown')));
     } finally {
         if (btn) { btn.disabled = false; btn.innerHTML = originalText; }
     }
@@ -321,12 +321,12 @@ function showBankTransferModal(d) {
     document.body.appendChild(m);
     m.querySelectorAll('[data-copy]').forEach((b) => {
         b.onclick = async () => {
-            try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = '복사됨'; } catch { /* 무시 */ }
+            try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = i18n.t('pay.copied'); } catch { /* 무시 */ }
         };
     });
     m.querySelector('#bankDoneBtn').onclick = () => {
         m.remove();
-        showNeoBubble(`입금자명 <b>${esc(d.depositCode)}</b>로 입금해 주시면 확인 후 Pro를 적용해 드릴게요!`, 6000);
+        showNeoBubble(i18n.t('pay.bank_guide').replace('{code}', esc(d.depositCode)), 6000);
     };
 }
 
@@ -355,7 +355,7 @@ async function startCardCheckout(plan) {
     try {
         if (btn) {
             btn.disabled = true;
-            btn.innerHTML = '<span style="opacity:0.7">처리 중...</span>';
+            btn.innerHTML = `<span style="opacity:0.7">${i18n.t('pay.processing')}</span>`;
         }
 
         // 1) 서버에 주문 생성 (금액은 서버가 정함)
@@ -386,10 +386,10 @@ async function startCardCheckout(plan) {
         // 결제창이 열리면 페이지가 이동하므로 이후 코드는 보통 실행되지 않는다.
     } catch (err) {
         if (err && err.code === 'USER_CANCEL') {
-            showNeoBubble('결제를 취소했어요.', 2500);
+            showNeoBubble(i18n.t('pay.cancelled'), 2500);
         } else {
             console.error('결제 오류:', err);
-            alert('결제 오류: ' + (err?.message || '알 수 없는 오류'));
+            alert(i18n.t('pay.error_alert') + (err?.message || i18n.t('pay.error_unknown')));
         }
     } finally {
         if (btn) {
@@ -419,10 +419,10 @@ window.addEventListener('load', () => {
 // 호출: openCustomerPortal() — main.js 또는 설정 화면에서 호출
 async function openCustomerPortal() {
     if (!currentUser) {
-        showNeoBubble('구독 관리는 로그인 후 이용하실 수 있어요.', 3000);
+        showNeoBubble(i18n.t('pay.sub_login'), 3000);
         return;
     }
-    showNeoBubble('구독 관리 페이지를 불러오는 중이에요...', 2000);
+    showNeoBubble(i18n.t('pay.sub_loading'), 2000);
     try {
         const token = await currentUser.getIdToken();
         const res = await fetch('/api/paddle-portal', {
@@ -436,12 +436,12 @@ async function openCustomerPortal() {
         if (res.ok && data.url) {
             window.open(data.url, '_blank', 'noopener,noreferrer');
         } else if (data.error === 'no_paddle_customer') {
-            showNeoBubble('웹 구독 이력이 없어요. App Store 또는 Google Play 구독은 해당 스토어에서 관리해 주세요.', 5000);
+            showNeoBubble(i18n.t('pay.sub_none'), 5000);
         } else {
-            showNeoBubble('구독 관리 페이지를 열지 못했어요. 잠시 후 다시 시도해 주세요.', 4000);
+            showNeoBubble(i18n.t('pay.sub_error'), 4000);
         }
     } catch (e) {
         console.error('[openCustomerPortal]', e);
-        showNeoBubble('구독 관리 페이지를 열지 못했어요. 잠시 후 다시 시도해 주세요.', 4000);
+        showNeoBubble(i18n.t('pay.sub_error'), 4000);
     }
 }

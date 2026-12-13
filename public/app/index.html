@@ -349,8 +349,8 @@
                     <span id="userTier" onclick="showUpgradeModal()"></span>
                 </div>
                 <div class="v2-sb-user-actions">
-                    <button onclick="signOut()">로그아웃</button>
-                    <button onclick="deleteAccount()" class="del-btn">계정삭제</button>
+                    <button onclick="signOut()" data-i18n="sidebar.sign_out">로그아웃</button>
+                    <button onclick="deleteAccount()" class="del-btn" data-i18n="sidebar.delete_account">계정삭제</button>
                 </div>
             </div>
         </div>
@@ -371,23 +371,23 @@
     <nav class="v2-bottom-nav">
         <button class="v2-bn-item" onclick="v2Nav('dashboard', this)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
-            대시보드
+            <span data-i18n="v2.nav.dashboard">대시보드</span>
         </button>
         <button class="v2-bn-item active" onclick="v2Nav('smart-input', this)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20z"/><path d="M12 8v4l3 3"/></svg>
-            스마트입력
+            <span data-i18n="v2.nav.smart-input">스마트입력</span>
         </button>
         <button class="v2-bn-item" onclick="v2Nav('journal', this)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 10h16M4 14h8M4 18h8"/></svg>
-            장부
+            <span data-i18n="bn.journal">장부</span>
         </button>
         <button class="v2-bn-item" onclick="v2Nav('reports', this)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
-            보고서
+            <span data-i18n="bn.reports">보고서</span>
         </button>
         <button class="v2-bn-item" onclick="v2Nav('settings', this)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-            설정
+            <span data-i18n="v2.nav.settings">설정</span>
         </button>
     </nav>
 
@@ -397,8 +397,9 @@
                 background:rgba(6,182,212,0.1); border-bottom:1px solid rgba(6,182,212,0.2);
                 padding:10px 20px; font-size:13px; color:rgba(255,255,255,0.8);
                 position:sticky; top:0; z-index:100; backdrop-filter:blur(8px);">
-        <span>지금 입력한 데이터는 이 기기에만 저장돼요.</span>
+        <span data-i18n="save.nudge_text">지금 입력한 데이터는 이 기기에만 저장돼요.</span>
         <button onclick="openLoginModal()"
+                data-i18n="save.nudge_btn"
                 style="background:var(--neo-cyan); border:none; border-radius:99px;
                        padding:5px 14px; color:var(--neo-navy); font-size:12px; font-weight:700;
                        cursor:pointer; font-family:inherit; white-space:nowrap;">
@@ -415,9 +416,9 @@
 
             <h1 onclick="goToHome()" style="cursor:pointer; transition:color 0.3s ease;" onmouseover="this.style.color='#6366f1'" onmouseout="this.style.color='inherit'">
                 <img src="neo-character.png?v=2" alt="Neo">
-                네오젠
+                <span data-i18n="app.title">네오젠</span>
             </h1>
-            <p>스마트 AI 부기 어시스턴트</p>
+            <p data-i18n="app.subtitle">스마트 AI 부기 어시스턴트</p>
             <div class="intro-section" style="margin: 20px 0; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 10px; backdrop-filter: blur(10px);">
                 <p data-i18n="intro.description" style="font-size: 1.1em; margin-bottom: 10px; color: rgba(255,255,255,0.9);">기관·학회·기업·개인의 투명한 재무관리 솔루션</p>
                 <p data-i18n="intro.features" style="font-size: 0.95em; color: rgba(255,255,255,0.8);">🎯 AI 자동분류 | 📈 실시간 투명성 | 🌐 ESG 리포팅 | 🔒 데이터 보안</p>
@@ -427,16 +428,16 @@
 
         <nav class="nav-tabs">
             <button class="tab-btn active" onclick="showTab('smart-input', this)" data-i18n="nav.smart_input">🤖 스마트입력</button>
-            <button class="tab-btn" onclick="showTab('file-import', this)" style="background: var(--accent-gradient); color: white; font-weight: 600;">📂 파일가져오기</button>
+            <button class="tab-btn" onclick="showTab('file-import', this)" style="background: var(--accent-gradient); color: white; font-weight: 600;" data-i18n="nav.file_import">📂 파일가져오기</button>
             <button class="tab-btn" onclick="showTab('dashboard', this)" data-i18n="nav.dashboard">대시보드</button>
             <button class="tab-btn" onclick="showTab('accounts', this)" data-i18n="nav.accounts">계정과목</button>
             <button class="tab-btn" onclick="showTab('journal', this)" data-i18n="nav.journal">분개장</button>
             <button class="tab-btn" onclick="showTab('ledger', this)" data-i18n="nav.ledger">원장</button>
             <button class="tab-btn" onclick="showTab('reports', this)" data-i18n="nav.reports">재무제표</button>
             <button class="tab-btn" onclick="showTab('annual-report', this)" data-i18n="nav.annual_report">🌐 연말공시</button>
-            <button class="tab-btn" onclick="showComingSoon('tutorial')">📚 회계배우기 <span style="font-size: 10px; background: #ff6b6b; color: white; padding: 2px 6px; border-radius: 10px; margin-left: 5px;">SOON</span></button>
-            <button class="tab-btn" onclick="showTab('faq', this)">💬 FAQ & 지원</button>
-            <button class="tab-btn" onclick="showTab('settings', this)">⚙️ 설정</button>
+            <button class="tab-btn" onclick="showComingSoon('tutorial')"><span data-i18n="nav.tutorial">📚 회계배우기</span> <span style="font-size: 10px; background: #ff6b6b; color: white; padding: 2px 6px; border-radius: 10px; margin-left: 5px;">SOON</span></button>
+            <button class="tab-btn" onclick="showTab('faq', this)" data-i18n="nav.faq_support">💬 FAQ & 지원</button>
+            <button class="tab-btn" onclick="showTab('settings', this)" data-i18n="nav.settings_btn">⚙️ 설정</button>
         </nav>
 
         <!-- Tab placeholder divs (content loaded dynamically via fetch) -->
@@ -461,13 +462,14 @@
         <div class="v2-neo-panel-head">
             <img src="neo-character.png?v=2" alt="Neo AI">
             <div>
-                <h6>네오에게 물어보세요</h6>
-                <small>회계 질문은 언제든지</small>
+                <h6 data-i18n="neo.panel_title">네오에게 물어보세요</h6>
+                <small data-i18n="neo.panel_subtitle">회계 질문은 언제든지</small>
             </div>
             <button class="v2-neo-panel-close" onclick="toggleNeoPanel()">✕</button>
         </div>
         <div class="v2-neo-panel-body">
             <input type="text" id="neoSearchInput" placeholder="예: 복식부기란 무엇인가요?"
+                   data-i18n-placeholder="neo.panel_placeholder"
                    onkeypress="handleNeoSearch(event)">
             <div id="neoSearchResult" style="display:none;"></div>
         </div>
@@ -523,46 +525,46 @@
     <div id="journalModal" class="modal">
         <div class="modal-content">
             <div class="modal-header">
-                <h3>분개 작성</h3>
+                <h3 data-i18n="journal.modal_title">분개 작성</h3>
                 <span class="close" onclick="closeJournalModal()">&times;</span>
             </div>
             <form id="journalForm" onsubmit="addJournalEntry(event)">
                 <div class="form-group">
-                    <label for="journalDate">날짜</label>
+                    <label for="journalDate" data-i18n="journal.date">날짜</label>
                     <input type="date" id="journalDate" required>
                 </div>
                 <div class="form-group">
-                    <label for="journalDescription">적요</label>
+                    <label for="journalDescription" data-i18n="journal.description">적요</label>
                     <input type="text" id="journalDescription" required>
                 </div>
 
                 <div class="journal-entries-form">
-                    <h4>분개 내역</h4>
+                    <h4 data-i18n="journal.entries_label">분개 내역</h4>
                     <div id="journalEntries">
                         <div class="journal-entry-row">
                             <select class="debit-account" required>
-                                <option value="">차변 계정 선택</option>
+                                <option value="" data-i18n="journal.debit_select">차변 계정 선택</option>
                             </select>
-                            <input type="number" class="debit-amount" placeholder="차변 금액" min="0" step="1">
+                            <input type="number" class="debit-amount" placeholder="차변 금액" data-i18n-placeholder="journal.debit_placeholder" min="0" step="1">
                             <select class="credit-account" required>
-                                <option value="">대변 계정 선택</option>
+                                <option value="" data-i18n="journal.credit_select">대변 계정 선택</option>
                             </select>
-                            <input type="number" class="credit-amount" placeholder="대변 금액" min="0" step="1">
-                            <button type="button" class="btn btn-small" onclick="removeJournalEntry(this)">삭제</button>
+                            <input type="number" class="credit-amount" placeholder="대변 금액" data-i18n-placeholder="journal.credit_placeholder" min="0" step="1">
+                            <button type="button" class="btn btn-small" data-i18n="journal.delete" onclick="removeJournalEntry(this)">삭제</button>
                         </div>
                     </div>
-                    <button type="button" class="btn btn-secondary" onclick="addJournalEntryRow()">+ 분개 추가</button>
+                    <button type="button" class="btn btn-secondary" data-i18n="journal.add_row" onclick="addJournalEntryRow()">+ 분개 추가</button>
                 </div>
 
                 <div class="balance-check">
-                    <span>차변 합계: <span id="debitTotal">₩ 0</span></span>
-                    <span>대변 합계: <span id="creditTotal">₩ 0</span></span>
+                    <span><span data-i18n="journal.debit_total">차변 합계:</span> <span id="debitTotal">₩ 0</span></span>
+                    <span><span data-i18n="journal.credit_total">대변 합계:</span> <span id="creditTotal">₩ 0</span></span>
                     <span id="balanceStatus"></span>
                 </div>
 
                 <div class="form-actions">
-                    <button type="button" class="btn btn-secondary" onclick="closeJournalModal()">취소</button>
-                    <button type="submit" class="btn btn-primary">저장</button>
+                    <button type="button" class="btn btn-secondary" data-i18n="common.cancel" onclick="closeJournalModal()">취소</button>
+                    <button type="submit" class="btn btn-primary" data-i18n="button.save">저장</button>
                 </div>
             </form>
         </div>
@@ -572,35 +574,35 @@
     <div id="editJournalModal" class="modal">
         <div class="modal-content">
             <div class="modal-header">
-                <h3>분개 수정</h3>
+                <h3 data-i18n="journal.edit_modal_title">분개 수정</h3>
                 <span class="close" onclick="closeEditJournalModal()">&times;</span>
             </div>
             <form id="editJournalForm" onsubmit="saveJournalEdit(event)">
                 <div class="form-group">
-                    <label for="editJournalDate">날짜</label>
+                    <label for="editJournalDate" data-i18n="journal.date">날짜</label>
                     <input type="date" id="editJournalDate" required>
                 </div>
                 <div class="form-group">
-                    <label for="editJournalDescription">적요</label>
+                    <label for="editJournalDescription" data-i18n="journal.description">적요</label>
                     <input type="text" id="editJournalDescription" required>
                 </div>
 
                 <div class="journal-entries-form">
-                    <h4>분개 내역 수정</h4>
+                    <h4 data-i18n="journal.entries_edit_label">분개 내역 수정</h4>
                     <div id="editJournalEntries">
                         <!-- 동적으로 생성됨 -->
                     </div>
                 </div>
 
                 <div class="balance-check">
-                    <span>차변 합계: <span id="editDebitTotal">₩ 0</span></span>
-                    <span>대변 합계: <span id="editCreditTotal">₩ 0</span></span>
+                    <span><span data-i18n="journal.debit_total">차변 합계:</span> <span id="editDebitTotal">₩ 0</span></span>
+                    <span><span data-i18n="journal.credit_total">대변 합계:</span> <span id="editCreditTotal">₩ 0</span></span>
                     <span id="editBalanceStatus"></span>
                 </div>
 
                 <div class="form-actions">
-                    <button type="button" class="btn btn-secondary" onclick="closeEditJournalModal()">취소</button>
-                    <button type="submit" class="btn btn-primary">수정 저장</button>
+                    <button type="button" class="btn btn-secondary" data-i18n="common.cancel" onclick="closeEditJournalModal()">취소</button>
+                    <button type="submit" class="btn btn-primary" data-i18n="journal.save_edit">수정 저장</button>
                 </div>
             </form>
         </div>
@@ -782,6 +784,10 @@
                     el.innerHTML = html;
                     _loadedTabs[tabName] = true;
                     if (typeof i18n !== 'undefined') i18n.translatePage();
+                    // 설정 탭 로드 시 유저 정보 채우기
+                    if (tabName === 'settings' && typeof currentUser !== 'undefined' && currentUser) {
+                        updateSettingsInfo(currentUser);
+                    }
                 })
                 .catch(function(err) {
                     console.warn('[loadTab] ' + err.message);

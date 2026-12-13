@@ -123,7 +123,7 @@ function generateAnnualReport() {
     const reportCurrency = document.getElementById('reportCurrency').value;
 
     if (!orgName) {
-        alert('기관/단체/학회명을 입력해주세요.');
+        alert(i18n.t('ar.required_org'));
         return;
     }
 
@@ -839,7 +839,7 @@ function showAnnualPreview(htmlContent) {
 function downloadAnnualHTML() {
     if (!requirePremium('연말공시 다운로드')) return;
     if (!window.generatedAnnualHTML) {
-        alert('먼저 공시 페이지를 생성해주세요.');
+        alert(i18n.t('ar.no_page'));
         return;
     }
 
@@ -858,18 +858,18 @@ function downloadAnnualHTML() {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
 
-    alert('HTML 파일이 다운로드되었습니다!\n\n학회 홈페이지에 업로드하시면 됩니다.');
+    alert(i18n.t('ar.download_ok'));
 }
 
 // HTML 복사
 function copyAnnualHTML() {
     if (!window.generatedAnnualHTML) {
-        alert('먼저 공시 페이지를 생성해주세요.');
+        alert(i18n.t('ar.no_page'));
         return;
     }
 
     navigator.clipboard.writeText(window.generatedAnnualHTML).then(() => {
-        alert('HTML 코드가 클립보드에 복사되었습니다!\n\n홈페이지 편집기에 붙여넣기 하시면 됩니다.');
+        alert(i18n.t('ar.copy_ok'));
     }).catch(() => {
         // 클립보드 API가 지원되지 않는 경우
         const textArea = document.createElement('textarea');
@@ -878,14 +878,14 @@ function copyAnnualHTML() {
         textArea.select();
         document.execCommand('copy');
         document.body.removeChild(textArea);
-        alert('HTML 코드가 복사되었습니다!');
+        alert(i18n.t('ar.copy_ok_short'));
     });
 }
 
 // 새창에서 보기
 function openPreviewWindow() {
     if (!window.generatedAnnualHTML) {
-        alert('먼저 공시 페이지를 생성해주세요.');
+        alert(i18n.t('ar.no_page'));
         return;
     }
 
@@ -904,7 +904,7 @@ function updateAnnualReportData() {
             // 자동으로 새 데이터로 연말공시 재생성
             setTimeout(() => {
                 generateAnnualReport();
-                showNeoBubble('📄 연말공시도 최신 데이터로 업데이트되었어요!', 2000);
+                showNeoBubble(i18n.t('ar.data_updated'), 2000);
             }, 500);
         }
     }

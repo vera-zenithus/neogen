@@ -43,10 +43,10 @@ function generateBalanceSheet() {
 
     let html = `
         <div class="financial-statement">
-            <div class="statement-header">대차대조표</div>
+            <div class="statement-header">${i18n.t('stmt.balance_sheet')}</div>
             <div class="statement-body">
                 <div class="statement-section">
-                    <h4>자산</h4>
+                    <h4>${i18n.t('stmt.assets')}</h4>
     `;
 
     let totalAssets = 0;
@@ -62,13 +62,13 @@ function generateBalanceSheet() {
 
     html += `
                     <div class="statement-item statement-total">
-                        <span>자산 총계</span>
+                        <span>${i18n.t('stmt.assets_total')}</span>
                         <span>${formatCurrency(totalAssets)}</span>
                     </div>
                 </div>
 
                 <div class="statement-section">
-                    <h4>부채</h4>
+                    <h4>${i18n.t('stmt.liabilities')}</h4>
     `;
 
     let totalLiabilities = 0;
@@ -84,13 +84,13 @@ function generateBalanceSheet() {
 
     html += `
                     <div class="statement-item statement-total">
-                        <span>부채 총계</span>
+                        <span>${i18n.t('stmt.liabilities_total')}</span>
                         <span>${formatCurrency(totalLiabilities)}</span>
                     </div>
                 </div>
 
                 <div class="statement-section">
-                    <h4>자본</h4>
+                    <h4>${i18n.t('stmt.equity')}</h4>
     `;
 
     let totalEquity = 0;
@@ -106,7 +106,7 @@ function generateBalanceSheet() {
 
     if (netIncome !== 0) {
         html += `<div class="statement-item">
-            <span>당기순이익</span>
+            <span>${i18n.t('stmt.net_income')}</span>
             <span>${formatCurrency(netIncome)}</span>
         </div>`;
         totalEquity += netIncome;
@@ -114,7 +114,7 @@ function generateBalanceSheet() {
 
     html += `
                     <div class="statement-item statement-total">
-                        <span>자본 총계</span>
+                        <span>${i18n.t('stmt.equity_total')}</span>
                         <span>${formatCurrency(totalEquity)}</span>
                     </div>
                 </div>
@@ -141,10 +141,10 @@ function generateIncomeStatement() {
 
     let html = `
         <div class="financial-statement">
-            <div class="statement-header">손익계산서</div>
+            <div class="statement-header">${i18n.t('stmt.income_statement')}</div>
             <div class="statement-body">
                 <div class="statement-section">
-                    <h4>수익</h4>
+                    <h4>${i18n.t('stmt.revenue')}</h4>
     `;
 
     let totalRevenue = 0;
@@ -160,13 +160,13 @@ function generateIncomeStatement() {
 
     html += `
                     <div class="statement-item statement-total">
-                        <span>수익 총계</span>
+                        <span>${i18n.t('stmt.revenue_total')}</span>
                         <span>${formatCurrency(totalRevenue)}</span>
                     </div>
                 </div>
 
                 <div class="statement-section">
-                    <h4>비용</h4>
+                    <h4>${i18n.t('stmt.expenses')}</h4>
     `;
 
     let totalExpenses = 0;
@@ -182,14 +182,14 @@ function generateIncomeStatement() {
 
     html += `
                     <div class="statement-item statement-total">
-                        <span>비용 총계</span>
+                        <span>${i18n.t('stmt.expenses_total')}</span>
                         <span>${formatCurrency(totalExpenses)}</span>
                     </div>
                 </div>
 
                 <div class="statement-section">
                     <div class="statement-item statement-total">
-                        <span>당기순이익</span>
+                        <span>${i18n.t('stmt.net_income')}</span>
                         <span>${formatCurrency(totalRevenue - totalExpenses)}</span>
                     </div>
                 </div>
@@ -224,23 +224,23 @@ function generateKeyMetrics() {
 
     let html = `
         <div class="metric-item">
-            <span>총 자산</span>
+            <span>${i18n.t('reports.metric_assets')}</span>
             <span class="metric-value">${formatCurrency(totalAssets)}</span>
         </div>
         <div class="metric-item">
-            <span>순자산 (자본)</span>
+            <span>${i18n.t('reports.metric_net_assets')}</span>
             <span class="metric-value metric-${totalEquity + netIncome >= 0 ? 'positive' : 'negative'}">${formatCurrency(totalEquity + netIncome)}</span>
         </div>
         <div class="metric-item">
-            <span>당기순이익</span>
+            <span>${i18n.t('reports.metric_net_income')}</span>
             <span class="metric-value metric-${netIncome >= 0 ? 'positive' : 'negative'}">${formatCurrency(netIncome)}</span>
         </div>
         <div class="metric-item">
-            <span>유동비율</span>
+            <span>${i18n.t('reports.metric_current_ratio')}</span>
             <span class="metric-value">${currentRatio.toFixed(2)}</span>
         </div>
         <div class="metric-item">
-            <span>순이익률</span>
+            <span>${i18n.t('reports.metric_profit_margin')}</span>
             <span class="metric-value metric-${profitMargin >= 0 ? 'positive' : 'negative'}">${profitMargin.toFixed(1)}%</span>
         </div>
     `;
@@ -259,20 +259,20 @@ function generateMonthlyStatus() {
 
     let html = `
         <div class="metric-item">
-            <span>총 수익</span>
+            <span>${i18n.t('reports.metric_revenue')}</span>
             <span class="metric-value metric-positive">${formatCurrency(totalRevenue)}</span>
         </div>
         <div class="metric-item">
-            <span>총 비용</span>
+            <span>${i18n.t('reports.metric_expenses')}</span>
             <span class="metric-value metric-negative">${formatCurrency(totalExpenses)}</span>
         </div>
         <div class="metric-item">
-            <span>순수지</span>
+            <span>${i18n.t('reports.metric_net_balance')}</span>
             <span class="metric-value metric-${netIncome >= 0 ? 'positive' : 'negative'}">${formatCurrency(netIncome)}</span>
         </div>
         <div class="metric-item">
-            <span>수익성</span>
-            <span class="metric-value">${netIncome >= 0 ? '흑자 운영' : '적자 운영'}</span>
+            <span>${i18n.t('reports.metric_profitability')}</span>
+            <span class="metric-value">${netIncome >= 0 ? i18n.t('reports.surplus') : i18n.t('reports.deficit')}</span>
         </div>
     `;
 
@@ -280,7 +280,7 @@ function generateMonthlyStatus() {
         const lastTransactionDate = journalEntries[journalEntries.length - 1].date;
         html += `
             <div class="metric-item">
-                <span>최근 거래일</span>
+                <span>${i18n.t('reports.last_txn_date')}</span>
                 <span class="metric-value">${lastTransactionDate}</span>
             </div>
         `;
@@ -364,11 +364,11 @@ async function exportToPDF() {
 
         // PDF 다운로드
         doc.save('zenithus-accounting-report.pdf');
-        alert('PDF 파일이 다운로드되었습니다!');
+        alert(i18n.t('reports.pdf_ok'));
 
     } catch (error) {
         console.error('PDF 생성 오류:', error);
-        alert('PDF 생성 중 오류가 발생했습니다.');
+        alert(i18n.t('reports.pdf_error'));
     }
 }
 
@@ -435,11 +435,11 @@ function exportToExcel() {
 
         // 엑셀 파일 다운로드
         XLSX.writeFile(wb, 'zenithus-accounting-data.xlsx');
-        alert('엑셀 파일이 다운로드되었습니다!');
+        alert(i18n.t('reports.excel_ok'));
 
     } catch (error) {
         console.error('엑셀 생성 오류:', error);
-        alert('엑셀 생성 중 오류가 발생했습니다.');
+        alert(i18n.t('reports.excel_error'));
     }
 }
 
@@ -492,3 +492,5 @@ function printReports() {
     printWindow.focus();
     printWindow.print();
 }
+
+// 언어 변경 리스너는 main.js 마스터 리스너에서 처리

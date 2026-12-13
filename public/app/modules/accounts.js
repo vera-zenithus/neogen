@@ -31,14 +31,12 @@ function renderAccounts() {
         })));
 
         if (categoryAccounts.length === 0) {
-            container.innerHTML = '<p class="no-data">계정이 없습니다.</p>';
+            container.innerHTML = `<p class="no-data">${i18n.t('accounts.no_accounts')}</p>`;
             return;
         }
 
         let html = '';
         categoryAccounts.forEach(account => {
-            // 현재 언어에 따라 계정명 선택 (한국어 페이지는 항상 한국어)
-            const currentLang = 'ko';
             const accountName = account.name;
 
             html += `
@@ -79,7 +77,7 @@ function addAccount(event) {
 
     // 중복 코드 검사
     if (accounts.find(acc => acc.code === code)) {
-        alert('이미 존재하는 계정코드입니다.');
+        alert(i18n.t('accounts.duplicate_code'));
         return;
     }
 
@@ -96,7 +94,7 @@ function addAccount(event) {
     updateJournalAccountSelects();
     closeAccountModal();
 
-    alert('계정이 추가되었습니다.');
+    alert(i18n.t('accounts.added_ok'));
 }
 
 // 계정 잔액 업데이트

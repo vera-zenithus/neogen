@@ -6,8 +6,8 @@
             <button class="btn btn-primary" onclick="exportToExcel()" data-i18n="reports.export_excel">엑셀 다운로드</button>
             <button class="btn btn-secondary" onclick="printReports()" data-i18n="reports.print">인쇄</button>
             <button class="btn btn-secondary" onclick="loadTestData()" data-i18n="reports.test_data">테스트 데이터</button>
-            <button class="btn btn-warning" onclick="downloadBackup()" title="데이터 백업">백업</button>
-            <button class="btn btn-danger" onclick="resetAllData(); console.log('초기화 버튼 클릭됨');" title="모든 데이터 초기화">초기화</button>
+            <button class="btn btn-warning" onclick="downloadBackup()" data-i18n="reports.backup">백업</button>
+            <button class="btn btn-danger" onclick="resetAllData(); console.log('초기화 버튼 클릭됨');" data-i18n="reports.reset">초기화</button>
         </div>
 
         <!-- 보고서 완료 후 광고 (젠 전략 4번) -->
@@ -23,7 +23,7 @@
                  (adsbygoogle = window.adsbygoogle || []).push({});
             </script>
             -->
-            <div class="dev-ad-note" style="padding: 25px; color: #495057; border: 2px dashed #dee2e6; border-radius: 6px;">
+            <div class="dev-ad-note" style="padding: 25px; color: #495057; border: 2px dashed #dee2e6; border-radius: 6px;" data-i18n="reports.ads_area">
                 광고 영역
             </div>
         </div>
@@ -32,33 +32,33 @@
 
 <div class="reports-grid">
     <div class="card">
-        <h3>대차대조표</h3>
+        <h3 data-i18n="reports.balance_sheet_title">대차대조표</h3>
         <div id="balanceSheet"></div>
     </div>
 
     <div class="card">
-        <h3>손익계산서</h3>
+        <h3 data-i18n="reports.income_title">손익계산서</h3>
         <div id="incomeStatement"></div>
     </div>
 </div>
 
 <!-- 학회용 추가 리포트 -->
 <div class="card">
-    <h3>재무 요약 리포트</h3>
+    <h3 data-i18n="reports.summary_title">재무 요약 리포트</h3>
     <div id="societyReport">
         <div class="report-summary">
             <div class="summary-section">
-                <h4>주요 재무 지표</h4>
+                <h4 data-i18n="reports.key_metrics">주요 재무 지표</h4>
                 <div id="keyMetrics"></div>
             </div>
             <div class="summary-section">
-                <h4>월별 수지 현황</h4>
+                <h4 data-i18n="reports.monthly_status">월별 수지 현황</h4>
                 <div id="monthlyStatus"></div>
             </div>
             <div class="summary-section">
-                <h4>예산 대비 실적 (향후 기능)</h4>
+                <h4 data-i18n="reports.budget_comparison">예산 대비 실적 (향후 기능)</h4>
                 <div id="budgetComparison">
-                    <p class="no-data">예산 설정 기능을 준비 중입니다.</p>
+                    <p class="no-data" data-i18n="reports.budget_pending">예산 설정 기능을 준비 중입니다.</p>
                 </div>
             </div>
         </div>

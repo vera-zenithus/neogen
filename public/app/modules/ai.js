@@ -37,7 +37,7 @@ function updateAIPerformance(wasCorrect, confidence, userCorrected = false) {
     // 성능 기반 네오 메시지
     if (window.aiPerformance.totalClassifications % 10 === 0) {
         const accuracy = (window.aiPerformance.correctClassifications / window.aiPerformance.totalClassifications * 100).toFixed(1);
-        showNeoBubble(`🎯 AI 정확도: ${accuracy}%<br>계속 학습하고 있어요!`, 3000);
+        showNeoBubble(i18n.t('ai.accuracy').replace('{pct}', accuracy), 3000);
     }
 }
 

@@ -4,7 +4,7 @@
 function updateLedgerSelect() {
     const select = document.getElementById('ledgerAccountSelect');
     if (!select) return;
-    select.innerHTML = '<option value="">계정을 선택하세요</option>';
+    select.innerHTML = `<option value="">${i18n.t('ledger.select_placeholder')}</option>`;
 
     accounts.forEach(account => {
         const option = document.createElement('option');
@@ -20,7 +20,7 @@ function showLedger() {
     const ledgerContent = document.getElementById('ledgerContent');
 
     if (!accountCode) {
-        ledgerContent.innerHTML = '<p class="no-data">계정을 선택해주세요.</p>';
+        ledgerContent.innerHTML = `<p class="no-data">${i18n.t('ledger.select_prompt')}</p>`;
         return;
     }
 
@@ -62,7 +62,7 @@ function showLedger() {
     console.log(`📝 ${accountCode} 계정의 총 거래 수: ${accountEntries.length}`);
 
     if (accountEntries.length === 0) {
-        ledgerContent.innerHTML = '<p class="no-data">거래 내역이 없습니다.</p>';
+        ledgerContent.innerHTML = `<p class="no-data">${i18n.t('ledger.no_entries')}</p>`;
         return;
     }
 
@@ -70,16 +70,16 @@ function showLedger() {
     let balance = 0;
     let html = `
         <div class="ledger-header">
-            <h4>${account.code} ${account.name} 원장</h4>
+            <h4>${account.code} ${account.name} ${i18n.t('ledger.suffix')}</h4>
         </div>
         <table>
             <thead>
                 <tr>
-                    <th>날짜</th>
-                    <th>적요</th>
-                    <th>차변</th>
-                    <th>대변</th>
-                    <th>잔액</th>
+                    <th>${i18n.t('ledger.table_date')}</th>
+                    <th>${i18n.t('ledger.table_desc')}</th>
+                    <th>${i18n.t('ledger.table_debit')}</th>
+                    <th>${i18n.t('ledger.table_credit')}</th>
+                    <th>${i18n.t('ledger.table_balance')}</th>
                 </tr>
             </thead>
             <tbody>
@@ -106,3 +106,5 @@ function showLedger() {
     html += '</tbody></table>';
     ledgerContent.innerHTML = html;
 }
+
+// 언어 변경 리스너는 main.js 마스터 리스너에서 처리

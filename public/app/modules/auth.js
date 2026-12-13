@@ -88,6 +88,16 @@ function closeLoginModal() {
     if (modal) modal.style.display = 'none';
 }
 
+// ── 설정 탭 유저 정보 업데이트 ──────────────────────────────
+function updateSettingsInfo(user) {
+    const nameEl  = document.getElementById('settingsUserName');
+    const emailEl = document.getElementById('settingsUserEmail');
+    const photoEl = document.getElementById('settingsUserPhoto');
+    if (nameEl)  nameEl.textContent  = user.displayName || user.email;
+    if (emailEl) emailEl.textContent = user.email;
+    if (photoEl) photoEl.src         = user.photoURL || 'neo-character.png';
+}
+
 // ── 로그인 후 처리 ──────────────────────────────
 async function onUserLoggedIn(user) {
     closeLoginModal();
@@ -100,6 +110,9 @@ async function onUserLoggedIn(user) {
     if (userNameEl)  userNameEl.textContent  = user.displayName || user.email;
     if (userPhotoEl) userPhotoEl.src          = user.photoURL || 'neo-character.png';
     if (userTierEl)  userTierEl.textContent   = '🌱 Free';
+
+    // 설정 탭 유저 정보 업데이트
+    updateSettingsInfo(user);
 
     // Firestore에서 유저 플랜 확인
     await checkUserPlan(user.uid);

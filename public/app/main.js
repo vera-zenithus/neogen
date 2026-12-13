@@ -75,6 +75,18 @@ function setupEventListeners() {
             updateJournalBalance();
         }
     });
+
+    // 언어 변경 시 전체 UI 재렌더링 (단일 마스터 리스너 — 모듈별 개별 리스너 없음)
+    document.addEventListener('languageChanged', () => {
+        renderDashboard();
+        renderAccounts();
+        renderJournalEntries();
+        renderRecentTransactions();
+        updateJournalAccountSelects();
+        updateLedgerSelect();
+        showLedger();
+        generateReports();
+    });
 }
 
 // 탭 전환 함수
@@ -221,7 +233,7 @@ function updateAllPages() {
 
     } catch (error) {
         console.error('❌ updateAllPages 오류:', error);
-        alert('페이지 업데이트 중 오류가 발생했습니다: ' + error.message);
+        alert(i18n.t('main.update_error') + error.message);
     }
 }
 
@@ -238,7 +250,7 @@ function validateDataConsistency() {
 
     if (Math.abs(balanceSheetDifference) > 0.01) {
         console.warn('⚠️ 대차대조표 불균형 감지:', balanceSheetDifference);
-        showNeoBubble('⚠️ 데이터 불일치가 감지되었어요. 확인이 필요합니다!', 3000);
+        showNeoBubble(i18n.t('main.data_mismatch'), 3000);
         return false;
     }
 
@@ -262,7 +274,7 @@ function autoSaveAndSync() {
 
     // 네오에게 저장 완료 알림
     if (Math.random() < 0.3) { // 30% 확률로 저장 알림
-        showNeoBubble('💾 데이터가 안전하게 저장되었어요!', 1500);
+        showNeoBubble(i18n.t('main.data_saved'), 1500);
     }
 }
 
@@ -270,21 +282,10 @@ function autoSaveAndSync() {
 function resetAllData() {
     console.log('🔄 스마트 초기화 함수 호출됨');
 
-    const confirmMessage = `⚠️ 입력된 거래 데이터를 초기화하시겠습니까?
-
-다음 데이터가 삭제됩니다:
-• 모든 분개 내역 (거래 기록)
-• 계정별 잔액 (0원으로 리셋)
-• 학습된 AI 패턴
-• AI 성능 데이터
-
-✅ 계정과목 구조는 그대로 유지됩니다!
-이 작업은 되돌릴 수 없습니다!`;
-
-    if (confirm(confirmMessage)) {
+    if (confirm(i18n.t('main.reset_confirm1'))) {
         console.log('✅ 첫 번째 확인 완료');
 
-        const secondConfirm = confirm('정말로 모든 데이터를 삭제하시겠습니까?\n마지막 확인입니다!');
+        const secondConfirm = confirm(i18n.t('main.reset_confirm2'));
 
         if (secondConfirm) {
             console.log('✅ 두 번째 확인 완료, 초기화 시작...');
@@ -345,7 +346,7 @@ function resetAllData() {
 
             } catch (error) {
                 console.error('❌ 초기화 중 오류 발생:', error);
-                alert('초기화 중 오류가 발생했습니다: ' + error.message);
+                alert(i18n.t('main.reset_error') + error.message);
             }
         } else {
             console.log('❌ 두 번째 확인 취소됨');
@@ -443,11 +444,11 @@ function downloadBackup() {
         const fileName = `neogen_backup_${new Date().toISOString().split('T')[0]}.xlsx`;
         XLSX.writeFile(wb, fileName);
 
-        showNeoBubble('💾 엑셀 백업 파일이 다운로드되었습니다!', 2000);
+        showNeoBubble(i18n.t('main.backup_ok'), 2000);
 
     } catch (error) {
         console.error('백업 생성 오류:', error);
-        alert('백업 파일 생성 중 오류가 발생했습니다.');
+        alert(i18n.t('main.backup_error'));
     }
 }
 
@@ -469,7 +470,7 @@ function clearAllDisplays() {
     // 최근 거래 초기화
     const recentTransactions = document.getElementById('recentTransactions');
     if (recentTransactions) {
-        recentTransactions.innerHTML = '<p class="no-data">아직 거래가 없습니다.</p>';
+        recentTransactions.innerHTML = `<p class="no-data">${i18n.t('journal.no_transactions')}</p>`;
     }
 
     // 계정 관리 초기화
@@ -477,20 +478,20 @@ function clearAllDisplays() {
     accountCategories.forEach(categoryId => {
         const container = document.getElementById(categoryId);
         if (container) {
-            container.innerHTML = '<p class="no-data">계정이 없습니다.</p>';
+            container.innerHTML = `<p class="no-data">${i18n.t('accounts.no_accounts')}</p>`;
         }
     });
 
     // 분개장 초기화
     const journalTableBody = document.getElementById('journalTableBody');
     if (journalTableBody) {
-        journalTableBody.innerHTML = '<tr><td colspan="6" class="no-data">아직 분개 내역이 없습니다.</td></tr>';
+        journalTableBody.innerHTML = `<tr><td colspan="6" class="no-data">${i18n.t('journal.no_entries')}</td></tr>`;
     }
 
     // 총계정원장 초기화
     const ledgerContent = document.getElementById('ledgerContent');
     if (ledgerContent) {
-        ledgerContent.innerHTML = '<p class="no-data">계정을 선택해주세요.</p>';
+        ledgerContent.innerHTML = `<p class="no-data">${i18n.t('ledger.select_prompt')}</p>`;
     }
 
     // 재무제표 초기화
@@ -501,9 +502,9 @@ function clearAllDisplays() {
     if (balanceSheet) {
         balanceSheet.innerHTML = `
             <div class="financial-statement">
-                <div class="statement-header">대차대조표</div>
+                <div class="statement-header">${i18n.t('stmt.balance_sheet')}</div>
                 <div class="statement-body">
-                    <p class="no-data">아직 데이터가 없습니다.</p>
+                    <p class="no-data">${i18n.t('stmt.no_data')}</p>
                 </div>
             </div>
         `;
@@ -512,9 +513,9 @@ function clearAllDisplays() {
     if (incomeStatement) {
         incomeStatement.innerHTML = `
             <div class="financial-statement">
-                <div class="statement-header">손익계산서</div>
+                <div class="statement-header">${i18n.t('stmt.income_statement')}</div>
                 <div class="statement-body">
-                    <p class="no-data">아직 데이터가 없습니다.</p>
+                    <p class="no-data">${i18n.t('stmt.no_data')}</p>
                 </div>
             </div>
         `;
@@ -523,9 +524,9 @@ function clearAllDisplays() {
     if (societyReport) {
         societyReport.innerHTML = `
             <div class="financial-statement">
-                <div class="statement-header">단체 보고서</div>
+                <div class="statement-header">${i18n.t('stmt.society_title')}</div>
                 <div class="statement-body">
-                    <p class="no-data">아직 데이터가 없습니다.</p>
+                    <p class="no-data">${i18n.t('stmt.no_data')}</p>
                 </div>
             </div>
         `;
@@ -534,7 +535,7 @@ function clearAllDisplays() {
     // 학습 패턴 초기화
     const learnedPatternsEl = document.getElementById('learnedPatterns');
     if (learnedPatternsEl) {
-        learnedPatternsEl.innerHTML = '<p class="no-data">아직 학습된 패턴이 없습니다.</p>';
+        learnedPatternsEl.innerHTML = `<p class="no-data">${i18n.t('v2.si.no_patterns')}</p>`;
     }
 
     // 연말공시 초기화
@@ -581,7 +582,7 @@ function goToHome() {
     console.log('✅ 스마트입력으로 이동 완료 (새로운 홈)');
 
     // 네오 환영 메시지
-    showNeoBubble('🏠 네오젠 홈으로 돌아왔어요! 환영합니다! ✨', 2000);
+    showNeoBubble(i18n.t('main.go_home'), 2000);
 }
 
 // 피드백 폼 제출 핸들러
@@ -617,7 +618,7 @@ function handleFeedbackSubmit(event) {
 // 데이터 동기화 알림 표시
 function showDataSyncNotification() {
     // 네오 말풍선으로 업데이트 알림
-    showNeoBubble('🎉 모든 데이터가 실시간으로 업데이트되었어요!<br>📊 대시보드, 📋 재무제표, 📚 총계정원장까지 모두 최신 상태입니다!', 4000);
+    showNeoBubble(i18n.t('main.all_updated'), 4000);
 
     // 시각적 업데이트 효과
     addUpdateEffect();
@@ -678,7 +679,7 @@ function loadTestData() {
         }
     ];
 
-    if (confirm('테스트 데이터를 로드하시겠습니까? 기존 데이터는 삭제됩니다.')) {
+    if (confirm(i18n.t('main.test_data_confirm'))) {
         // 기존 데이터 초기화
         journalEntries.length = 0;
         accounts.forEach(account => account.balance = 0);
@@ -701,7 +702,7 @@ function loadTestData() {
         updateLedgerSelect();
         generateReports();
 
-        alert('테스트 데이터가 로드되었습니다!');
+        alert(i18n.t('main.test_data_ok'));
     }
 }
 
@@ -719,10 +720,10 @@ function createDefaultAccounts() {
         renderAccounts();
         updateJournalAccountSelects();
         updateLedgerSelect();
-        showNeoBubble('✅ 기본 계정과목이 생성되었습니다!', 2000);
+        showNeoBubble(i18n.t('main.accounts_created'), 2000);
         console.log('📋 기본 계정과목 생성 완료');
     } else {
-        alert('이미 계정과목이 존재합니다.');
+        alert(i18n.t('main.accounts_exist'));
     }
 }
 

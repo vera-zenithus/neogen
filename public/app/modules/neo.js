@@ -15,9 +15,9 @@ function initNeo() {
 
     setTimeout(() => {
         const welcomeMessages = [
-            '안녕하세요! 네오입니다 ✨<br>AI 기반 스마트 회계를 도와드릴게요!',
-            '반가워요! 저는 네오예요 🤖<br>회계가 어려우시면 언제든 물어보세요!',
-            '네오가 도착했어요! 🚀<br>스마트한 회계 관리를 시작해볼까요?'
+            i18n.t('neo.welcome.0'),
+            i18n.t('neo.welcome.1'),
+            i18n.t('neo.welcome.2')
         ];
         const message = welcomeMessages[Math.floor(Math.random() * welcomeMessages.length)];
         showNeoBubble(message, 4000);
@@ -26,7 +26,7 @@ function initNeo() {
     // 사용량 기반 맞춤 도움말
     setTimeout(() => {
         if (neoContext.userActions.length === 0) {
-            showNeoBubble('아직 기능을 사용해보지 않으셨네요? 😊<br>🚀 <strong>AI 스마트 입력</strong>부터 시작해보세요!', 5000);
+            showNeoBubble(i18n.t('neo.idle_tip'), 5000);
         }
     }, 300000); // 5분
 
@@ -192,7 +192,7 @@ function showComingSoon(feature) {
         'tutorial': '회계 튜토리얼'
     };
 
-    showNeoBubble(`🚧 <strong>${featureNames[feature] || feature}</strong>가 곧 출시됩니다!<br>✨ 더 나은 기능으로 찾아뵐게요!`, 4000);
+    showNeoBubble(i18n.t('neo.coming_soon_msg').replace('{feature}', featureNames[feature] || feature), 4000);
 
     // 네오 캐릭터 진동 효과
     const neoHelper = document.getElementById('neoHelper');
@@ -274,7 +274,7 @@ function searchWithNeo(query) {
 
     // 검색 중 표시
     resultDiv.style.display = 'block';
-    resultDiv.innerHTML = '🤖 네오가 검색 중입니다...';
+    resultDiv.innerHTML = i18n.t('neo.searching');
 
     // 네오 캐릭터 애니메이션
     const neoHelper = document.getElementById('neoHelper');
@@ -285,7 +285,7 @@ function searchWithNeo(query) {
     // AI 검색 시뮬레이션 (실제로는 간단한 키워드 매칭)
     setTimeout(() => {
         const answer = getNeoAnswer(query);
-        resultDiv.innerHTML = `🤖 <strong>네오의 답변:</strong><br><br>${answer}`;
+        resultDiv.innerHTML = i18n.t('neo.answer_header') + answer;
 
         // 애니메이션 종료
         if (neoHelper) {
@@ -300,7 +300,7 @@ function searchWithNeo(query) {
 
         // 플로팅 네오 메시지
         setTimeout(() => {
-            showNeoBubble('도움이 되셨나요? 😊<br>더 궁금한 게 있으시면 언제든 물어보세요!', 3000);
+            showNeoBubble(i18n.t('neo.after_search'), 3000);
         }, 1000);
 
     }, 2000); // 2초 지연으로 AI 느낌 연출

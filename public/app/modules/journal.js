@@ -8,7 +8,7 @@ function renderJournalEntries() {
     if (!tbody) return;
 
     if (journalEntries.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="text-center no-data">분개 내역이 없습니다.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center no-data">${i18n.t('journal.no_entries')}</td></tr>`;
         return;
     }
 
@@ -33,8 +33,8 @@ function renderJournalEntries() {
                     <td>${line.debit ? formatCurrency(line.amount) : ''}</td>
                     <td>${line.credit ? formatCurrency(line.amount) : ''}</td>
                     ${lineIndex === 0 ? `<td rowspan="${entry.entries.length}">
-                        <button class="btn btn-small btn-primary" onclick="editJournalEntry(${index})" style="margin-right: 5px;">수정</button>
-                        <button class="btn btn-small btn-secondary" onclick="deleteJournalEntry(${index})">삭제</button>
+                        <button class="btn btn-small btn-primary" onclick="editJournalEntry(${index})" style="margin-right: 5px;">${i18n.t('journal.edit')}</button>
+                        <button class="btn btn-small btn-secondary" onclick="deleteJournalEntry(${index})">${i18n.t('journal.delete')}</button>
                     </td>` : ''}
                 </tr>
             `;
@@ -50,7 +50,7 @@ function renderRecentTransactions() {
     const recentEntries = journalEntries.slice(-5).reverse();
 
     if (recentEntries.length === 0) {
-        recentContainer.innerHTML = '<p class="no-data">아직 거래가 없습니다.</p>';
+        recentContainer.innerHTML = `<p class="no-data">${i18n.t('journal.no_transactions')}</p>`;
         return;
     }
 
@@ -99,14 +99,14 @@ function addJournalEntryRow() {
     newRow.className = 'journal-entry-row';
     newRow.innerHTML = `
         <select class="debit-account" required>
-            <option value="">차변 계정 선택</option>
+            <option value="">${i18n.t('journal.debit_select')}</option>
         </select>
-        <input type="number" class="debit-amount" placeholder="차변 금액" min="0" step="1">
+        <input type="number" class="debit-amount" placeholder="${i18n.t('journal.debit_placeholder')}" min="0" step="1">
         <select class="credit-account" required>
-            <option value="">대변 계정 선택</option>
+            <option value="">${i18n.t('journal.credit_select')}</option>
         </select>
-        <input type="number" class="credit-amount" placeholder="대변 금액" min="0" step="1">
-        <button type="button" class="btn btn-small" onclick="removeJournalEntry(this)">삭제</button>
+        <input type="number" class="credit-amount" placeholder="${i18n.t('journal.credit_placeholder')}" min="0" step="1">
+        <button type="button" class="btn btn-small" onclick="removeJournalEntry(this)">${i18n.t('journal.delete')}</button>
     `;
 
     journalEntries.appendChild(newRow);
@@ -150,13 +150,13 @@ function updateJournalAccountSelects() {
 
     debitSelects.forEach(select => {
         const currentValue = select.value;
-        select.innerHTML = '<option value="">차변 계정 선택 (자산, 비용)</option>' + debitOptionsHtml;
+        select.innerHTML = `<option value="">${i18n.t('journal.debit_select_full')}</option>` + debitOptionsHtml;
         select.value = currentValue;
     });
 
     creditSelects.forEach(select => {
         const currentValue = select.value;
-        select.innerHTML = '<option value="">대변 계정 선택 (부채, 자본, 수익)</option>' + creditOptionsHtml;
+        select.innerHTML = `<option value="">${i18n.t('journal.credit_select_full')}</option>` + creditOptionsHtml;
         select.value = currentValue;
     });
 }
@@ -187,14 +187,14 @@ function updateJournalBalance() {
 
     if (debitTotal === creditTotal && debitTotal > 0) {
         balanceCheck.className = 'balance-check balanced';
-        balanceStatus.textContent = '✅ 균형';
+        balanceStatus.textContent = i18n.t('journal.balanced');
         balanceStatus.style.color = '#28a745';
     } else if (debitTotal === 0 && creditTotal === 0) {
         balanceCheck.className = 'balance-check';
         balanceStatus.textContent = '';
     } else {
         balanceCheck.className = 'balance-check unbalanced';
-        balanceStatus.textContent = '❌ 불균형';
+        balanceStatus.textContent = i18n.t('journal.unbalanced');
         balanceStatus.style.color = '#e17055';
     }
 }
@@ -241,12 +241,12 @@ function addJournalEntry(event) {
 
     // 균형 검사
     if (debitTotal !== creditTotal) {
-        alert('차변과 대변의 합계가 일치하지 않습니다.');
+        alert(i18n.t('journal.unbalanced'));
         return;
     }
 
     if (entries.length === 0) {
-        alert('분개 내역을 입력해주세요.');
+        alert(i18n.t('journal.no_entry_rows'));
         return;
     }
 
@@ -280,12 +280,12 @@ function addJournalEntry(event) {
         trackUserAction('journal_entry_added');
     }
 
-    alert('분개가 저장되었습니다.');
+    alert(i18n.t('journal.saved_ok'));
 }
 
 // 분개 삭제
 function deleteJournalEntry(index) {
-    if (confirm('이 분개를 삭제하시겠습니까?')) {
+    if (confirm(i18n.t('journal.delete_confirm'))) {
         const entry = journalEntries[index];
 
         // 계정 잔액 되돌리기
@@ -410,10 +410,10 @@ function updateEditBalance() {
 
     const balanceStatus = document.getElementById('editBalanceStatus');
     if (debitTotal === creditTotal && debitTotal > 0) {
-        balanceStatus.textContent = '✅ 균형';
+        balanceStatus.textContent = i18n.t('journal.balanced');
         balanceStatus.style.color = '#28a745';
     } else {
-        balanceStatus.textContent = '❌ 불균형';
+        balanceStatus.textContent = i18n.t('journal.unbalanced');
         balanceStatus.style.color = '#dc3545';
     }
 }
@@ -480,7 +480,7 @@ function saveJournalEdit(event) {
     closeEditJournalModal();
 
     console.log('✅ 분개 수정 완료');
-    alert('분개가 성공적으로 수정되었습니다! 🎉');
+    alert(i18n.t('journal.edited_ok'));
 }
 
 function closeEditJournalModal() {
@@ -493,22 +493,11 @@ function batchApplyToLedger() {
     console.log('🔄 전체 시스템 일괄 적용 시작...');
 
     if (journalEntries.length === 0) {
-        alert('적용할 분개 내역이 없습니다.\n먼저 파일을 가져오거나 분개를 입력해주세요.');
+        alert(i18n.t('journal.no_pending'));
         return;
     }
 
-    const confirmMessage = `🔄 전체 시스템 일괄 적용을 시작하시겠습니까?
-
-📋 처리 내용:
-• 총 ${journalEntries.length}개의 분개 내역 적용
-• 🏦 총계정원장 업데이트
-• 📊 재무제표 자동 생성 (대차대조표, 손익계산서)
-• 📈 대시보드 실시간 반영
-• 💼 계정관리 잔액 업데이트
-• 🌐 연말공시 데이터 동기화
-
-✨ 모든 페이지가 완전히 동기화됩니다!
-이 작업은 몇 초 정도 소요됩니다.`;
+    const confirmMessage = i18n.t('journal.batch_confirm').replace('{count}', journalEntries.length);
 
     if (!confirm(confirmMessage)) {
         return;
@@ -585,7 +574,7 @@ function batchApplyToLedger() {
         } catch (error) {
             console.error('❌ 일괄 적용 중 오류 발생:', error);
             hideBatchApplyProgress();
-            alert('일괄 적용 중 오류가 발생했습니다: ' + error.message);
+            alert(i18n.t('journal.batch_error') + error.message);
         }
     }, 1000);
 }
@@ -632,7 +621,7 @@ function renderLearnedPatterns() {
     const learnedPatternsDiv = document.getElementById('learnedPatterns');
 
     if (learnedPatterns.length === 0) {
-        learnedPatternsDiv.innerHTML = '<p class="no-data">아직 학습된 패턴이 없습니다. 거래를 입력하시면 패턴을 학습합니다.</p>';
+        learnedPatternsDiv.innerHTML = `<p class="no-data">${i18n.t('journal.no_patterns_msg')}</p>`;
         return;
     }
 
@@ -659,3 +648,5 @@ function renderLearnedPatterns() {
 
     learnedPatternsDiv.innerHTML = html;
 }
+
+// 언어 변경 리스너는 main.js 마스터 리스너에서 처리
