@@ -190,7 +190,7 @@ async function startCheckout(plan) {
     }
     if (window.userPlan === 'pro' || window.userPlan === 'organization') {
         closeUpgradeModal();
-        showNeoBubble('✅ 이미 Pro 이용 중이에요! 구독 관리는 고객 포털에서 하실 수 있어요.', 4000);
+        openCustomerPortal();
         return;
     }
     if (isPaddleReady()) {
@@ -447,3 +447,35 @@ window.addEventListener('load', () => {
         history.replaceState(null, '', location.pathname);
     }, 600);
 });
+
+// ── Customer Portal (구독 관리) ───────────────────────────────────
+// Pro 구독자가 Paddle 고객 포털에서 구독 취소/변경/결제수단 관리를 할 수 있도록 한다.
+// 호출: openCustomerPortal() — main.js 또는 설정 화면에서 호출
+async function openCustomerPortal() {
+    if (!currentUser) {
+        showNeoBubble('구독 관리는 로그인 후 이용하실 수 있어요.', 3000);
+        return;
+    }
+    showNeoBubble('구독 관리 페이지를 불러오는 중이에요...', 2000);
+    try {
+        const token = await currentUser.getIdToken();
+        const res = await fetch('/api/paddle-portal', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`,
+            },
+        });
+        const data = await res.json();
+        if (res.ok && data.url) {
+            window.open(data.url, '_blank', 'noopener,noreferrer');
+        } else if (data.error === 'no_paddle_customer') {
+            showNeoBubble('웹 구독 이력이 없어요. App Store 또는 Google Play 구독은 해당 스토어에서 관리해 주세요.', 5000);
+        } else {
+            showNeoBubble('구독 관리 페이지를 열지 못했어요. 잠시 후 다시 시도해 주세요.', 4000);
+        }
+    } catch (e) {
+        console.error('[openCustomerPortal]', e);
+        showNeoBubble('구독 관리 페이지를 열지 못했어요. 잠시 후 다시 시도해 주세요.', 4000);
+    }
+}
