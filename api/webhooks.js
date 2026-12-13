@@ -214,7 +214,8 @@ function rcPickUid(ev) {
 function rcProviderOf(store) {
     if (store === 'APP_STORE') return 'app_store';
     if (store === 'PLAY_STORE') return 'play_store';
-    return `rc_${String(store || 'unknown').toLowerCase()}`;
+    // 미지원 store(PADDLE_BILLING 등) → null: 엔타이틀먼트 필드 변경 차단
+    return null;
 }
 
 async function handleRevenueCatWebhook(req, res, body) {
@@ -238,6 +239,23 @@ async function handleRevenueCatWebhook(req, res, body) {
     const provider = rcProviderOf(ev.store);
     const expiresMs = Number(ev.expiration_at_ms) || 0;
 
+    // 미지원 store(APP_STORE·PLAY_STORE 외) — 엔타이틀먼트 필드 변경 차단.
+    // 이벤트만 로그에 남기고 즉시 반환한다.
+    if (!provider) {
+        console.warn('[webhooks/revenuecat] unsupported store — entitlement write blocked', {
+            store: ev.store, type: ev.type, id: ev.id,
+        });
+        try {
+            await db.collection('orders').doc(`RC-${ev.id}`).set({
+                uid, provider: `rc_unsupported_${String(ev.store || 'unknown').toLowerCase()}`,
+                type: ev.type, product_id: ev.product_id || '',
+                environment: ev.environment || '', status: 'rc_unsupported_store',
+                createdAt: admin.firestore.FieldValue.serverTimestamp(),
+            }, { merge: true });
+        } catch {}
+        return res.status(200).json({ ok: true, skipped: 'unsupported_store' });
+    }
+
     try {
         await db.runTransaction(async (tx) => {
             const [logSnap, userSnap] = await Promise.all([tx.get(logRef), tx.get(userRef)]);
@@ -246,6 +264,7 @@ async function handleRevenueCatWebhook(req, res, body) {
 
             if (RC_GRANT.has(ev.type) && expiresMs) {
                 // 순서 역전 보호: 도착 이벤트의 만료일이 현재 활성 만료일보다 과거면 무시 (다운그레이드 차단)
+                // provider는 여기서 반드시 'app_store' 또는 'play_store' (null은 위에서 차단됨)
                 const entField = provider === 'app_store' ? 'ios_entitlement' : 'android_entitlement';
                 const currentExpiresMs = currentData?.[entField]?.expires_at?.toDate?.()?.getTime?.() ?? 0;
                 const isOutOfOrder = currentExpiresMs > Date.now() && expiresMs < currentExpiresMs;
