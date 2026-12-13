@@ -84,9 +84,9 @@ const Pricing: React.FC = () => {
             >
               {/* Popular badge */}
               {plan.highlighted && (
-                <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[10px] font-extrabold px-3 py-1 rounded-full uppercase tracking-widest shadow-lg flex items-center gap-1.5 whitespace-nowrap">
+                <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-gradient-to-r from-cyan-600 to-teal-600 text-white text-[10px] font-extrabold px-3 py-1 rounded-full uppercase tracking-widest shadow-lg flex items-center gap-1.5 whitespace-nowrap">
                   <Star className="w-3 h-3 fill-white" />
-                  {lang === 'ko' ? 'EARLY BIRD (런칭 한정 특가)' : 'Early Bird Launch Special'}
+                  {lang === 'ko' ? 'MOST POPULAR' : 'Most Popular'}
                 </div>
               )}
 
@@ -109,14 +109,6 @@ const Pricing: React.FC = () => {
                   </div>
                 ) : (
                   <div>
-                    {(plan as any).originalPrice && (
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className={`text-sm line-through ${plan.highlighted ? 'text-white/40' : 'text-t4'}`}>${(plan as any).originalPrice}{t.monthly}</span>
-                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 border border-amber-300">
-                          {lang === 'ko' ? '얼리 액세스' : 'Early Access'}
-                        </span>
-                      </div>
-                    )}
                     <div className="flex items-baseline gap-1">
                       <span className={`text-sm ${plan.highlighted ? 'text-white/50' : 'text-t3'}`}>{(t as any).currency || '$'}</span>
                       <span className={`text-5xl font-extrabold ${plan.highlighted ? 'text-white' : 'text-t1'}`}>{plan.price}</span>
@@ -194,8 +186,8 @@ const Pricing: React.FC = () => {
           className="text-center text-t4 text-[12px] mt-8"
         >
           {lang === 'ko'
-            ? '구독 취소 시 기간 만료까지 이용 가능 · 결제 후 14일 이내 전액 환불 · 연간권 약 41% 절약'
-            : 'Cancel anytime · access until period end · Full refund within 14 days · Save ~41% with annual plan'}
+            ? '구독 취소 시 기간 만료까지 이용 가능 · 연간권 약 41% 절약 · 환불은 Paddle 정책 및 현지 법령 적용'
+            : 'Cancel anytime · access until period end · Save ~41% with annual plan · Refunds subject to Paddle policy and local law'}
         </motion.p>
       </div>
     </section>
