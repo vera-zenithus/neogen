@@ -9,10 +9,12 @@ export const config = { api: { bodyParser: false } };
 import crypto from 'crypto';
 import { db, admin } from './_lib/firebaseAdmin.js';
 import { syncKvEntitlement } from './_lib/kvHelper.js';
+import {validateRcEvent,rcTransition} from './_lib/revenueCatPolicy.js';
 import {
     applyAppEntitlementInTx,
     expireAppEntitlementInTx,
     recalcPlanFromOrders,
+    computeAggregate,
     updateWebEntitlement,
 } from './_lib/entitlement.js';
 
@@ -192,31 +194,10 @@ async function handleTossWebhook(req, res, rawBody) {
 // RevenueCat Webhook (구: revenuecat-webhook.js)
 // ════════════════════════════════════════
 
-const RC_GRANT = new Set([
-    'INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION',
-    'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_EXTENDED', 'REFUND_REVERSED',
-    'TEMPORARY_ENTITLEMENT_GRANT',
-]);
-// REFUND: 환불 즉시 권한 회수. EXPIRATION이 뒤따르지 않는 경우에도 보호.
-const RC_REVOKE = new Set(['EXPIRATION', 'SUBSCRIPTION_PAUSED', 'REFUND']);
-
 function rcAuthorized(req) {
-    const expected = process.env.REVENUECAT_WEBHOOK_AUTH || '';
-    const got = req.headers.authorization || '';
-    if (!expected || got.length !== expected.length) return false;
-    return crypto.timingSafeEqual(Buffer.from(got), Buffer.from(expected));
-}
-
-function rcPickUid(ev) {
-    const ids = [ev.app_user_id, ev.original_app_user_id, ...(ev.aliases || [])];
-    return ids.find((id) => id && !String(id).startsWith('$RCAnonymousID')) || null;
-}
-
-function rcProviderOf(store) {
-    if (store === 'APP_STORE') return 'app_store';
-    if (store === 'PLAY_STORE') return 'play_store';
-    // 미지원 store(PADDLE_BILLING 등) → null: 엔타이틀먼트 필드 변경 차단
-    return null;
+    const expected=Buffer.from(process.env.REVENUECAT_WEBHOOK_AUTH||'');
+    const got=Buffer.from(String(req.headers.authorization||''));
+    return expected.length>0 && expected.length===got.length && crypto.timingSafeEqual(got,expected);
 }
 
 async function handleRevenueCatWebhook(req, res, body) {
@@ -226,36 +207,18 @@ async function handleRevenueCatWebhook(req, res, body) {
     if (!ev?.type || !ev?.id) return res.status(400).json({ error: 'bad payload' });
     if (ev.type === 'TEST') return res.status(200).json({ ok: true, test: true });
 
-    if (process.env.NODE_ENV === 'production' && ev.environment === 'SANDBOX') {
-        return res.status(200).json({ ok: true, skipped: 'sandbox_in_production' });
+    if (ev.type==='TRANSFER') return res.status(200).json({ok:true,skipped:'transfer_not_implemented'});
+    const invalid=validateRcEvent(ev);
+    if(invalid) {
+        if(invalid==='products_not_configured') return res.status(503).json({error:invalid});
+        return res.status(200).json({ok:true,skipped:invalid});
     }
-
-    const uid = rcPickUid(ev);
-    if (!uid) return res.status(200).json({ ok: true, skipped: 'anonymous' });
-
-    if (ev.type === 'TRANSFER') return res.status(200).json({ ok: true, skipped: 'transfer_not_implemented' });
-
-    const userRef = db.collection('users').doc(uid);
-    const logRef = db.collection('orders').doc(`RC-${ev.id}`);
-    const provider = rcProviderOf(ev.store);
-    const expiresMs = Number(ev.expiration_at_ms) || 0;
-
-    // 미지원 store(APP_STORE·PLAY_STORE 외) — 엔타이틀먼트 필드 변경 차단.
-    // 이벤트만 로그에 남기고 즉시 반환한다.
-    if (!provider) {
-        console.warn('[webhooks/revenuecat] unsupported store — entitlement write blocked', {
-            store: ev.store, type: ev.type, id: ev.id,
-        });
-        try {
-            await db.collection('orders').doc(`RC-${ev.id}`).set({
-                uid, provider: `rc_unsupported_${String(ev.store || 'unknown').toLowerCase()}`,
-                type: ev.type, product_id: ev.product_id || '',
-                environment: ev.environment || '', status: 'rc_unsupported_store',
-                createdAt: admin.firestore.FieldValue.serverTimestamp(),
-            }, { merge: true });
-        } catch {}
-        return res.status(200).json({ ok: true, skipped: 'unsupported_store' });
-    }
+    const uid=ev.app_user_id;
+    const provider=ev.store==='APP_STORE'?'app_store':'play_store';
+    const field=provider==='app_store'?'ios_entitlement':'android_entitlement';
+    const userRef=db.collection('users').doc(uid);
+    const logRef=db.collection('orders').doc('RC-'+ev.id);
+    const expiresMs=Number(ev.expiration_at_ms)||0;
 
     try {
         await db.runTransaction(async (tx) => {
@@ -263,34 +226,14 @@ async function handleRevenueCatWebhook(req, res, body) {
             if (logSnap.exists) return;
             const currentData = userSnap.exists ? userSnap.data() : {};
 
-            if (RC_GRANT.has(ev.type) && expiresMs) {
-                // 순서 역전 보호: 도착 이벤트의 만료일이 현재 활성 만료일보다 과거면 무시 (다운그레이드 차단)
-                // provider는 여기서 반드시 'app_store' 또는 'play_store' (null은 위에서 차단됨)
-                const entField = provider === 'app_store' ? 'ios_entitlement' : 'android_entitlement';
-                const currentExpiresMs = currentData?.[entField]?.expires_at?.toDate?.()?.getTime?.() ?? 0;
-                const isOutOfOrder = currentExpiresMs > Date.now() && expiresMs < currentExpiresMs;
-                if (!isOutOfOrder) {
-                    applyAppEntitlementInTx(tx, userRef, {
-                        provider, productId: ev.product_id, transactionId: ev.id, expiresMs, currentData,
-                    });
-                }
-            } else if (ev.type === 'CANCELLATION' || ev.type === 'CUSTOMER_SUPPORT') {
-                // CANCELLATION: 사용자 직접 해지. CUSTOMER_SUPPORT: CS 경유 해지.
-                // 두 경우 모두 만료일까지 접근 허용 (cancellation_pending).
-                const field = provider === 'app_store' ? 'ios_entitlement' : 'android_entitlement';
-                tx.set(userRef, {
-                    [field]: { status: 'active', cancellation_pending: true, updated_at: admin.firestore.FieldValue.serverTimestamp() },
-                }, { merge: true });
-            } else if (ev.type === 'BILLING_ISSUE') {
-                // 유예기간 중: status=billing_issue 유지, 만료일(expiration_at_ms)까지 접근 허용.
-                // EXPIRATION 이벤트가 뒤따르면 최종 회수.
-                const field = provider === 'app_store' ? 'ios_entitlement' : 'android_entitlement';
-                tx.set(userRef, {
-                    [field]: { status: 'billing_issue', updated_at: admin.firestore.FieldValue.serverTimestamp() },
-                }, { merge: true });
-            } else if (RC_REVOKE.has(ev.type)) {
-                // EXPIRATION / SUBSCRIPTION_PAUSED / REFUND → 즉시 권한 회수
-                expireAppEntitlementInTx(tx, userRef, { provider, currentData });
+            if(!userSnap.exists || currentData.deleted===true) return;
+            const current=currentData[field]||{};
+            const transition=rcTransition(ev,current);
+            if(transition) {
+                const {expiresMs:nextExpiry,...fields}=transition;
+                const patch={...current,...fields,payment_provider:provider,updated_at:admin.firestore.FieldValue.serverTimestamp()};
+                if(nextExpiry) patch.expires_at=admin.firestore.Timestamp.fromMillis(nextExpiry);
+                tx.set(userRef,{[field]:patch,...computeAggregate({...currentData,[field]:patch})},{merge:true});
             }
 
             tx.set(logRef, {
