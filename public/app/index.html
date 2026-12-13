@@ -175,129 +175,123 @@
 
     <!-- ── 업그레이드 모달 ─────────────────────────── -->
     <div id="upgradeModal" style="display:none; position:fixed; inset:0; z-index:8000;
-         background:rgba(5,10,30,0.85); backdrop-filter:blur(12px);
+         background:rgba(17,24,39,0.5); backdrop-filter:blur(8px);
          align-items:center; justify-content:center; padding:20px;">
-        <div style="background:linear-gradient(145deg,#0f1f3d,#0a1628); border:1px solid rgba(6,182,212,0.2);
-             border-radius:28px; padding:36px 32px 28px; max-width:420px; width:100%;
-             text-align:center; position:relative; box-shadow:0 32px 80px rgba(0,0,0,0.5);">
+        <div style="background:#FFFFFF; border:1px solid #E5E7EB;
+             border-radius:20px; padding:28px 24px 20px; max-width:380px; width:100%;
+             position:relative; box-shadow:0 20px 48px rgba(0,0,0,0.12);">
 
             <!-- 닫기 버튼 -->
             <button onclick="closeUpgradeModal()"
-                    style="position:absolute; top:16px; right:16px; background:rgba(255,255,255,0.07);
-                           border:none; color:rgba(255,255,255,0.4); width:30px; height:30px;
-                           border-radius:50%; font-size:15px; cursor:pointer; line-height:1;
-                           transition:background 0.2s;"
-                    onmouseover="this.style.background='rgba(255,255,255,0.12)'"
-                    onmouseout="this.style.background='rgba(255,255,255,0.07)'">✕</button>
+                    style="position:absolute; top:14px; right:14px; background:#F4F6F9;
+                           border:1px solid #E5E7EB; color:#6B7280; width:28px; height:28px;
+                           border-radius:50%; font-size:14px; cursor:pointer; line-height:28px;
+                           font-family:inherit;">✕</button>
 
-            <!-- 네오 캐릭터 -->
-            <img src="neo-character1.png" alt="Neo"
-                 style="width:64px; margin-bottom:10px; filter:drop-shadow(0 0 20px rgba(6,182,212,0.6));">
-
-            <h2 style="color:white; font-size:1.25rem; font-weight:700; margin:0 0 6px;">
-                네오 Pro로 업그레이드
-            </h2>
-            <p style="color:rgba(255,255,255,0.45); font-size:13px; margin:0 0 24px; line-height:1.5;">
-                AI 회계 어시스턴트의 모든 기능을 사용하세요
-            </p>
-
-            <!-- 월간/연간 토글 -->
-            <div style="display:flex; background:rgba(255,255,255,0.05); border-radius:14px;
-                        padding:5px; margin-bottom:24px; gap:4px; border:1px solid rgba(255,255,255,0.08);">
-                <button id="toggleMonthly" onclick="setUpgradePeriod('monthly')"
-                        style="flex:1; padding:10px; border-radius:10px; border:none;
-                                background:var(--neo-cyan); color:var(--neo-navy); font-weight:700;
-                                font-size:13px; cursor:pointer; font-family:inherit; transition:all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-                                box-shadow:0 4px 12px rgba(6,182,212,0.2);">
-                    월간
-                </button>
-                <button id="toggleYearly" onclick="setUpgradePeriod('yearly')"
-                        style="flex:1; padding:10px; border-radius:10px; border:none;
-                                background:transparent; color:rgba(255,255,255,0.5); font-weight:600;
-                                font-size:13px; cursor:pointer; font-family:inherit; transition:all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-                                position:relative;">
-                    연간 <span style="display:block; color:#f59e0b; font-size:10px; font-weight:800; margin-top:1px;">Early Bird ⚡️</span>
-                </button>
+            <!-- 헤더 -->
+            <div style="margin-bottom:20px; padding-right:24px;">
+                <h2 style="color:#111827; font-size:1.1rem; font-weight:700; margin:0 0 4px;">
+                    <span data-i18n="upgrade.title">Pro로 업그레이드</span>
+                </h2>
+                <p style="color:#6B7280; font-size:12px; margin:0; line-height:1.5;">
+                    <span data-i18n="upgrade.subtitle">AI 채팅, 재무제표, Excel 내보내기 — 모두 사용하세요</span>
+                </p>
             </div>
 
-            <!-- 가격 카드 -->
-            <div style="background:rgba(6,182,212,0.05); border:1px solid rgba(6,182,212,0.2);
-                        border-radius:24px; padding:28px 24px 24px; margin-bottom:24px; position:relative;
-                        overflow:hidden;">
-                
-                <!-- 앰버 글로우 효과 (연간 선택 시 활성화될 예정인 시각적 기대감) -->
-                <div id="amberGlow" style="display:none; position:absolute; inset:0; background:radial-gradient(circle at top right, rgba(245,158,11,0.1), transparent 70%);"></div>
+            <!-- 플랜 카드 (월간 / 연간) -->
+            <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:16px;">
 
-                <!-- 얼리버드 런칭 배지 -->
-                <div id="upgradeSaving" style="display:none; background:linear-gradient(135deg, #f59e0b, #ea580c);
-                     color:white; font-size:10px; font-weight:800; border-radius:99px;
-                     padding:4px 14px; display:inline-block; margin-bottom:14px; text-transform:uppercase; 
-                     letter-spacing:0.5px; box-shadow:0 4px 12px rgba(245,158,11,0.3);">
-                    🚀 Launch Special Offer
-                </div>
-
-                <div style="margin-bottom:4px;">
-                    <span id="strikePrice" style="display:none; color:rgba(255,255,255,0.2); text-decoration:line-through; font-size:14px; margin-right:8px;">₩240,000</span>
-                    <div style="color:white; font-size:2.8rem; font-weight:800; letter-spacing:-1.5px; line-height:1;">
-                        <span id="upgradePrice">₩20,000</span><span id="upgradePeriodLabel"
-                        style="font-size:16px; font-weight:500; color:rgba(255,255,255,0.4); margin-left:4px;">/1개월</span>
+                <!-- 월간 카드 -->
+                <div id="planCardMonthly" onclick="setUpgradePeriod('monthly')"
+                     style="border:2px solid #0E7490; border-radius:12px; padding:14px 16px;
+                            cursor:pointer; background:#FFFFFF; transition:border-color 0.2s;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <div>
+                            <div style="font-size:13px; font-weight:600; color:#111827; margin-bottom:1px;">
+                                <span data-i18n="upgrade.monthly">월간</span>
+                            </div>
+                            <div style="font-size:11px; color:#6B7280;">
+                                <span data-i18n="upgrade.monthly_desc">매월 갱신</span>
+                            </div>
+                        </div>
+                        <div style="text-align:right;">
+                            <div style="font-size:1.6rem; font-weight:800; color:#111827; letter-spacing:-0.5px; line-height:1;">
+                                <span id="priceMonthly">$14</span>
+                            </div>
+                            <div style="font-size:11px; color:#6B7280;">
+                                <span data-i18n="upgrade.per_month">/월</span>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
-                <div id="savingText" style="display:none; color:#f59e0b; font-size:12px; font-weight:600; margin-top:8px;">
-                     월 결제 대비 ₩100,000 절약 ✨
-                </div>
-
-                <div style="color:rgba(255,255,255,0.3); font-size:11px; margin-top:20px; border-top:1px solid rgba(255,255,255,0.05); padding-top:16px;">
-                    계좌이체 결제 · 카드 결제 준비 중
-                </div>
-
-                <!-- 기능 목록 -->
-                <div style="text-align:left; display:grid; gap:8px;">
-                    <div style="display:flex; align-items:center; gap:9px; font-size:13px; color:rgba(255,255,255,0.8);">
-                        <span style="color:#06b6d4; font-size:15px; flex-shrink:0;">✦</span>
-                        네오 AI 무제한 (Claude Sonnet)
+                <!-- 연간 카드 -->
+                <div id="planCardYearly" onclick="setUpgradePeriod('yearly')"
+                     style="border:2px solid #E5E7EB; border-radius:12px; padding:14px 16px;
+                            cursor:pointer; background:#FFFFFF; transition:border-color 0.2s; position:relative;">
+                    <!-- 절약 배지 -->
+                    <div style="position:absolute; top:-9px; right:12px; background:#0E7490; color:white;
+                                font-size:10px; font-weight:700; padding:2px 10px; border-radius:99px;">
+                        <span data-i18n="upgrade.save_badge">41% 절약</span>
                     </div>
-                    <div style="display:flex; align-items:center; gap:9px; font-size:13px; color:rgba(255,255,255,0.8);">
-                        <span style="color:#06b6d4; font-size:15px; flex-shrink:0;">✦</span>
-                        거래 입력 무제한 (Free: 월 30건)
-                    </div>
-                    <div style="display:flex; align-items:center; gap:9px; font-size:13px; color:rgba(255,255,255,0.8);">
-                        <span style="color:#06b6d4; font-size:15px; flex-shrink:0;">✦</span>
-                        Excel · CSV 가져오기/내보내기
-                    </div>
-                    <div style="display:flex; align-items:center; gap:9px; font-size:13px; color:rgba(255,255,255,0.8);">
-                        <span style="color:#06b6d4; font-size:15px; flex-shrink:0;">✦</span>
-                        PDF 재무제표 리포트
-                    </div>
-                    <div style="display:flex; align-items:center; gap:9px; font-size:13px; color:rgba(255,255,255,0.8);">
-                        <span style="color:#06b6d4; font-size:15px; flex-shrink:0;">✦</span>
-                        클라우드 저장 · 기기 간 동기화
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <div>
+                            <div style="font-size:13px; font-weight:600; color:#111827; margin-bottom:1px;">
+                                <span data-i18n="upgrade.yearly">연간</span>
+                            </div>
+                            <div style="font-size:11px; color:#6B7280;">
+                                <span data-i18n="upgrade.yearly_desc">$99/년 · 연간 $69 절약</span>
+                            </div>
+                        </div>
+                        <div style="text-align:right;">
+                            <div style="font-size:1.6rem; font-weight:800; color:#111827; letter-spacing:-0.5px; line-height:1;">
+                                <span id="priceYearly">$8.25</span>
+                            </div>
+                            <div style="font-size:11px; color:#6B7280;">
+                                <span data-i18n="upgrade.per_month_billed">/월 환산</span>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
+
+            <!-- 기능 목록 -->
+            <ul style="list-style:none; padding:0; margin:0 0 16px; display:grid; gap:7px;">
+                <li style="display:flex; align-items:center; gap:8px; font-size:13px; color:#374151;">
+                    <span style="color:#0E7490; font-size:14px; flex-shrink:0;">✦</span>
+                    <span data-i18n="upgrade.feat1">Neo AI 채팅 50회/일</span>
+                </li>
+                <li style="display:flex; align-items:center; gap:8px; font-size:13px; color:#374151;">
+                    <span style="color:#0E7490; font-size:14px; flex-shrink:0;">✦</span>
+                    <span data-i18n="upgrade.feat2">거래 입력 무제한</span>
+                </li>
+                <li style="display:flex; align-items:center; gap:8px; font-size:13px; color:#374151;">
+                    <span style="color:#0E7490; font-size:14px; flex-shrink:0;">✦</span>
+                    <span data-i18n="upgrade.feat3">Excel · CSV 가져오기/내보내기</span>
+                </li>
+                <li style="display:flex; align-items:center; gap:8px; font-size:13px; color:#374151;">
+                    <span style="color:#0E7490; font-size:14px; flex-shrink:0;">✦</span>
+                    <span data-i18n="upgrade.feat4">PDF 재무제표 리포트</span>
+                </li>
+                <li style="display:flex; align-items:center; gap:8px; font-size:13px; color:#374151;">
+                    <span style="color:#0E7490; font-size:14px; flex-shrink:0;">✦</span>
+                    <span data-i18n="upgrade.feat5">클라우드 저장 · 기기 간 동기화</span>
+                </li>
+            </ul>
 
             <!-- CTA 버튼 -->
             <button onclick="startCheckout(window._upgradePlan || 'pro_monthly')" id="checkoutProBtn"
-                    style="width:100%; padding:14px; border-radius:12px; border:none;
-                           background:linear-gradient(135deg, #06b6d4, #2563eb); color:white;
-                           font-weight:700; font-size:15px; cursor:pointer; font-family:inherit;
-                           box-shadow:0 4px 20px rgba(6,182,212,0.35); transition:opacity 0.2s;
-                           margin-bottom:12px; letter-spacing:-0.2px;"
-                    onmouseover="this.style.opacity='0.88'"
-                    onmouseout="this.style.opacity='1'">
-                ⚡ Pro 시작하기
+                    style="width:100%; padding:13px; border-radius:12px; border:none;
+                           background:#0E7490; color:white; font-weight:700; font-size:15px;
+                           cursor:pointer; font-family:inherit; transition:background 0.2s;
+                           letter-spacing:-0.2px;">
+                <span data-i18n="upgrade.cta">Pro 시작하기</span>
             </button>
 
-            <!-- 보증 문구 -->
-            <div style="margin-top:20px; padding-top:16px; border-top:1px solid rgba(255,255,255,0.05);">
-                <p style="color:rgba(255,255,255,0.3); font-size:11px; margin:0 0 4px; line-height:1.5; font-weight:500;">
-                    🛡️ 14일 이내 전액 환불 보장
-                </p>
-                <p style="color:rgba(255,255,255,0.2); font-size:10px; margin:0; font-weight:400;">
-                    언제든지 취소 가능 · 안전한 암호화 결제
-                </p>
-            </div>
+            <!-- 하단 안내 -->
+            <p style="color:#9CA3AF; font-size:11px; margin:12px 0 0; text-align:center; line-height:1.5;">
+                <span data-i18n="upgrade.note">언제든지 취소 가능 · 구독 취소 후 기간 만료까지 이용</span>
+            </p>
         </div>
     </div>
 

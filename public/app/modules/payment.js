@@ -117,60 +117,26 @@ async function fetchPaddlePrices() {
 }
 
 function _updatePriceUI(period) {
-    const isMonthly = period === 'monthly';
-    const priceEl   = document.getElementById('upgradePrice');
-    const labelEl   = document.getElementById('upgradePeriodLabel');
-
-    if (isMonthly) {
-        if (priceEl) priceEl.textContent = _paddlePriceMonthly || 'USD 14';
-        if (labelEl) labelEl.textContent = '/1개월';
-    } else {
-        if (priceEl) priceEl.textContent = _paddlePriceYearly || 'USD 99';
-        if (labelEl) labelEl.textContent = '/1년';
+    // 월간 카드 가격: Paddle 현지화 가격 우선, 없으면 USD 기준가
+    const priceMonthlyEl = document.getElementById('priceMonthly');
+    if (priceMonthlyEl && _paddlePriceMonthly) {
+        priceMonthlyEl.textContent = _paddlePriceMonthly;
     }
+    // 연간 카드: 월 환산 $8.25 — 정적 표시 (Paddle 연간 총액은 yearly_desc에 명시)
 }
 
 window._upgradePlan = 'pro_monthly';
 
-// ── 월간/연간 토글 ──────────────────────────────
+// ── 월간/연간 플랜 카드 선택 ──────────────────────────────
 function setUpgradePeriod(period) {
     const isMonthly = period === 'monthly';
     window._upgradePlan = isMonthly ? 'pro_monthly' : 'pro_yearly';
 
-    const priceEl      = document.getElementById('upgradePrice');
-    const labelEl      = document.getElementById('upgradePeriodLabel');
-    const savingEl     = document.getElementById('upgradeSaving');
-    const strikeEl     = document.getElementById('strikePrice');
-    const savingTextEl = document.getElementById('savingText');
-    const glowEl       = document.getElementById('amberGlow');
-    const monthlyBtn   = document.getElementById('toggleMonthly');
-    const yearlyBtn    = document.getElementById('toggleYearly');
+    const cardMonthly = document.getElementById('planCardMonthly');
+    const cardYearly  = document.getElementById('planCardYearly');
 
-    // 현지화 가격 우선, 없으면 USD 기준가
-    if (priceEl) priceEl.textContent = isMonthly
-        ? (_paddlePriceMonthly || 'USD 14')
-        : (_paddlePriceYearly  || 'USD 99');
-    if (labelEl) labelEl.textContent = isMonthly ? '/1개월' : '/1년';
-
-    // 연간 선택 시에만 보이는 요소들
-    if (savingEl)     savingEl.style.display     = isMonthly ? 'none' : 'inline-block';
-    if (strikeEl)     strikeEl.style.display     = isMonthly ? 'none' : 'inline-block';
-    if (savingTextEl) savingTextEl.style.display = isMonthly ? 'none' : 'block';
-    if (glowEl)       glowEl.style.display       = isMonthly ? 'none' : 'block';
-
-    const activeStyle   = { background: 'var(--neo-cyan)', color: 'var(--neo-navy)', fontWeight: '800', boxShadow: '0 4px 12px rgba(6,182,212,0.3)' };
-    const inactiveStyle = { background: 'transparent',     color: 'rgba(255,255,255,0.4)', fontWeight: '600', boxShadow: 'none' };
-    const yearlyActiveStyle = { background: '#f59e0b', color: '#000', fontWeight: '800', boxShadow: '0 4px 12px rgba(245,158,11,0.3)' };
-
-    if (monthlyBtn && yearlyBtn) {
-        if (isMonthly) {
-            Object.assign(monthlyBtn.style, activeStyle);
-            Object.assign(yearlyBtn.style, inactiveStyle);
-        } else {
-            Object.assign(monthlyBtn.style, inactiveStyle);
-            Object.assign(yearlyBtn.style, yearlyActiveStyle);
-        }
-    }
+    if (cardMonthly) cardMonthly.style.borderColor = isMonthly ? '#0E7490' : '#E5E7EB';
+    if (cardYearly)  cardYearly.style.borderColor  = isMonthly ? '#E5E7EB' : '#0E7490';
 }
 
 // ── 결제 시작 ──────────────────────────────

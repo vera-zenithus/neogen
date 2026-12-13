@@ -248,7 +248,25 @@ class NeoGenI18n {
                 'v2.si.placeholder_amount': '숫자만 입력 (예: 100000)',
                 'v2.si.neo_search': 'NEO AI 계정·회계 검색',
                 'v2.si.placeholder_neo_search': '계정과목 검색, 회계 질문...',
-                'v2.si.ai_placeholder': '거래 내용을 입력하고 AI 분개 추천을 받아보세요.'
+                'v2.si.ai_placeholder': '거래 내용을 입력하고 AI 분개 추천을 받아보세요.',
+
+                // 업그레이드 모달
+                'upgrade.title': 'Pro로 업그레이드',
+                'upgrade.subtitle': 'AI 채팅, 재무제표, Excel 내보내기 — 모두 사용하세요',
+                'upgrade.monthly': '월간',
+                'upgrade.monthly_desc': '매월 갱신',
+                'upgrade.per_month': '/월',
+                'upgrade.yearly': '연간',
+                'upgrade.yearly_desc': '$99/년 · 연간 $69 절약',
+                'upgrade.per_month_billed': '/월 환산',
+                'upgrade.save_badge': '41% 절약',
+                'upgrade.feat1': 'Neo AI 채팅 50회/일',
+                'upgrade.feat2': '거래 입력 무제한',
+                'upgrade.feat3': 'Excel · CSV 가져오기/내보내기',
+                'upgrade.feat4': 'PDF 재무제표 리포트',
+                'upgrade.feat5': '클라우드 저장 · 기기 간 동기화',
+                'upgrade.cta': 'Pro 시작하기',
+                'upgrade.note': '언제든지 취소 가능 · 구독 취소 후 기간 만료까지 이용'
             },
 
             en: {
@@ -456,7 +474,25 @@ class NeoGenI18n {
                 'v2.si.placeholder_amount': 'Numbers only (e.g. 100000)',
                 'v2.si.neo_search': 'NEO AI Account & Accounting Search',
                 'v2.si.placeholder_neo_search': 'Search accounts, ask accounting questions...',
-                'v2.si.ai_placeholder': 'Enter a transaction to get AI recommendations.'
+                'v2.si.ai_placeholder': 'Enter a transaction to get AI recommendations.',
+
+                // Upgrade modal
+                'upgrade.title': 'Upgrade to Pro',
+                'upgrade.subtitle': 'AI chat, financial reports, Excel export — unlock it all',
+                'upgrade.monthly': 'Monthly',
+                'upgrade.monthly_desc': 'Billed monthly',
+                'upgrade.per_month': '/mo',
+                'upgrade.yearly': 'Yearly',
+                'upgrade.yearly_desc': '$99/yr · save $69/yr',
+                'upgrade.per_month_billed': '/mo equiv.',
+                'upgrade.save_badge': 'Save 41%',
+                'upgrade.feat1': 'Neo AI chat — 50/day',
+                'upgrade.feat2': 'Unlimited journal entries',
+                'upgrade.feat3': 'Excel · CSV import & export',
+                'upgrade.feat4': 'PDF financial report',
+                'upgrade.feat5': 'Cloud save & sync',
+                'upgrade.cta': 'Start Pro',
+                'upgrade.note': 'Cancel anytime · access until period end'
             }
         };
     }

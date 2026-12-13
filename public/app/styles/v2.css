@@ -915,30 +915,20 @@ td[class*="amount"],
   box-shadow: var(--shadow-xl) !important;
 }
 #upgradeModal h2 { color: var(--text-primary) !important; }
-#upgradeModal p  { color: var(--text-secondary) !important; }
-#upgradeModal img[alt="Neo"] { filter: none !important; }
 
-/* Plan toggle */
-#upgradeModal > div > div:nth-of-type(2) {
-  background: var(--surface-inset) !important;
-  border: 1px solid var(--border) !important;
+/* Plan cards */
+#planCardMonthly,
+#planCardYearly {
+  background: var(--surface) !important;
 }
 
-/* Price card */
-#upgradeModal > div > div:nth-of-type(3) {
-  background: var(--accent-light) !important;
-  border: 1px solid rgba(14,116,144,0.2) !important;
-}
-#upgradePrice { color: var(--text-primary) !important; }
-
-/* Features */
-#upgradeModal div[style*="text-align:left"] span { color: var(--accent) !important; }
-#upgradeModal div[style*="text-align:left"] div { color: var(--text-secondary) !important; }
+/* Features list */
+#upgradeModal ul li { color: var(--text-secondary) !important; }
+#upgradeModal ul li span:first-child { color: var(--accent) !important; }
 
 /* CTA */
 #checkoutProBtn {
   background: var(--accent) !important;
-  background-image: none !important;
   box-shadow: none !important;
 }
 #checkoutProBtn:hover {
@@ -949,6 +939,7 @@ td[class*="amount"],
 #upgradeModal button[onclick*="closeUpgradeModal"] {
   background: var(--surface-inset) !important;
   color: var(--text-muted) !important;
+  border-color: var(--border) !important;
 }
 
 /* ── 22. SCROLLBAR — light theme ───────────────────────── */
