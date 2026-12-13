@@ -107,3 +107,41 @@ function saveLocalLedger() {
     return true;
 }
 function saveData() { return saveLocalLedger(); }
+
+// Recovery is explicit and export-only. Unscoped records must never be assigned
+// to a signed-in account without a separate ownership and merge procedure.
+function downloadLedgerRecovery() {
+    const en = i18n.currentLanguage === 'en';
+    const legacy = {};
+    for (const key of Object.values(STORAGE_KEYS)) {
+        const value=localStorage.getItem(key);
+        if(value!==null) legacy[key]=value;
+    }
+    const owner=ledgerOwner;
+    const pending=localStorage.getItem(ledgerStorageKey('pending',owner));
+    const snapshot=localStorage.getItem(ledgerStorageKey('snapshot',owner));
+    if (!confirm(en ? 'Export locally retained data? Legacy records may belong to another person on this device. Only proceed if authorized. The file contains private financial data.' : '보존된 로컬 데이터를 내보내시겠습니까? 기존 공용 기록은 이 기기의 다른 사용자 소유일 수 있습니다. 권한이 있는 경우에만 진행하세요. 파일에는 민감한 재무정보가 포함됩니다.')) return;
+    const payload={schemaVersion:1,exportedAt:new Date().toISOString(),owner,snapshot,pending,legacy:owner==='guest'?legacy:undefined};
+    const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
+    const link=document.createElement('a');
+    link.href=url;link.download='neogen-local-recovery.json';link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function pendingLedgerWrite(snapshot,owner=ledgerOwner) {
+    const raw=JSON.stringify(snapshot);
+    localStorage.setItem(ledgerStorageKey('pending',owner),raw);
+    return raw;
+}
+function acknowledgeLedgerWrite(raw,owner) {
+    const key=ledgerStorageKey('pending',owner);
+    if(localStorage.getItem(key)===raw) localStorage.removeItem(key);
+}
+function hasLedgerConflict(remote,owner=ledgerOwner) {
+    const pending=localStorage.getItem(ledgerStorageKey('pending',owner));
+    if(pending===null) return false;
+    try {
+        const data=JSON.parse(pending);
+        const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
+        return JSON.stringify(canonical(data))!==JSON.stringify(canonical(remote));
+    } catch {return true;}
+}
