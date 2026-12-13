@@ -135,6 +135,8 @@ async function onUserLoggedIn(user) {
 
 // ── 로그아웃 후 처리 ──────────────────────────────
 function onUserLoggedOut() {
+    window.userPlan = 'free';
+    window.userPlanExpiresAt = null;
     updateHeaderAuthState(false);
 }
 
@@ -271,7 +273,9 @@ async function checkUserPlan(uid) {
 
         if (doc.exists) {
             const data = doc.data();
-            const plan = data.plan || 'free';
+            const exp = data.plan_expires_at;
+            const expires = exp?.toDate?.();
+            const plan = data.plan === 'pro' && Number.isFinite(expires?.getTime()) && expires.getTime() > Date.now() ? 'pro' : 'free';
 
             if (userTierEl) {
                 const tierLabels = {
@@ -284,8 +288,7 @@ async function checkUserPlan(uid) {
 
             window.userPlan = plan;
             // 기간제 이용권(토스 결제)의 만료일
-            const exp = data.plan_expires_at;
-            window.userPlanExpiresAt = exp && exp.toDate ? exp.toDate() : null;
+            window.userPlanExpiresAt = plan === 'pro' ? expires : null;
         } else {
             // 신규 유저 → Firestore에 등록
             await db.collection('users').doc(uid).set({
@@ -294,10 +297,12 @@ async function checkUserPlan(uid) {
                 email:     auth.currentUser?.email || ''
             });
             window.userPlan = 'free';
+            window.userPlanExpiresAt = null;
         }
     } catch (error) {
         console.error('플랜 확인 오류:', error);
         window.userPlan = 'free';
+        window.userPlanExpiresAt = null;
     }
 }
 
@@ -358,11 +363,10 @@ function saveData() {
 
 // ── 프리미엄 기능 체크 ──────────────────────────────
 function isPremium() {
-    const paid = window.userPlan === 'pro' || window.userPlan === 'organization';
-    if (!paid) return false;
-    // 만료일이 있는 이용권은 기간이 지나면 무료로 취급
-    if (window.userPlanExpiresAt && window.userPlanExpiresAt.getTime() < Date.now()) return false;
-    return true;
+    return window.userPlan === 'pro' &&
+        window.userPlanExpiresAt instanceof Date &&
+        Number.isFinite(window.userPlanExpiresAt.getTime()) &&
+        window.userPlanExpiresAt.getTime() > Date.now();
 }
 
 // Journal entries are unlimited on all plans. AI and premium feature gates remain separate.
