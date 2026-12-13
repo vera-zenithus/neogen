@@ -244,7 +244,7 @@ async function deleteAccount() {
             alert(messages[result.error] || (en?'Account deletion could not be confirmed.':'계정 삭제 완료를 확인하지 못했습니다.'));
             return;
         }
-        for(const key of ['snapshot','backup']) localStorage.removeItem(ledgerStorageKey(key,'uid:'+user.uid));
+        for(const key of ['snapshot','backup','pending']) localStorage.removeItem(ledgerStorageKey(key,'uid:'+user.uid));
         if(ledgerEpoch===epoch && auth.currentUser?.uid===user.uid) {
             ledgerReady=false;resetLedgerMemory();updateAllPages();
             await auth.signOut();
@@ -321,12 +321,26 @@ async function loadUserData(uid, epoch = ledgerEpoch) {
         if (ledgerEpoch !== epoch || currentUser?.uid !== uid) return;
         if (doc.exists) {
             const data = doc.data();
-            applyLedgerSnapshot({accounts:data.accounts ?? [],journalEntries:data.journalEntries ?? [],currentJournalId:data.currentJournalId ?? 1,learnedPatterns:data.learnedPatterns ?? []});
+            const remote={accounts:data.accounts ?? [],journalEntries:data.journalEntries ?? [],currentJournalId:data.currentJournalId ?? 1,learnedPatterns:data.learnedPatterns ?? []};
+            if (hasLedgerConflict(remote)) {
+                ledgerReady=false;
+                resetLedgerMemory();
+                alert(i18n.currentLanguage==='en'?'Unsynced local changes differ from cloud data. Export a recovery copy in Settings before resolving the conflict.':'미동기화 로컬 기록과 클라우드 데이터가 다릅니다. 충돌을 해결하기 전에 설정에서 복구 파일을 내려받으세요.');
+                return;
+            }
+            const pending=localStorage.getItem(ledgerStorageKey('pending'));
+            if(pending!==null) acknowledgeLedgerWrite(pending,ledgerOwner);
+            applyLedgerSnapshot(remote);
             ledgerReady = true;
             saveLocalLedger();
         } else {
             ledgerReady = true;
             // No implicit migration of guest or legacy records.
+            if(localStorage.getItem(ledgerStorageKey('pending'))!==null) {
+                ledgerReady=false;
+                alert(i18n.currentLanguage==='en'?'Unsynced local data requires recovery. Export a recovery copy in Settings.':'미동기화 데이터의 복구가 필요합니다. 설정에서 복구 파일을 내려받으세요.');
+                return;
+            }
             loadData();
         }
     } catch (error) {
@@ -341,11 +355,14 @@ async function loadUserData(uid, epoch = ledgerEpoch) {
 
 async function saveUserDataToFirestore(uid, snapshot = ledgerSnapshot(), epoch = ledgerEpoch) {
     if (!ledgerReady || ledgerEpoch !== epoch || currentUser?.uid !== uid || ledgerOwner !== 'uid:'+uid) return false;
+    const owner='uid:'+uid;
+    const raw=pendingLedgerWrite(snapshot,owner);
     try {
         await db.collection('userData').doc(uid).set({
             ...snapshot,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         });
+        acknowledgeLedgerWrite(raw,owner);
         return true;
     } catch (error) {
         console.error('Cloud ledger write failed:',error);
