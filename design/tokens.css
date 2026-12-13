@@ -1,0 +1,348 @@
+/*
+ * NeoGen v2 — Design Tokens
+ * Branch: design/ui-v2
+ * Phase: 1 (Design review — NOT for production use)
+ *
+ * Usage strategy:
+ *   1. This file is loaded AFTER the existing CSS files in design mockup only.
+ *   2. When implementation is approved, these tokens replace the dark-theme
+ *      vars in base.css and layout.css.
+ *   3. Variable names are intentionally mapped to match existing names where
+ *      possible — reduces find-replace scope during implementation.
+ */
+
+:root {
+
+  /* =====================================================
+     1. COLOR — CANVAS & SURFACES
+     ===================================================== */
+
+  --canvas:          #F7F8FA;   /* Page background */
+  --bg-page:         #F7F8FA;   /* Alias: existing code uses --bg-page */
+
+  --surface:         #FFFFFF;   /* Card / panel background */
+  --bg-card:         #FFFFFF;   /* Alias */
+
+  --surface-raised:  #FFFFFF;   /* Elevated surface (same as surface for now) */
+  --surface-inset:   #F0F2F5;   /* Recessed area inside a card */
+  --bg-subtle:       #F0F2F5;   /* Alias: existing code uses --bg-subtle */
+
+
+  /* =====================================================
+     2. COLOR — BRAND ACCENT
+     ===================================================== */
+
+  --accent:          #087F8C;   /* Primary brand accent (teal) */
+  --accent-hover:    #065F6B;   /* Accent on hover */
+  --accent-active:   #044A55;   /* Accent on press */
+  --accent-light:    #E6F4F5;   /* Tint — selected state, AI result bg */
+  --accent-muted:    rgba(8,127,140,0.12); /* Focus ring, subtle highlights */
+
+  /* Map existing cyan vars → new accent */
+  --neo-cyan:        #087F8C;
+  --neo-blue:        #087F8C;   /* Alias used throughout CSS for financial figures */
+
+
+  /* =====================================================
+     3. COLOR — TEXT
+     ===================================================== */
+
+  --text-primary:    #111827;
+  --text-secondary:  #374151;
+  --text-muted:      #6B7280;
+  --text-placeholder: #9CA3AF;
+  --text-inverse:    #FFFFFF;
+  --text-accent:     #087F8C;
+
+
+  /* =====================================================
+     4. COLOR — BORDERS
+     ===================================================== */
+
+  --border:          #E5E7EB;
+  --border-hover:    #D1D5DB;
+  --border-focus:    #087F8C;
+  --border-strong:   #9CA3AF;
+
+
+  /* =====================================================
+     5. COLOR — STATUS
+     ===================================================== */
+
+  --success:         #059669;
+  --success-bg:      #ECFDF5;
+  --warning:         #D97706;
+  --warning-bg:      #FFFBEB;
+  --danger:          #DC2626;
+  --danger-bg:       #FEF2F2;
+  --info:            #2563EB;
+  --info-bg:         #EFF6FF;
+
+  --green:           #059669;   /* Alias: existing CSS uses --green for success */
+  --red:             #DC2626;   /* Alias: existing CSS uses --red for danger */
+  --yellow:          #D97706;   /* Alias: existing CSS uses --yellow */
+
+
+  /* =====================================================
+     6. COLOR — FINANCIAL SEMANTICS
+     ===================================================== */
+
+  --financial-positive:  #059669;
+  --financial-negative:  #DC2626;
+  --financial-neutral:   #374151;
+
+
+  /* =====================================================
+     7. COLOR — NAVIGATION
+     ===================================================== */
+
+  --sidebar-bg:          #FFFFFF;
+  --sidebar-width:       220px;
+  --sidebar-border:      #E5E7EB;
+  --nav-item-hover:      #F3F4F6;
+  --nav-item-active:     #E6F4F5;
+  --nav-item-active-text: #087F8C;
+  --nav-label:           #9CA3AF;
+
+  /* Topbar */
+  --topbar-bg:           #FFFFFF;
+  --topbar-height:       56px;
+  --topbar-border:       #E5E7EB;
+
+  /* Bottom nav (mobile) */
+  --bottom-nav-height:   56px;
+
+  /* Legacy nav vars — no longer glow/gradient */
+  --neo-navy:            #111827;    /* Still used in statement headers, step numbers */
+  --neo-navy-mid:        #1F2937;    /* Used in footer — remap to dark surface */
+  --accent-gradient:     #087F8C;   /* Was undefined; set to flat accent */
+
+
+  /* =====================================================
+     8. SHADOWS
+     ===================================================== */
+
+  --shadow-xs:  0 1px 2px rgba(0,0,0,0.05);
+  --shadow-sm:  0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04);
+  --shadow:     0 2px 4px rgba(0,0,0,0.07), 0 1px 2px rgba(0,0,0,0.04);
+  --shadow-md:  0 4px 6px rgba(0,0,0,0.07), 0 2px 4px rgba(0,0,0,0.04);
+  --shadow-lg:  0 10px 15px rgba(0,0,0,0.08), 0 4px 6px rgba(0,0,0,0.04);
+  --shadow-xl:  0 20px 25px rgba(0,0,0,0.08), 0 8px 10px rgba(0,0,0,0.04);
+
+
+  /* =====================================================
+     9. BORDER RADIUS
+     ===================================================== */
+
+  --radius-sm:  6px;
+  --radius:     8px;
+  --radius-lg:  12px;
+  --radius-xl:  16px;
+  --radius-full: 999px;
+
+
+  /* =====================================================
+     10. SPACING
+     ===================================================== */
+
+  --space-1:  4px;
+  --space-2:  8px;
+  --space-3:  12px;
+  --space-4:  16px;
+  --space-6:  24px;
+  --space-8:  32px;
+  --space-12: 48px;
+
+
+  /* =====================================================
+     11. TYPOGRAPHY
+     ===================================================== */
+
+  --font-body:    'Pretendard Variable', 'Pretendard', -apple-system, 'Inter', sans-serif;
+  --font-numeric: 'Inter', -apple-system, sans-serif;
+  --font-mono:    'JetBrains Mono', 'Fira Code', monospace;
+
+
+  /* =====================================================
+     12. TRANSITIONS
+     ===================================================== */
+
+  --transition-fast: 120ms ease;
+  --transition:      200ms ease;
+  --transition-slow: 300ms ease;
+
+}
+
+
+/* =====================================================
+   BODY — override dark defaults
+   ===================================================== */
+
+body {
+  background-color: var(--canvas);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+
+/* =====================================================
+   BUTTON OVERRIDES — remove gradients, add flat style
+   ===================================================== */
+
+.btn-primary {
+  background: var(--accent) !important;
+  background-image: none !important;
+  border-color: var(--accent) !important;
+  box-shadow: none !important;
+  color: var(--text-inverse) !important;
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover) !important;
+  border-color: var(--accent-hover) !important;
+  box-shadow: none !important;
+  filter: none !important;
+}
+
+/* Remove all gradient/glow button effects */
+.btn-primary:focus,
+.btn-primary:active {
+  background: var(--accent-active) !important;
+  box-shadow: 0 0 0 3px var(--accent-muted) !important;
+}
+
+
+/* =====================================================
+   HEADER — remove radial gradient glow
+   ===================================================== */
+
+.header {
+  background: var(--surface) !important;
+  border-bottom: 1px solid var(--border) !important;
+  box-shadow: var(--shadow-sm) !important;
+}
+
+.header::before {
+  display: none !important;  /* Remove radial glow */
+}
+
+
+/* =====================================================
+   NAV TABS — transition to sidebar nav (layout phase)
+   ===================================================== */
+
+/* During Phase 1 audit: suppress the tab nav glow/gradient */
+.nav-tabs {
+  background: var(--surface) !important;
+  border-bottom: 1px solid var(--border) !important;
+  box-shadow: none !important;
+}
+
+.tab-btn {
+  color: var(--text-secondary) !important;
+  border-bottom: 2px solid transparent !important;
+}
+
+.tab-btn.active {
+  color: var(--accent) !important;
+  border-bottom-color: var(--accent) !important;
+  background: none !important;
+}
+
+.tab-btn::after {
+  /* Remove --accent-gradient glow (was undefined, now defined but suppressed) */
+  display: none !important;
+}
+
+
+/* =====================================================
+   NEO AI PANEL — remove purple gradient
+   ===================================================== */
+
+#neoSearchPanel,
+[id*="neo"][class*="panel"] {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: var(--shadow-xl) !important;
+}
+
+/* Neo character — remove cyan glow */
+.neo-character {
+  filter: none !important;
+}
+
+.neo-character:hover {
+  filter: none !important;
+}
+
+
+/* =====================================================
+   TABLES — update header color
+   ===================================================== */
+
+th {
+  color: var(--text-muted) !important;
+  background: var(--surface-inset) !important;
+}
+
+.metric-value { color: var(--accent) !important; }
+.amount-info  { color: var(--accent) !important; }
+.account-code { color: var(--accent) !important; }
+
+
+/* =====================================================
+   STATEMENT HEADER — remove dark navy
+   ===================================================== */
+
+.statement-header {
+  background: var(--surface-inset) !important;
+  color: var(--text-primary) !important;
+}
+
+.statement-total {
+  border-top-color: var(--border) !important;
+}
+
+
+/* =====================================================
+   STEP NUMBERS / PATTERN COUNT — remove dark navy
+   ===================================================== */
+
+.step-number,
+.pattern-count {
+  background: var(--accent) !important;
+}
+
+.account-item {
+  border-left-color: var(--accent) !important;
+}
+
+
+/* =====================================================
+   FINANCIAL FIGURES — tabular-nums
+   ===================================================== */
+
+.summary-item span:last-child,
+.kpi-value,
+.amount-info,
+td[class*="amount"],
+.metric-value,
+.td-amount {
+  font-family: var(--font-numeric);
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* =====================================================
+   FOCUS RING — global
+   ===================================================== */
+
+input:focus,
+select:focus,
+textarea:focus,
+button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-muted) !important;
+  border-color: var(--border-focus) !important;
+}

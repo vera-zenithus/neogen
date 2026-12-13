@@ -21,6 +21,7 @@ function renderAccounts() {
 
     categories.forEach(category => {
         const container = document.getElementById(containers[category]);
+        if (!container) return;
         const categoryAccounts = accounts.filter(acc => acc.type === category);
 
         console.log(`${category} 계정들:`, categoryAccounts.map(acc => ({

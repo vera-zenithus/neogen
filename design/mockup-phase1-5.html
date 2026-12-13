@@ -1,0 +1,1530 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NeoGen v2 — Phase 1.5 Refinement Mockup</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<style>
+/* ═══════════════════════════════════════════════════════
+   Phase 1.5 — Design Tokens
+   ═══════════════════════════════════════════════════════ */
+:root {
+  /* Surfaces */
+  --canvas:        #F4F6F9;
+  --surface:       #FFFFFF;
+  --surface-soft:  #F9FAFC;
+  --surface-inset: #EEF1F6;
+
+  /* Sidebar — deep dark teal */
+  --sb-bg:         #0D1F26;
+  --sb-bg-hover:   #132D37;
+  --sb-bg-active:  rgba(14,116,144,0.22);
+  --sb-border:     rgba(255,255,255,0.06);
+  --sb-text:       #7A98A8;
+  --sb-text-hover: #C8DCE5;
+  --sb-text-active:#FFFFFF;
+  --sb-label:      #3A5A6A;
+  --sb-width:      224px;
+
+  /* Accent */
+  --accent:        #0E7490;
+  --accent-h:      #0C6478;
+  --accent-a:      #0A5265;
+  --accent-tint:   #E0F2F7;
+  --accent-muted:  rgba(14,116,144,0.14);
+  --accent-subtle: rgba(14,116,144,0.08);
+
+  /* Text */
+  --t1:  #0F172A;
+  --t2:  #334155;
+  --t3:  #64748B;
+  --t4:  #94A3B8;
+  --ti:  #FFFFFF;
+
+  /* Borders */
+  --bd:  #E2E8EF;
+  --bdh: #CDD5E0;
+  --bdf: #0E7490;
+
+  /* Financial */
+  --up:  #059669;
+  --up-bg: #ECFDF5;
+  --dn:  #DC2626;
+  --dn-bg: #FEF2F2;
+  --nu:  #334155;
+
+  /* Topbar */
+  --tb-h: 54px;
+  --tb-bg: #FFFFFF;
+
+  /* Shadows */
+  --sh0: 0 1px 2px rgba(0,0,0,0.04);
+  --sh1: 0 1px 3px rgba(0,0,0,0.07),0 1px 2px rgba(0,0,0,0.04);
+  --sh2: 0 4px 8px rgba(0,0,0,0.07),0 2px 4px rgba(0,0,0,0.04);
+  --sh3: 0 12px 24px rgba(0,0,0,0.08),0 4px 8px rgba(0,0,0,0.04);
+  --sh4: 0 24px 48px rgba(0,0,0,0.10),0 8px 16px rgba(0,0,0,0.05);
+
+  /* Radius */
+  --r1: 5px;
+  --r2: 8px;
+  --r3: 12px;
+  --r4: 16px;
+  --rf: 999px;
+
+  /* Type */
+  --fn: 'Pretendard Variable','Pretendard',-apple-system,'Inter',sans-serif;
+  --fi: 'Inter',-apple-system,sans-serif;
+
+  /* Transitions */
+  --tf: 130ms ease;
+  --ts: 200ms ease;
+}
+
+/* ═══════════════════════════════════════════════════════
+   Reset
+   ═══════════════════════════════════════════════════════ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--fn);font-size:14px;line-height:1.6;color:var(--t1);
+  background:#C8D2DC;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+button{font-family:var(--fn);cursor:pointer}
+input,select,textarea{font-family:var(--fn)}
+
+/* ═══════════════════════════════════════════════════════
+   Mockup chrome
+   ═══════════════════════════════════════════════════════ */
+.chrome{
+  background:#0D1F26;color:#5A7A8A;
+  padding:9px 20px;display:flex;align-items:center;gap:14px;
+  font-size:12px;font-family:var(--fi);
+  position:sticky;top:0;z-index:9999;
+  border-bottom:1px solid rgba(255,255,255,0.06)
+}
+.chrome strong{color:#E2EEF4;font-size:13px;letter-spacing:-0.3px}
+.chrome .badge{background:var(--accent);color:#fff;padding:2px 8px;
+  border-radius:4px;font-size:11px;font-weight:600;letter-spacing:0.2px}
+.chrome .note{font-size:11px;color:#3A5A6A}
+.chrome .sep{color:#1E3A45}
+.stabs{display:flex;gap:3px;margin-left:auto}
+.stab{padding:4px 11px;border-radius:4px;border:1px solid #1E3A45;
+  background:transparent;color:#5A7A8A;font-size:12px;cursor:pointer;
+  transition:all 120ms;font-family:var(--fn)}
+.stab:hover,.stab.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.vtgl{display:flex;border:1px solid #1E3A45;border-radius:4px;overflow:hidden}
+.vbtn{padding:4px 10px;background:transparent;border:none;color:#5A7A8A;
+  font-size:12px;cursor:pointer;transition:all 120ms;font-family:var(--fn)}
+.vbtn.on{background:#1E3A45;color:#E2EEF4}
+
+/* ═══════════════════════════════════════════════════════
+   Frame wrapper
+   ═══════════════════════════════════════════════════════ */
+.wrap{padding:24px;min-height:calc(100vh - 42px)}
+
+.frame{background:var(--canvas);border-radius:12px;overflow:hidden;
+  box-shadow:0 32px 80px rgba(0,0,0,0.3),0 0 0 1px rgba(255,255,255,0.08);
+  position:relative;min-height:820px;display:flex;flex-direction:column}
+
+.frame.mobile-frame{
+  max-width:393px;margin:0 auto;min-height:852px;
+  border-radius:50px;border:14px solid #0D1F26;
+  box-shadow:0 32px 80px rgba(0,0,0,0.4),0 0 0 1px rgba(255,255,255,0.05);
+  overflow:hidden}
+
+/* ═══════════════════════════════════════════════════════
+   App shell
+   ═══════════════════════════════════════════════════════ */
+.app{display:flex;min-height:820px;flex:1}
+
+/* ═══════════════════════════════════════════════════════
+   Sidebar — deep dark teal
+   ═══════════════════════════════════════════════════════ */
+.sb{
+  width:var(--sb-width);background:var(--sb-bg);
+  border-right:1px solid var(--sb-border);
+  display:flex;flex-direction:column;flex-shrink:0
+}
+
+.sb-logo{
+  height:var(--tb-h);display:flex;align-items:center;
+  padding:0 18px;border-bottom:1px solid var(--sb-border);gap:10px
+}
+.lmark{
+  width:28px;height:28px;border-radius:var(--r1);
+  background:var(--accent);display:flex;align-items:center;justify-content:center;
+  color:#fff;font-weight:800;font-size:13px;flex-shrink:0;letter-spacing:-0.5px
+}
+.ltxt{font-size:14.5px;font-weight:700;color:rgba(255,255,255,0.92);letter-spacing:-0.4px}
+.ltxt em{font-style:normal;color:var(--accent);opacity:0.9}
+
+.sb-nav{flex:1;padding:10px 0;overflow-y:auto}
+.nb-grp{margin-bottom:2px}
+.nb-lbl{
+  font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:1px;
+  color:var(--sb-label);padding:10px 18px 4px
+}
+.ni{
+  display:flex;align-items:center;gap:9px;padding:7px 12px 7px 18px;
+  margin:1px 6px;border-radius:var(--r1);cursor:pointer;
+  color:var(--sb-text);font-size:13px;font-weight:500;
+  transition:background var(--tf),color var(--tf)
+}
+.ni:hover{background:var(--sb-bg-hover);color:var(--sb-text-hover)}
+.ni.on{background:var(--sb-bg-active);color:var(--sb-text-active);font-weight:600}
+.ni svg{width:14px;height:14px;flex-shrink:0;color:inherit;opacity:0.7}
+.ni.on svg,.ni:hover svg{opacity:1}
+
+.sb-div{height:1px;background:var(--sb-border);margin:8px 18px}
+
+/* Neo AI sidebar entry */
+.ni-neo{
+  display:flex;align-items:center;gap:9px;padding:7px 12px 7px 18px;
+  margin:1px 6px;border-radius:var(--r1);cursor:pointer;
+  color:var(--sb-text);font-size:13px;font-weight:500;
+  transition:background var(--tf),color var(--tf)
+}
+.ni-neo:hover{background:var(--sb-bg-hover);color:var(--sb-text-hover)}
+.ni-neo.on{background:var(--sb-bg-active);color:var(--sb-text-active)}
+.ni-neo svg{width:14px;height:14px;flex-shrink:0;color:inherit;opacity:0.7}
+.ni-neo.on svg{opacity:1}
+
+.sb-user{
+  border-top:1px solid var(--sb-border);padding:10px 12px;flex-shrink:0
+}
+.sb-urow{
+  display:flex;align-items:center;gap:9px;padding:7px 8px;
+  border-radius:var(--r1);cursor:pointer;transition:background var(--tf)
+}
+.sb-urow:hover{background:var(--sb-bg-hover)}
+.sb-av{
+  width:28px;height:28px;border-radius:var(--rf);
+  background:rgba(14,116,144,0.3);border:1.5px solid rgba(14,116,144,0.6);
+  display:flex;align-items:center;justify-content:center;
+  color:rgba(200,220,230,0.9);font-weight:700;font-size:11px;flex-shrink:0
+}
+.sb-email{font-size:11.5px;color:var(--sb-text);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb-plan{
+  font-size:9.5px;font-weight:700;color:var(--accent);
+  opacity:0.9;letter-spacing:0.3px;margin-top:1px
+}
+.sb-ch{color:var(--sb-label);flex-shrink:0}
+
+/* ═══════════════════════════════════════════════════════
+   Main area
+   ═══════════════════════════════════════════════════════ */
+.main{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--canvas)}
+
+.tb{
+  height:var(--tb-h);background:var(--tb-bg);border-bottom:1px solid var(--bd);
+  display:flex;align-items:center;padding:0 24px;gap:12px;flex-shrink:0
+}
+.tb-l{flex:1;min-width:0}
+.tb-title{font-size:14.5px;font-weight:600;color:var(--t1)}
+.tb-bread{font-size:11px;color:var(--t4);margin-top:1px}
+.tb-bread b{color:var(--t3);font-weight:500}
+.tb-r{display:flex;align-items:center;gap:8px;flex-shrink:0}
+
+.content{flex:1;padding:24px;overflow-y:auto}
+.screen{display:none}.screen.on{display:block}
+
+/* ═══════════════════════════════════════════════════════
+   Components
+   ═══════════════════════════════════════════════════════ */
+
+/* Buttons */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  padding:7px 14px;border-radius:var(--r2);font-size:13px;font-weight:600;
+  font-family:var(--fn);cursor:pointer;line-height:1;white-space:nowrap;
+  transition:background var(--tf),border-color var(--tf),color var(--tf);
+  border:1.5px solid transparent
+}
+.btn-p{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn-p:hover{background:var(--accent-h);border-color:var(--accent-h)}
+.btn-s{background:var(--surface);color:var(--t2);border-color:var(--bd)}
+.btn-s:hover{background:var(--surface-inset);border-color:var(--bdh)}
+.btn-g{background:transparent;color:var(--t3);border-color:transparent}
+.btn-g:hover{background:var(--surface-inset);color:var(--t2)}
+.btn-txt{background:none;border:none;color:var(--accent);font-size:13px;font-weight:500;
+  padding:0;cursor:pointer;transition:opacity var(--tf)}
+.btn-txt:hover{opacity:0.75}
+.btn-sm{padding:5px 11px;font-size:12px}
+.btn-xs{padding:3px 9px;font-size:11.5px;border-radius:var(--r1)}
+
+.chip{
+  display:inline-flex;align-items:center;gap:4px;padding:3px 9px;
+  border:1px solid var(--bd);border-radius:var(--rf);font-size:12px;
+  color:var(--t3);background:var(--surface);cursor:pointer;
+  transition:all var(--tf)
+}
+.chip:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-tint)}
+
+/* Table */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{padding:9px 14px;text-align:left;font-size:10.5px;font-weight:600;
+  color:var(--t4);text-transform:uppercase;letter-spacing:0.5px;
+  border-bottom:1px solid var(--bd);background:transparent}
+td{padding:11px 14px;border-bottom:1px solid var(--bd);color:var(--t2)}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:var(--surface-soft)}
+.tr{font-family:var(--fi);font-variant-numeric:tabular-nums;text-align:right}
+.c-up{color:var(--up);font-weight:600}
+.c-dn{color:var(--dn);font-weight:600}
+.c-nu{color:var(--nu)}
+
+.pill{display:inline-flex;align-items:center;padding:2px 7px;
+  border-radius:var(--rf);font-size:11px;font-weight:600}
+.pill-in{background:var(--up-bg);color:var(--up)}
+.pill-ex{background:var(--surface-inset);color:var(--t3)}
+
+/* Forms */
+.fg{margin-bottom:14px}
+.lbl{display:block;font-size:12px;font-weight:500;color:var(--t3);margin-bottom:5px;letter-spacing:0.1px}
+.fld{
+  width:100%;padding:8px 11px;border:1.5px solid var(--bd);
+  border-radius:var(--r2);font-size:14px;font-family:var(--fn);
+  color:var(--t1);background:var(--surface);outline:none;
+  transition:border-color var(--tf),box-shadow var(--tf)
+}
+.fld:focus{border-color:var(--bdf);box-shadow:0 0 0 3px var(--accent-muted)}
+.fld::placeholder{color:var(--t4)}
+.fld-hint{font-size:11.5px;color:var(--t4);margin-top:4px}
+
+/* Card */
+.card{background:var(--surface);border:1px solid var(--bd);
+  border-radius:var(--r3);box-shadow:var(--sh1)}
+.ch{padding:14px 18px;border-bottom:1px solid var(--bd);
+  display:flex;align-items:center;justify-content:space-between}
+.ct{font-size:13.5px;font-weight:600;color:var(--t1)}
+.cb{padding:18px}
+
+/* ═══════════════════════════════════════════════════════
+   DASHBOARD — Financial overview design
+   ═══════════════════════════════════════════════════════ */
+
+/* Financial header */
+.fin-hdr{
+  background:var(--surface);border-radius:var(--r3);
+  border:1px solid var(--bd);box-shadow:var(--sh1);
+  padding:20px 24px 0;margin-bottom:16px
+}
+.fin-period{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:14px
+}
+.fin-period-lbl{
+  font-size:11.5px;font-weight:600;color:var(--t3);
+  display:flex;align-items:center;gap:6px
+}
+.period-nav{display:flex;align-items:center;gap:2px}
+.pnav-btn{
+  width:26px;height:26px;border:1px solid var(--bd);border-radius:var(--r1);
+  background:transparent;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;color:var(--t3);transition:all var(--tf)
+}
+.pnav-btn:hover{background:var(--surface-inset);color:var(--t1)}
+.pnav-cur{font-size:12px;font-weight:600;color:var(--t2);padding:0 10px}
+
+.fin-metrics{display:flex;align-items:flex-end;gap:0}
+.fin-m{
+  flex:1;padding:0 0 20px;
+  border-right:1px solid var(--bd)
+}
+.fin-m:first-child{padding-right:24px}
+.fin-m:not(:first-child){padding:0 24px 20px}
+.fin-m:last-child{border-right:none}
+.fin-m-lbl{
+  font-size:10.5px;font-weight:600;text-transform:uppercase;
+  letter-spacing:0.5px;color:var(--t4);margin-bottom:5px
+}
+.fin-m-val{
+  font-family:var(--fi);font-variant-numeric:tabular-nums;
+  font-size:22px;font-weight:700;color:var(--t1);letter-spacing:-0.8px;line-height:1.1
+}
+.fin-m:first-child .fin-m-val{font-size:28px;letter-spacing:-1px}
+.fin-m-val.up{color:var(--up)}
+.fin-m-val.dn{color:var(--dn)}
+.fin-m-delta{
+  font-size:11.5px;color:var(--t4);margin-top:3px;
+  font-family:var(--fi);display:flex;align-items:center;gap:3px
+}
+.delta-up{color:var(--up)}
+.delta-dn{color:var(--dn)}
+
+/* Quick actions bar */
+.qa-bar{
+  display:flex;align-items:center;gap:0;
+  padding:0 24px;border-top:1px solid var(--bd);
+  background:var(--surface-soft)
+}
+.qa-item{
+  display:flex;align-items:center;gap:5px;padding:9px 14px;
+  font-size:12.5px;font-weight:500;color:var(--t3);cursor:pointer;
+  border-right:1px solid var(--bd);transition:all var(--tf);
+  background:transparent;border-top:none;border-bottom:none;border-left:none
+}
+.qa-item:first-child{padding-left:0;border-right:1px solid var(--bd)}
+.qa-item:hover{color:var(--accent)}
+.qa-item svg{width:13px;height:13px;flex-shrink:0}
+
+/* Dashboard lower */
+.dash-lower{display:grid;grid-template-columns:1fr 320px;gap:14px;margin-top:14px}
+
+/* Chart area */
+.chart-area{background:var(--surface);border:1px solid var(--bd);
+  border-radius:var(--r3);box-shadow:var(--sh1);overflow:hidden}
+.chart-hdr{padding:14px 18px 10px;display:flex;align-items:center;justify-content:space-between}
+.chart-title{font-size:13px;font-weight:600;color:var(--t1)}
+.chart-legend{display:flex;align-items:center;gap:14px}
+.leg-item{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--t4)}
+.leg-dot{width:8px;height:8px;border-radius:2px;flex-shrink:0}
+.leg-inc{background:var(--accent)}
+.leg-exp{background:#CBD5E1}
+.chart-svg-wrap{padding:0 18px 14px}
+
+/* Transaction table */
+.txn-card{background:var(--surface);border:1px solid var(--bd);
+  border-radius:var(--r3);box-shadow:var(--sh1);overflow:hidden}
+.txn-hdr{padding:12px 14px;border-bottom:1px solid var(--bd);
+  display:flex;align-items:center;justify-content:space-between}
+.txn-amt-wrap{display:flex;flex-direction:column;align-items:flex-end}
+.txn-label{font-size:12.5px;font-weight:500;color:var(--t1)}
+.txn-meta{font-size:11.5px;color:var(--t4);margin-top:1px}
+
+/* ═══════════════════════════════════════════════════════
+   SMART INPUT — AI workspace
+   ═══════════════════════════════════════════════════════ */
+.ws-layout{max-width:900px}
+
+/* Input workspace card */
+.ws-card{
+  background:var(--surface);border:1px solid var(--bd);
+  border-radius:var(--r3);box-shadow:var(--sh2);overflow:hidden;margin-bottom:14px
+}
+.ws-hdr{
+  padding:14px 20px;border-bottom:1px solid var(--bd);
+  display:flex;align-items:center;gap:10px
+}
+.ws-hdr-icon{
+  width:28px;height:28px;background:var(--accent-subtle);border-radius:var(--r1);
+  display:flex;align-items:center;justify-content:center;color:var(--accent);flex-shrink:0
+}
+.ws-hdr-t{font-size:14px;font-weight:600;color:var(--t1)}
+.ws-hdr-s{font-size:12px;color:var(--t4);margin-top:1px}
+
+.ws-body{padding:20px}
+.ws-row{display:grid;grid-template-columns:140px 1fr 160px auto;gap:10px;
+  align-items:end;margin-bottom:16px}
+.ws-desc{margin-bottom:16px}
+.ws-desc textarea{
+  width:100%;padding:10px 12px;border:1.5px solid var(--bd);
+  border-radius:var(--r2);font-size:14px;font-family:var(--fn);
+  color:var(--t1);background:var(--surface);outline:none;
+  resize:none;line-height:1.6;min-height:60px;
+  transition:border-color var(--tf),box-shadow var(--tf)
+}
+.ws-desc textarea:focus{border-color:var(--bdf);box-shadow:0 0 0 3px var(--accent-muted)}
+.ws-desc textarea::placeholder{color:var(--t4)}
+.amount-input{position:relative}
+.amount-input .prefix{
+  position:absolute;left:11px;top:50%;transform:translateY(-50%);
+  color:var(--t3);font-size:14px;font-family:var(--fi);pointer-events:none
+}
+.amount-input input{padding-left:24px}
+
+.ws-analyze{
+  padding:14px 20px;border-top:1px solid var(--bd);
+  background:var(--surface-soft);display:flex;align-items:center;justify-content:space-between
+}
+.ws-analyze-hint{font-size:12px;color:var(--t4)}
+
+/* AI result */
+.ai-result{
+  background:var(--surface);border:1px solid var(--bd);border-radius:var(--r3);
+  box-shadow:var(--sh2);overflow:hidden
+}
+.ai-r-hdr{
+  padding:12px 20px;border-bottom:1px solid var(--bd);
+  background:linear-gradient(to right,var(--accent-subtle),transparent);
+  display:flex;align-items:center;justify-content:space-between
+}
+.ai-r-title{
+  font-size:12.5px;font-weight:600;color:var(--accent);
+  display:flex;align-items:center;gap:6px
+}
+.ai-r-body{padding:16px 20px}
+
+/* Journal entry — typographic, NO color coding for debit/credit */
+.je-title{font-size:11px;font-weight:600;text-transform:uppercase;
+  letter-spacing:0.5px;color:var(--t4);margin-bottom:10px}
+.je-tbl{width:100%;border-collapse:collapse;font-size:13px;
+  border:1px solid var(--bd);border-radius:var(--r2);overflow:hidden}
+.je-tbl th{padding:8px 14px;text-align:left;font-size:10px;font-weight:700;
+  color:var(--t4);text-transform:uppercase;letter-spacing:0.4px;
+  background:var(--surface-inset);border-bottom:1px solid var(--bd)}
+.je-tbl td{padding:10px 14px;border-bottom:1px solid var(--bd);color:var(--t2)}
+.je-tbl tr:last-child td{border-bottom:none}
+.je-acct{font-weight:600;color:var(--t1)}
+.je-side{font-size:11.5px;color:var(--t4);font-weight:500}
+.je-amt{
+  font-family:var(--fi);font-variant-numeric:tabular-nums;
+  font-weight:600;color:var(--t1);text-align:right
+}
+.je-credit .je-acct{padding-left:14px;color:var(--t2)}
+.je-credit .je-side{color:var(--t4)}
+
+/* Journal total row */
+.je-tbl .je-total{background:var(--surface-inset);font-weight:700}
+.je-tbl .je-total td{border-top:1.5px solid var(--bd);border-bottom:none;
+  color:var(--t1);font-size:12px}
+
+.ai-r-actions{padding:14px 20px;border-top:1px solid var(--bd);
+  display:flex;align-items:center;gap:8px}
+
+/* Flow steps indicator */
+.flow-steps{display:flex;align-items:center;gap:0;margin-bottom:16px}
+.flow-step{
+  display:flex;align-items:center;gap:6px;font-size:12px;
+  color:var(--t4);padding:6px 12px;border-radius:var(--rf);
+  font-weight:500
+}
+.flow-step.done{color:var(--accent)}
+.flow-step.active{color:var(--t1);font-weight:600;
+  background:var(--surface);border:1px solid var(--bd);box-shadow:var(--sh0)}
+.flow-arrow{color:var(--t4);font-size:11px;padding:0 2px}
+.flow-num{
+  width:18px;height:18px;border-radius:var(--rf);font-size:10px;
+  font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0
+}
+.flow-step.done .flow-num{background:var(--accent);color:#fff}
+.flow-step.active .flow-num{background:var(--t1);color:#fff}
+.flow-step:not(.done):not(.active) .flow-num{background:var(--bd);color:var(--t4)}
+
+/* ═══════════════════════════════════════════════════════
+   NEO AI — structured reference panel (non-modal)
+   ═══════════════════════════════════════════════════════ */
+.neo-panel{
+  position:absolute;top:0;right:0;bottom:0;width:340px;
+  background:var(--surface);border-left:1px solid var(--bd);
+  display:flex;flex-direction:column;z-index:100;
+  box-shadow:-4px 0 20px rgba(0,0,0,0.06)
+  /* NO backdrop — non-modal */
+}
+
+.np-hdr{
+  height:var(--tb-h);display:flex;align-items:center;
+  padding:0 18px;border-bottom:1px solid var(--bd);gap:8px
+}
+.np-icon{
+  width:24px;height:24px;border-radius:var(--r1);
+  background:var(--accent-subtle);display:flex;align-items:center;justify-content:center;
+  color:var(--accent);flex-shrink:0
+}
+.np-name{font-size:13.5px;font-weight:600;color:var(--t1)}
+.np-status{font-size:11px;color:var(--up);display:flex;align-items:center;gap:3px;margin-top:1px}
+.np-status::before{content:'';width:5px;height:5px;background:var(--up);border-radius:50%;display:block}
+.np-close{margin-left:auto}
+
+/* Input first — prominent */
+.np-input-area{
+  padding:14px 16px;border-bottom:1px solid var(--bd);
+  background:var(--surface-soft)
+}
+.np-input-row{display:flex;gap:8px;align-items:center}
+.np-input{
+  flex:1;border:1.5px solid var(--bd);border-radius:var(--r2);
+  padding:7px 12px;font-size:13.5px;font-family:var(--fn);
+  color:var(--t1);background:var(--surface);outline:none;
+  transition:border-color var(--tf)
+}
+.np-input:focus{border-color:var(--bdf);box-shadow:0 0 0 3px var(--accent-muted)}
+.np-input::placeholder{color:var(--t4)}
+.np-send{
+  width:32px;height:32px;border-radius:var(--r2);background:var(--accent);
+  color:#fff;border:none;cursor:pointer;display:flex;align-items:center;
+  justify-content:center;flex-shrink:0;transition:background var(--tf)
+}
+.np-send:hover{background:var(--accent-h)}
+
+/* Result area */
+.np-result{flex:1;overflow-y:auto;padding:0}
+.np-q{padding:14px 16px 0}
+.np-q-label{font-size:11px;font-weight:600;text-transform:uppercase;
+  letter-spacing:0.5px;color:var(--t4);margin-bottom:6px}
+.np-q-text{font-size:13px;color:var(--t2);line-height:1.5;
+  padding:9px 12px;background:var(--surface-inset);
+  border-radius:var(--r2);border:1px solid var(--bd)}
+
+.np-ans{padding:14px 16px}
+.np-ans-block{margin-bottom:14px}
+.np-ans-label{font-size:10.5px;font-weight:700;text-transform:uppercase;
+  letter-spacing:0.5px;color:var(--t4);margin-bottom:6px}
+.np-ans-text{font-size:13px;color:var(--t2);line-height:1.6}
+
+/* Journal in Neo panel — compact, typographic */
+.np-je{
+  border:1px solid var(--bd);border-radius:var(--r2);overflow:hidden;
+  font-size:12.5px;margin-bottom:12px
+}
+.np-je-row{
+  display:grid;grid-template-columns:1fr 60px 90px;
+  padding:8px 12px;border-bottom:1px solid var(--bd);align-items:center
+}
+.np-je-row:last-child{border-bottom:none}
+.np-je-row.hdr{background:var(--surface-inset);font-size:10.5px;font-weight:600;
+  color:var(--t4);text-transform:uppercase;letter-spacing:0.3px}
+.np-je-acct{font-weight:600;color:var(--t1)}
+.np-je-side{color:var(--t4);font-size:12px}
+.np-je-amt{font-family:var(--fi);font-variant-numeric:tabular-nums;
+  font-weight:600;color:var(--t1);text-align:right}
+.np-je-credit .np-je-acct{padding-left:12px;font-weight:400;color:var(--t2)}
+
+.np-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.np-tag{padding:3px 8px;background:var(--surface-inset);border:1px solid var(--bd);
+  border-radius:var(--rf);font-size:11px;color:var(--t3)}
+
+/* Suggested questions */
+.np-sugg{padding:0 16px 14px}
+.np-sugg-label{font-size:10.5px;font-weight:600;text-transform:uppercase;
+  letter-spacing:0.5px;color:var(--t4);margin-bottom:8px}
+.np-sugg-items{display:flex;flex-direction:column;gap:4px}
+.np-sugg-item{
+  display:flex;align-items:center;gap:6px;padding:7px 10px;
+  border:1px solid var(--bd);border-radius:var(--r2);
+  font-size:12.5px;color:var(--t2);cursor:pointer;background:var(--surface);
+  transition:all var(--tf)
+}
+.np-sugg-item:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-tint)}
+.np-sugg-item svg{width:12px;height:12px;color:var(--t4);flex-shrink:0}
+
+/* Neo FAB (when panel closed) */
+.neo-fab{
+  position:absolute;bottom:22px;right:22px;
+  width:40px;height:40px;border-radius:var(--rf);
+  background:var(--accent);color:#fff;border:none;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:var(--sh3);transition:all var(--tf);z-index:50
+}
+.neo-fab:hover{background:var(--accent-h);transform:scale(1.05)}
+
+/* ═══════════════════════════════════════════════════════
+   MOBILE
+   ═══════════════════════════════════════════════════════ */
+.mob{display:flex;flex-direction:column;height:852px;background:var(--canvas);position:relative}
+.mob-tb{
+  height:52px;background:var(--sb-bg);border-bottom:1px solid var(--sb-border);
+  display:flex;align-items:center;padding:0 16px;justify-content:space-between
+}
+.mob-tb-logo{display:flex;align-items:center;gap:8px}
+.mob-tb-lmark{width:24px;height:24px;border-radius:4px;background:var(--accent);
+  display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:11px}
+.mob-tb-txt{font-size:14px;font-weight:700;color:rgba(255,255,255,0.9);letter-spacing:-0.3px}
+.mob-tb-txt em{font-style:normal;color:rgba(14,116,144,0.9)}
+
+.mob-cont{flex:1;overflow-y:auto;padding:14px 14px 72px}
+.mob-prd{font-size:12px;font-weight:600;color:var(--t3);margin-bottom:10px;
+  display:flex;align-items:center;justify-content:space-between}
+.mob-prd-nav{display:flex;align-items:center;gap:1px}
+.mob-prd-nbtn{width:22px;height:22px;border:1px solid var(--bd);border-radius:4px;
+  background:var(--surface);display:flex;align-items:center;justify-content:center;
+  cursor:pointer;color:var(--t3)}
+
+/* Mobile financial summary */
+.mob-fin{background:var(--sb-bg);border-radius:var(--r3);padding:16px;margin-bottom:12px}
+.mob-fin-lbl{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.6px;
+  color:var(--sb-text);margin-bottom:4px;opacity:0.7}
+.mob-fin-main{font-family:var(--fi);font-variant-numeric:tabular-nums;
+  font-size:26px;font-weight:700;color:#fff;letter-spacing:-1px;line-height:1.1;margin-bottom:10px}
+.mob-fin-row{display:flex;gap:0;border-top:1px solid var(--sb-border);padding-top:12px}
+.mob-fin-item{flex:1;border-right:1px solid var(--sb-border)}
+.mob-fin-item:last-child{border-right:none;padding-left:12px}
+.mob-fin-item:not(:first-child):not(:last-child){padding:0 12px}
+.mob-fin-ilbl{font-size:10px;color:var(--sb-text);margin-bottom:2px;opacity:0.7}
+.mob-fin-ival{font-family:var(--fi);font-variant-numeric:tabular-nums;font-size:14px;
+  font-weight:700;color:#fff;letter-spacing:-0.3px}
+.mob-fin-ival.up{color:#34D399}
+.mob-fin-ival.dn{color:#F87171}
+
+.mob-cta{margin-bottom:12px;display:flex;gap:8px}
+.mob-cta .btn{flex:1;justify-content:center}
+
+.mob-txn{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r3);overflow:hidden}
+.mob-txn-hdr{padding:11px 14px;border-bottom:1px solid var(--bd);
+  display:flex;align-items:center;justify-content:space-between}
+.mob-txn-title{font-size:13px;font-weight:600;color:var(--t1)}
+.mob-tx-row{display:flex;align-items:center;padding:11px 14px;border-bottom:1px solid var(--bd)}
+.mob-tx-row:last-child{border-bottom:none}
+.mob-tx-dot{width:6px;height:6px;border-radius:50%;margin-right:10px;flex-shrink:0}
+.mob-tx-dot.in{background:var(--up)}
+.mob-tx-dot.ex{background:#CBD5E1}
+.mob-tx-lbl{font-size:13px;font-weight:500;color:var(--t1)}
+.mob-tx-meta{font-size:11px;color:var(--t4);margin-top:1px}
+.mob-tx-amt{margin-left:auto;font-family:var(--fi);font-variant-numeric:tabular-nums;
+  font-weight:600;font-size:13px}
+
+/* Bottom nav */
+.bnav{
+  position:absolute;bottom:0;left:0;right:0;height:56px;
+  background:var(--surface);border-top:1px solid var(--bd);
+  display:flex;align-items:center;padding:0 4px
+}
+.bi{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:3px;padding:5px 2px;cursor:pointer;color:var(--t4);border-radius:4px;transition:color var(--tf)}
+.bi.on{color:var(--accent)}
+.bi svg{width:19px;height:19px}
+.bi-lbl{font-size:10px;font-weight:500}
+
+/* ═══════════════════════════════════════════════════════
+   Utility
+   ═══════════════════════════════════════════════════════ */
+.fl{display:flex}.ic{align-items:center}.jb{justify-content:space-between}
+.g2{gap:8px}.g3{gap:12px}.g4{gap:16px}
+.mt2{margin-top:8px}.mt3{margin-top:12px}.mt4{margin-top:16px}
+.mb2{margin-bottom:8px}.mb3{margin-bottom:12px}.mb4{margin-bottom:16px}
+.mla{margin-left:auto}.t-r{text-align:right}
+.w-full{width:100%}
+.txt-m{color:var(--t4);font-size:12px}
+.txt-s{font-size:12px;color:var(--t3)}
+.fw6{font-weight:600}
+</style>
+</head>
+<body>
+
+<!-- ══ CHROME ══ -->
+<div class="chrome">
+  <strong>NeoGen</strong>
+  <span class="badge">v2 · Phase 1.5</span>
+  <span class="sep">|</span>
+  <span class="note">Refinement Mockup — ZEN 72/100 피드백 반영 — 구현 승인 보류</span>
+  <div class="stabs" id="stabs">
+    <button class="stab on"  onclick="go('dashboard',this)">대시보드</button>
+    <button class="stab"     onclick="go('smart-input',this)">스마트입력</button>
+    <button class="stab"     onclick="go('neo',this)">Neo AI 패널</button>
+  </div>
+  <div class="vtgl">
+    <button class="vbtn on" onclick="sv('desktop',this)">데스크톱</button>
+    <button class="vbtn"    onclick="sv('mobile',this)">모바일</button>
+  </div>
+</div>
+
+<div class="wrap">
+
+<!-- ══ DESKTOP FRAME ══ -->
+<div class="frame" id="df">
+  <div class="app">
+
+    <!-- ── Sidebar ── -->
+    <aside class="sb">
+      <div class="sb-logo">
+        <div class="lmark">N</div>
+        <div class="ltxt">Neo<em>Gen</em></div>
+      </div>
+      <nav class="sb-nav">
+        <div class="nb-grp">
+          <div class="nb-lbl">WORKSPACE</div>
+          <div class="ni on" id="ni-d" onclick="go('dashboard',null)">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+              <rect x="1" y="1" width="5" height="5" rx="1.2"/>
+              <rect x="8" y="1" width="5" height="5" rx="1.2"/>
+              <rect x="1" y="8" width="5" height="5" rx="1.2"/>
+              <rect x="8" y="8" width="5" height="5" rx="1.2"/>
+            </svg>
+            대시보드
+          </div>
+          <div class="ni" id="ni-si" onclick="go('smart-input',null)">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M7 1.5L8.2 4.8L12 6L8.2 7.2L7 10.5L5.8 7.2L2 6L5.8 4.8L7 1.5Z" stroke-linejoin="round"/>
+            </svg>
+            스마트입력
+          </div>
+          <div class="ni">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M7 2v6M4.5 6L7 8.5 9.5 6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M2.5 11h9" stroke-linecap="round"/>
+            </svg>
+            파일가져오기
+          </div>
+        </div>
+
+        <div class="nb-grp">
+          <div class="nb-lbl">ACCOUNTING</div>
+          <div class="ni">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+              <rect x="1.5" y="1" width="11" height="12" rx="1.5"/>
+              <path d="M4 5h6M4 7.5h6M4 10h3.5" stroke-linecap="round"/>
+            </svg>
+            계정과목
+          </div>
+          <div class="ni">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M8.5 2L11 4.5 5 10.5H2.5V8L8.5 2Z" stroke-linejoin="round"/>
+              <path d="M1.5 13h11" stroke-linecap="round"/>
+            </svg>
+            분개장
+          </div>
+          <div class="ni">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+              <rect x="1" y="3" width="12" height="8" rx="1.2"/>
+              <path d="M1 6.5h12M5.5 3v8" stroke-linecap="round"/>
+            </svg>
+            원장
+          </div>
+          <div class="ni">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M2 11V8h2M5 11V5h2M8 11V2h2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M1 11h12" stroke-linecap="round"/>
+            </svg>
+            재무제표
+          </div>
+          <div class="ni">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="7" cy="7" r="5.5"/>
+              <path d="M7 4.5V7l1.8 1.1" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            연말공시
+          </div>
+        </div>
+
+        <div class="sb-div"></div>
+
+        <div class="ni-neo" id="ni-neo" onclick="go('neo',null)">
+          <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M7 1.5L8.2 4.8L12 6L8.2 7.2L7 10.5L5.8 7.2L2 6L5.8 4.8L7 1.5Z" stroke-linejoin="round"/>
+          </svg>
+          Neo AI
+        </div>
+
+        <div class="nb-grp" style="margin-top:4px">
+          <div class="nb-lbl">SUPPORT</div>
+          <div class="ni">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M7 1.5L13 5v2.5c0 3-2.3 5.5-6 6-3.7-.5-6-3-6-6V5L7 1.5Z" stroke-linejoin="round"/>
+            </svg>
+            회계배우기
+          </div>
+          <div class="ni">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="7" cy="7" r="5.5"/>
+              <path d="M5.5 5.5a1.8 1.8 0 013.2 1.2c0 1.3-1.5 1.8-1.5 2.8" stroke-linecap="round"/>
+              <circle cx="7.5" cy="11" r="0.5" fill="currentColor" stroke="none"/>
+            </svg>
+            FAQ
+          </div>
+          <div class="ni">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="7" cy="7" r="2.2"/>
+              <path d="M7 1.5v1.3M7 11.2v1.3M12.5 7h-1.3M2.8 7H1.5M11 3l-.9.9M3.9 10.1L3 11M11 11l-.9-.9M3.9 3.9L3 3" stroke-linecap="round"/>
+            </svg>
+            설정
+          </div>
+        </div>
+      </nav>
+
+      <div class="sb-user">
+        <div class="sb-urow">
+          <div class="sb-av">V</div>
+          <div style="flex:1;min-width:0">
+            <div class="sb-email">vera@zenithuslabs.com</div>
+            <div class="sb-plan">PRO PLAN</div>
+          </div>
+          <svg class="sb-ch" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M4.5 9L7.5 6 4.5 3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ── Main ── -->
+    <main class="main">
+      <!-- Topbar -->
+      <div class="tb">
+        <div class="tb-l">
+          <div class="tb-title" id="tb-t">대시보드</div>
+          <div class="tb-bread">NeoGen · <b id="tb-b">대시보드</b></div>
+        </div>
+        <div class="tb-r">
+          <button class="btn btn-g btn-sm">내보내기</button>
+          <button class="btn btn-s btn-sm">보고서</button>
+        </div>
+      </div>
+
+      <div class="content">
+
+        <!-- ════════════════ DASHBOARD ════════════════ -->
+        <div class="screen on" id="sc-dashboard">
+
+          <!-- Financial header -->
+          <div class="fin-hdr">
+            <div class="fin-period">
+              <div class="fin-period-lbl">
+                재무 현황
+              </div>
+              <div class="period-nav">
+                <button class="pnav-btn">
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M6.5 2L3.5 5 6.5 8" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+                <span class="pnav-cur">2026년 12월</span>
+                <button class="pnav-btn">
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M3.5 2L6.5 5 3.5 8" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="fin-metrics">
+              <div class="fin-m">
+                <div class="fin-m-lbl">순자산</div>
+                <div class="fin-m-val">₩ 1,055,000</div>
+                <div class="fin-m-delta">
+                  <span class="delta-up">↑ ₩ 300,000</span>
+                  <span>전월 대비</span>
+                </div>
+              </div>
+              <div class="fin-m">
+                <div class="fin-m-lbl">이번 달 수입</div>
+                <div class="fin-m-val up">₩ 1,300,000</div>
+                <div class="fin-m-delta">
+                  <span class="delta-up">↑ 14.2%</span>
+                  <span>전월 대비</span>
+                </div>
+              </div>
+              <div class="fin-m">
+                <div class="fin-m-lbl">이번 달 지출</div>
+                <div class="fin-m-val">₩ 245,000</div>
+                <div class="fin-m-delta">
+                  <span class="delta-dn">↓ 8.1%</span>
+                  <span>전월 대비</span>
+                </div>
+              </div>
+              <div class="fin-m">
+                <div class="fin-m-lbl">당기순이익</div>
+                <div class="fin-m-val up">₩ 1,055,000</div>
+                <div class="fin-m-delta">
+                  <span>12월 1일 ~ 11일 기준</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Quick actions -->
+            <div class="qa-bar">
+              <button class="qa-item" onclick="go('smart-input',null)">
+                <svg viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <path d="M6.5 2v9M2 6.5h9" stroke-linecap="round"/>
+                </svg>
+                거래 입력
+              </button>
+              <button class="qa-item">
+                <svg viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <path d="M6.5 2.5v5M4.5 5.5l2 2 2-2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M2.5 10h8" stroke-linecap="round"/>
+                </svg>
+                파일 가져오기
+              </button>
+              <button class="qa-item">
+                <svg viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <path d="M2 10V7h2.5M4.5 10V4H7M7 10V1.5h2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M1 10h11" stroke-linecap="round"/>
+                </svg>
+                보고서 보기
+              </button>
+            </div>
+          </div>
+
+          <!-- Lower: chart + transactions -->
+          <div class="dash-lower">
+            <!-- Bar chart -->
+            <div class="chart-area">
+              <div class="chart-hdr">
+                <div class="chart-title">월별 수입 · 지출 추이</div>
+                <div class="chart-legend">
+                  <div class="leg-item"><div class="leg-dot leg-inc"></div>수입</div>
+                  <div class="leg-item"><div class="leg-dot leg-exp"></div>지출</div>
+                </div>
+              </div>
+              <div class="chart-svg-wrap">
+                <!-- SVG bar chart: Jul–Dec 2026 -->
+                <svg width="100%" viewBox="0 0 440 148" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+                  <!-- Grid lines -->
+                  <line x1="32" y1="10"  x2="432" y2="10"  stroke="#EEF1F5" stroke-width="1"/>
+                  <line x1="32" y1="38"  x2="432" y2="38"  stroke="#EEF1F5" stroke-width="1"/>
+                  <line x1="32" y1="66"  x2="432" y2="66"  stroke="#EEF1F5" stroke-width="1"/>
+                  <line x1="32" y1="94"  x2="432" y2="94"  stroke="#EEF1F5" stroke-width="1"/>
+                  <line x1="32" y1="122" x2="432" y2="122" stroke="#EEF1F5" stroke-width="1"/>
+                  <!-- Y-axis labels -->
+                  <text x="28" y="13"  text-anchor="end" font-size="9" fill="#94A3B8" font-family="Inter">1.3M</text>
+                  <text x="28" y="41"  text-anchor="end" font-size="9" fill="#94A3B8" font-family="Inter">1.0M</text>
+                  <text x="28" y="69"  text-anchor="end" font-size="9" fill="#94A3B8" font-family="Inter">700K</text>
+                  <text x="28" y="97"  text-anchor="end" font-size="9" fill="#94A3B8" font-family="Inter">400K</text>
+                  <text x="28" y="125" text-anchor="end" font-size="9" fill="#94A3B8" font-family="Inter">0</text>
+
+                  <!-- Baseline -->
+                  <line x1="32" y1="122" x2="432" y2="122" stroke="#E2E8EF" stroke-width="1.5"/>
+
+                  <!-- Group positions: 32 start, groups at x: 44, 104, 164, 224, 284, 344 -->
+                  <!-- Bar width 20, gap 4 between pair, 20 gap between groups -->
+                  <!-- Scale: 1,300,000 → 112px height. Each 11600 = 1px -->
+
+                  <!-- Jul: inc=500K→43px, exp=180K→17px -->
+                  <rect x="44"  y="79"  width="20" height="43" rx="2" fill="#0E7490" opacity="0.85"/>
+                  <rect x="68"  y="105" width="20" height="17" rx="2" fill="#CBD5E1"/>
+                  <!-- Aug: inc=420K→36px, exp=210K→20px -->
+                  <rect x="104" y="86"  width="20" height="36" rx="2" fill="#0E7490" opacity="0.85"/>
+                  <rect x="128" y="102" width="20" height="20" rx="2" fill="#CBD5E1"/>
+                  <!-- Sep: inc=380K→33px, exp=230K→22px -->
+                  <rect x="164" y="89"  width="20" height="33" rx="2" fill="#0E7490" opacity="0.85"/>
+                  <rect x="188" y="100" width="20" height="22" rx="2" fill="#CBD5E1"/>
+                  <!-- Oct: inc=650K→56px, exp=190K→18px -->
+                  <rect x="224" y="66"  width="20" height="56" rx="2" fill="#0E7490" opacity="0.9"/>
+                  <rect x="248" y="104" width="20" height="18" rx="2" fill="#CBD5E1"/>
+                  <!-- Nov: inc=800K→69px, exp=240K→23px -->
+                  <rect x="284" y="53"  width="20" height="69" rx="2" fill="#0E7490" opacity="0.95"/>
+                  <rect x="308" y="99"  width="20" height="23" rx="2" fill="#CBD5E1"/>
+                  <!-- Dec: inc=1300K→112px, exp=245K→24px -->
+                  <rect x="344" y="10"  width="20" height="112" rx="2" fill="#0E7490"/>
+                  <rect x="368" y="98"  width="20" height="24" rx="2" fill="#CBD5E1"/>
+
+                  <!-- Month labels -->
+                  <text x="64"  y="138" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Inter">7월</text>
+                  <text x="124" y="138" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Inter">8월</text>
+                  <text x="184" y="138" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Inter">9월</text>
+                  <text x="244" y="138" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Inter">10월</text>
+                  <text x="304" y="138" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Inter">11월</text>
+                  <text x="364" y="138" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="Inter" font-weight="600" fill-opacity="1">12월</text>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Recent transactions -->
+            <div class="txn-card">
+              <div class="txn-hdr">
+                <span class="ct">최근 거래</span>
+                <button class="btn-txt" style="font-size:12px">전체 →</button>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>날짜</th>
+                    <th>적요</th>
+                    <th style="text-align:right">금액</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="txt-m" style="white-space:nowrap">12-10</td>
+                    <td>
+                      <div class="txn-label">사무용품 구입</div>
+                      <div class="txn-meta">소모품비 / 현금</div>
+                    </td>
+                    <td class="tr c-nu">-₩ 45,000</td>
+                  </tr>
+                  <tr>
+                    <td class="txt-m" style="white-space:nowrap">12-09</td>
+                    <td>
+                      <div class="txn-label">학회 연회비 수입</div>
+                      <div class="txn-meta">회비수입 / 보통예금</div>
+                    </td>
+                    <td class="tr c-up">+₩ 300,000</td>
+                  </tr>
+                  <tr>
+                    <td class="txt-m" style="white-space:nowrap">12-08</td>
+                    <td>
+                      <div class="txn-label">강사료 지급</div>
+                      <div class="txn-meta">강사료 / 현금</div>
+                    </td>
+                    <td class="tr c-nu">-₩ 200,000</td>
+                  </tr>
+                  <tr>
+                    <td class="txt-m" style="white-space:nowrap">12-07</td>
+                    <td>
+                      <div class="txn-label">후원금 입금</div>
+                      <div class="txn-meta">후원금수입 / 보통예금</div>
+                    </td>
+                    <td class="tr c-up">+₩ 1,000,000</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div><!-- /dashboard -->
+
+        <!-- ════════════════ SMART INPUT ════════════════ -->
+        <div class="screen" id="sc-smart-input">
+          <div class="ws-layout">
+
+            <!-- Flow indicator -->
+            <div class="flow-steps mb4">
+              <div class="flow-step done">
+                <div class="flow-num">1</div>
+                거래 입력
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-step done">
+                <div class="flow-num">2</div>
+                AI 분석
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-step active">
+                <div class="flow-num">3</div>
+                분개 검토
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-step">
+                <div class="flow-num">4</div>
+                적용
+              </div>
+            </div>
+
+            <!-- Input workspace -->
+            <div class="ws-card mb4">
+              <div class="ws-hdr">
+                <div class="ws-hdr-icon">
+                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M7 1.5L8.2 4.8L12 6L8.2 7.2L7 10.5L5.8 7.2L2 6L5.8 4.8L7 1.5Z" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+                <div>
+                  <div class="ws-hdr-t">AI 스마트 입력</div>
+                  <div class="ws-hdr-s">거래 내용을 입력하면 AI가 자동으로 분개를 추천합니다</div>
+                </div>
+              </div>
+              <div class="ws-body">
+                <div class="ws-row">
+                  <div class="fg" style="margin-bottom:0">
+                    <div class="lbl">날짜</div>
+                    <input class="fld" type="date" value="2026-12-11">
+                  </div>
+                  <div class="fg ws-desc" style="margin-bottom:0">
+                    <div class="lbl">거래 내용</div>
+                    <input class="fld" type="text" value="사무용품 구입" placeholder="무엇을 처리하시겠어요?">
+                  </div>
+                  <div class="fg amount-input" style="margin-bottom:0">
+                    <div class="lbl">금액</div>
+                    <div style="position:relative">
+                      <span class="prefix">₩</span>
+                      <input class="fld font-num" type="text" value="45,000" style="padding-left:22px">
+                    </div>
+                  </div>
+                  <div class="fg" style="margin-bottom:0">
+                    <div class="lbl">유형</div>
+                    <select class="fld" style="padding:8px 10px">
+                      <option value="">자동 감지</option>
+                      <option value="expense" selected>지출</option>
+                      <option value="income">수입</option>
+                      <option value="transfer">이체</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div class="ws-analyze">
+                <div class="ws-analyze-hint">구체적으로 작성할수록 더 정확한 분개를 추천받습니다</div>
+                <button class="btn btn-p btn-sm">AI 분석</button>
+              </div>
+            </div>
+
+            <!-- AI Result — prominent, structured, no fake confidence % -->
+            <div class="ai-result">
+              <div class="ai-r-hdr">
+                <div class="ai-r-title">
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M6 1.5L7 4.5L10.5 5.5L7 6.5L6 9.5L5 6.5L1.5 5.5L5 4.5L6 1.5Z" stroke-linejoin="round"/>
+                  </svg>
+                  AI 추천 분개 — 2026년 12월 11일
+                </div>
+                <span class="txt-m">검토 후 적용해 주세요</span>
+              </div>
+              <div class="ai-r-body">
+                <div class="je-title">분개 내역</div>
+                <table class="je-tbl">
+                  <thead>
+                    <tr>
+                      <th>계정과목</th>
+                      <th>적요</th>
+                      <th>구분</th>
+                      <th style="text-align:right">차변</th>
+                      <th style="text-align:right">대변</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="je-acct">소모품비</td>
+                      <td class="txt-s">사무용품 구입</td>
+                      <td><span class="je-side">차변</span></td>
+                      <td class="je-amt">45,000</td>
+                      <td class="je-amt" style="color:var(--t4)">—</td>
+                    </tr>
+                    <tr class="je-credit">
+                      <td class="je-acct" style="padding-left:22px">현금</td>
+                      <td class="txt-s">지급</td>
+                      <td><span class="je-side">대변</span></td>
+                      <td class="je-amt" style="color:var(--t4)">—</td>
+                      <td class="je-amt">45,000</td>
+                    </tr>
+                    <tr class="je-total">
+                      <td colspan="3" style="font-size:11px;font-weight:600;color:var(--t4)">합계</td>
+                      <td class="je-amt">45,000</td>
+                      <td class="je-amt">45,000</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <div class="txt-m mt3" style="margin-top:10px">
+                  <strong style="color:var(--t3)">분류 근거:</strong> '사무용품 구입'은 비용성 지출 — 소모품비(판관비) 계정 처리.
+                  지급 수단이 명시되지 않아 현금으로 처리했습니다. 다른 수단이면 수정하세요.
+                </div>
+              </div>
+              <div class="ai-r-actions">
+                <button class="btn btn-p">분개 적용</button>
+                <button class="btn btn-s">수정하기</button>
+                <button class="btn btn-g">다시 입력</button>
+                <div class="mla txt-m">차변 ₩ 45,000 = 대변 ₩ 45,000 · 균형</div>
+              </div>
+            </div>
+
+          </div>
+        </div><!-- /smart-input -->
+
+        <!-- ════════════════ NEO AI ════════════════ -->
+        <div class="screen" id="sc-neo">
+          <!-- Background content (dashboard) stays visible — non-modal -->
+          <div style="opacity:0.4;pointer-events:none">
+            <div class="fin-hdr" style="margin-bottom:16px">
+              <div class="fin-period">
+                <div class="fin-period-lbl">재무 현황</div>
+                <div class="pnav-cur" style="font-size:12px;font-weight:600;color:var(--t3)">2026년 12월</div>
+              </div>
+              <div class="fin-metrics">
+                <div class="fin-m">
+                  <div class="fin-m-lbl">순자산</div>
+                  <div class="fin-m-val">₩ 1,055,000</div>
+                </div>
+                <div class="fin-m">
+                  <div class="fin-m-lbl">이번 달 수입</div>
+                  <div class="fin-m-val up">₩ 1,300,000</div>
+                </div>
+                <div class="fin-m">
+                  <div class="fin-m-lbl">이번 달 지출</div>
+                  <div class="fin-m-val">₩ 245,000</div>
+                </div>
+              </div>
+              <div class="qa-bar">
+                <div class="qa-item">+ 거래 입력</div>
+                <div class="qa-item">파일 가져오기</div>
+              </div>
+            </div>
+          </div>
+          <div class="txt-m" style="font-size:11.5px;padding:2px 0 0">
+            Neo AI 패널이 오른쪽에서 슬라이드인됩니다. 대시보드 콘텐츠는 디밍 없이 그대로 유지됩니다 (비모달).
+          </div>
+        </div>
+
+      </div><!-- /content -->
+    </main><!-- /main -->
+
+    <!-- ── Neo AI Panel — non-modal structured panel ── -->
+    <div class="neo-panel" id="neoPanel" style="display:none">
+      <div class="np-hdr">
+        <div class="np-icon">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M6.5 1.5L7.7 4.7L11.5 6L7.7 7.3L6.5 10.5L5.3 7.3L1.5 6L5.3 4.7L6.5 1.5Z" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <div class="np-name">Neo AI</div>
+          <div class="np-status">대기 중</div>
+        </div>
+        <button class="btn btn-g btn-sm np-close" onclick="closePanel()">닫기</button>
+      </div>
+
+      <!-- Input first — prominent position -->
+      <div class="np-input-area">
+        <div class="np-input-row">
+          <input class="np-input" type="text" value="사무용품 구입은 어떤 계정으로 처리하나요?" placeholder="회계 질문을 입력하세요...">
+          <button class="np-send">
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="white" stroke-width="1.5">
+              <path d="M11 2L2 6L5.5 7.5M11 2L8 11L5.5 7.5M11 2L5.5 7.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Structured result — not chat bubbles -->
+      <div class="np-result">
+
+        <!-- Question display -->
+        <div class="np-q">
+          <div class="np-q-label">질문</div>
+          <div class="np-q-text">사무용품 구입은 어떤 계정으로 처리하나요?</div>
+        </div>
+
+        <!-- Structured answer -->
+        <div class="np-ans">
+          <div class="np-ans-block">
+            <div class="np-ans-label">답변</div>
+            <div class="np-ans-text">
+              사무용품 구입은 <strong>소모품비</strong>(판매관리비) 계정으로 처리합니다.
+              소액이고 단기간 소모되는 물품에 적용하며, 고가 장비는 비품(자산) 처리를 검토해야 합니다.
+            </div>
+          </div>
+
+          <div class="np-ans-block">
+            <div class="np-ans-label">분개 예시</div>
+            <!-- Typographic journal — no color coding -->
+            <div class="np-je">
+              <div class="np-je-row hdr">
+                <span>계정과목</span>
+                <span>구분</span>
+                <span style="text-align:right">금액</span>
+              </div>
+              <div class="np-je-row">
+                <span class="np-je-acct">소모품비</span>
+                <span class="np-je-side">차변</span>
+                <span class="np-je-amt">45,000</span>
+              </div>
+              <div class="np-je-row np-je-credit">
+                <span class="np-je-acct">현금</span>
+                <span class="np-je-side">대변</span>
+                <span class="np-je-amt">45,000</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="np-ans-block">
+            <div class="np-ans-label">관련 계정</div>
+            <div class="np-tags">
+              <span class="np-tag">소모품비</span>
+              <span class="np-tag">비품 (자산)</span>
+              <span class="np-tag">판매관리비</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Suggested questions -->
+        <div class="np-sugg">
+          <div class="np-sugg-label">다른 질문</div>
+          <div class="np-sugg-items">
+            <div class="np-sugg-item">
+              <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M6 1.5L7 4.5L10.5 5.5L7 6.5L6 9.5L5 6.5L1.5 5.5L5 4.5L6 1.5Z" stroke-linejoin="round"/>
+              </svg>
+              비품과 소모품비 구분 기준이 무엇인가요?
+            </div>
+            <div class="np-sugg-item">
+              <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M6 1.5L7 4.5L10.5 5.5L7 6.5L6 9.5L5 6.5L1.5 5.5L5 4.5L6 1.5Z" stroke-linejoin="round"/>
+              </svg>
+              강사료 지급 시 계정 처리 방법
+            </div>
+            <div class="np-sugg-item">
+              <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M6 1.5L7 4.5L10.5 5.5L7 6.5L6 9.5L5 6.5L1.5 5.5L5 4.5L6 1.5Z" stroke-linejoin="round"/>
+              </svg>
+              재무제표에서 순자산 계산 방법
+            </div>
+          </div>
+        </div>
+
+      </div><!-- /np-result -->
+    </div><!-- /neo-panel -->
+
+  </div><!-- /app -->
+
+  <!-- Neo FAB -->
+  <button class="neo-fab" id="neoFab" onclick="openPanel()">
+    <svg width="17" height="17" viewBox="0 0 17 17" fill="none" stroke="white" stroke-width="1.5">
+      <path d="M8.5 1.5L10 6L15 7.5L10 9L8.5 13.5L7 9L2 7.5L7 6L8.5 1.5Z" stroke-linejoin="round"/>
+    </svg>
+  </button>
+
+</div><!-- /frame -->
+
+
+<!-- ══ MOBILE FRAME ══ -->
+<div class="frame mobile-frame" id="mf" style="display:none">
+  <div class="mob">
+    <!-- Dark topbar — consistent with sidebar brand -->
+    <div class="mob-tb">
+      <div class="mob-tb-logo">
+        <div class="mob-tb-lmark">N</div>
+        <div class="mob-tb-txt">Neo<em>Gen</em></div>
+      </div>
+      <button style="background:none;border:none;cursor:pointer;color:rgba(255,255,255,0.5)">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5">
+          <circle cx="9" cy="9" r="7"/>
+          <path d="M9 6.5v3l1.5 1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="mob-cont">
+      <!-- Period -->
+      <div class="mob-prd">
+        <span style="font-size:12px;font-weight:600;color:var(--t3)">2026년 12월 현황</span>
+        <div class="mob-prd-nav">
+          <button class="mob-prd-nbtn">
+            <svg width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M5 1.5L2.5 4 5 6.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button class="mob-prd-nbtn">
+            <svg width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M3 1.5L5.5 4 3 6.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Financial summary — dark card -->
+      <div class="mob-fin">
+        <div class="mob-fin-lbl">순자산</div>
+        <div class="mob-fin-main">₩ 1,055,000</div>
+        <div class="mob-fin-row">
+          <div class="mob-fin-item">
+            <div class="mob-fin-ilbl">수입</div>
+            <div class="mob-fin-ival up">₩ 1,300,000</div>
+          </div>
+          <div class="mob-fin-item">
+            <div class="mob-fin-ilbl">지출</div>
+            <div class="mob-fin-ival">₩ 245,000</div>
+          </div>
+          <div class="mob-fin-item">
+            <div class="mob-fin-ilbl">순이익</div>
+            <div class="mob-fin-ival up">₩ 1,055,000</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CTA -->
+      <div class="mob-cta">
+        <button class="btn btn-p">+ 거래 입력</button>
+        <button class="btn btn-s">파일 가져오기</button>
+      </div>
+
+      <!-- Recent transactions -->
+      <div class="mob-txn">
+        <div class="mob-txn-hdr">
+          <span class="mob-txn-title">최근 거래</span>
+          <button class="btn-txt" style="font-size:12px">전체 →</button>
+        </div>
+        <div class="mob-tx-row">
+          <div class="mob-tx-dot ex"></div>
+          <div>
+            <div class="mob-tx-lbl">사무용품 구입</div>
+            <div class="mob-tx-meta">12-10 · 소모품비 / 현금</div>
+          </div>
+          <div class="mob-tx-amt c-nu mla">-₩ 45,000</div>
+        </div>
+        <div class="mob-tx-row">
+          <div class="mob-tx-dot in"></div>
+          <div>
+            <div class="mob-tx-lbl">학회 연회비</div>
+            <div class="mob-tx-meta">12-09 · 회비수입 / 보통예금</div>
+          </div>
+          <div class="mob-tx-amt c-up mla">+₩ 300,000</div>
+        </div>
+        <div class="mob-tx-row">
+          <div class="mob-tx-dot ex"></div>
+          <div>
+            <div class="mob-tx-lbl">강사료 지급</div>
+            <div class="mob-tx-meta">12-08 · 강사료 / 현금</div>
+          </div>
+          <div class="mob-tx-amt c-nu mla">-₩ 200,000</div>
+        </div>
+        <div class="mob-tx-row">
+          <div class="mob-tx-dot in"></div>
+          <div>
+            <div class="mob-tx-lbl">후원금 입금</div>
+            <div class="mob-tx-meta">12-07 · 후원금수입 / 보통예금</div>
+          </div>
+          <div class="mob-tx-amt c-up mla">+₩ 1,000,000</div>
+        </div>
+      </div>
+    </div><!-- /mob-cont -->
+
+    <!-- Bottom nav -->
+    <div class="bnav">
+      <div class="bi on">
+        <svg viewBox="0 0 19 19" fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="1.5" y="1.5" width="7" height="7" rx="1.5"/>
+          <rect x="10.5" y="1.5" width="7" height="7" rx="1.5"/>
+          <rect x="1.5" y="10.5" width="7" height="7" rx="1.5"/>
+          <rect x="10.5" y="10.5" width="7" height="7" rx="1.5"/>
+        </svg>
+        <span class="bi-lbl">홈</span>
+      </div>
+      <div class="bi">
+        <svg viewBox="0 0 19 19" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M9.5 2L11 6.5L16 8L11 9.5L9.5 14L8 9.5L3 8L8 6.5L9.5 2Z" stroke-linejoin="round"/>
+        </svg>
+        <span class="bi-lbl">AI입력</span>
+      </div>
+      <div class="bi">
+        <svg viewBox="0 0 19 19" fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="2.5" y="2" width="14" height="15" rx="2"/>
+          <path d="M6.5 7h6M6.5 10h6M6.5 13h4" stroke-linecap="round"/>
+        </svg>
+        <span class="bi-lbl">장부</span>
+      </div>
+      <div class="bi">
+        <svg viewBox="0 0 19 19" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M3 14.5V10h3.5M7.5 14.5V6H11M11 14.5V2h3.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M1.5 14.5h16" stroke-linecap="round"/>
+        </svg>
+        <span class="bi-lbl">보고서</span>
+      </div>
+      <div class="bi">
+        <svg viewBox="0 0 19 19" fill="none" stroke="currentColor" stroke-width="1.5">
+          <circle cx="9.5" cy="9.5" r="3"/>
+          <path d="M9.5 2v2M9.5 15v2M2 9.5h2M15 9.5h2M4.6 4.6l1.4 1.4M13 13l1.4 1.4M4.6 14.4l1.4-1.4M13 6l1.4-1.4" stroke-linecap="round"/>
+        </svg>
+        <span class="bi-lbl">설정</span>
+      </div>
+    </div>
+  </div>
+</div><!-- /mobile -->
+
+</div><!-- /wrap -->
+
+<script>
+const NImap = { 'dashboard':'ni-d', 'smart-input':'ni-si', 'neo':'ni-neo' };
+const Ttls  = { 'dashboard':['대시보드','대시보드'], 'smart-input':['스마트입력','스마트입력'], 'neo':['Neo AI','Neo AI'] };
+
+function go(name, btn) {
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('on'));
+  const sc = document.getElementById('sc-'+name);
+  if(sc) sc.classList.add('on');
+  document.querySelectorAll('.ni,.ni-neo').forEach(n=>n.classList.remove('on'));
+  const ni = document.getElementById(NImap[name]);
+  if(ni) ni.classList.add('on');
+  const t=Ttls[name]||[name,name];
+  document.getElementById('tb-t').textContent=t[0];
+  document.getElementById('tb-b').textContent=t[1];
+  if(btn){document.querySelectorAll('.stab').forEach(b=>b.classList.remove('on'));btn.classList.add('on');}
+  else{const idx={'dashboard':0,'smart-input':1,'neo':2}[name];
+    if(idx!==undefined)document.querySelectorAll('.stab').forEach((b,i)=>b.classList.toggle('on',i===idx));}
+  if(name==='neo'){ openPanel(); } else { closePanel(); }
+}
+
+function openPanel(){
+  document.getElementById('neoPanel').style.display='flex';
+  document.getElementById('neoPanel').style.flexDirection='column';
+  document.getElementById('neoFab').style.display='none';
+}
+function closePanel(){
+  document.getElementById('neoPanel').style.display='none';
+  document.getElementById('neoFab').style.display='flex';
+}
+
+function sv(v,btn){
+  document.querySelectorAll('.vbtn').forEach(b=>b.classList.remove('on'));btn.classList.add('on');
+  document.getElementById('df').style.display=v==='desktop'?'block':'none';
+  document.getElementById('mf').style.display=v==='mobile'?'block':'none';
+  document.getElementById('stabs').style.display=v==='desktop'?'flex':'none';
+}
+</script>
+</body>
+</html>

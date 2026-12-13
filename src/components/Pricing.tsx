@@ -49,29 +49,18 @@ const Pricing: React.FC = () => {
   }
 
   return (
-    <section id="pricing" className="section-padding relative overflow-hidden">
-      {/* Background */}
-      <div className="absolute inset-0 bg-navy-900" />
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-gradient-radial from-cyan-500/10 via-transparent to-transparent rounded-full blur-3xl" />
-
-      <div className="relative section-container">
+    <section id="pricing" className="section-padding bg-white border-t border-border-base">
+      <div className="section-container">
         {/* Section header */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 16 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
-          transition={{ duration: 0.5 }}
-          className="text-center mb-16"
+          transition={{ duration: 0.4 }}
+          className="text-center mb-10"
         >
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 text-sm font-medium mb-4">
-            {t.label}
-          </div>
-          <h2 className="text-4xl lg:text-5xl font-bold text-white mb-4">
-            {t.title}
-          </h2>
-          <p className="text-lg text-slate-400 max-w-2xl mx-auto">
-            {t.description}
-          </p>
+          <h2 className="text-[22px] font-extrabold text-t1 mb-2">{t.title}</h2>
+          <p className="text-[13px] text-t3">{t.description}</p>
         </motion.div>
 
         {/* Pricing cards */}
@@ -80,62 +69,62 @@ const Pricing: React.FC = () => {
           initial="hidden"
           whileInView="visible"
           viewport={{ once: true, margin: '-50px' }}
-          className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto"
+          className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto"
         >
           {t.plans.map((plan, i) => (
             <motion.div
               key={i}
               variants={cardVariants}
-              className={`relative flex flex-col h-full p-8 rounded-3xl ${
+              className={`relative flex flex-col h-full p-7 rounded-xl ${
                 plan.highlighted
-                  ? 'bg-navy-800 border-2 border-cyan-500/50 shadow-2xl shadow-cyan-500/20'
-                  : 'bg-white/5 border border-white/10'
+                  ? 'bg-deep-navy border-2 border-accent/60 shadow-sh3'
+                  : 'bg-white border border-border-base shadow-sh1'
               }`}
             >
               {/* Popular badge */}
               {plan.highlighted && (
-                <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[10px] font-extrabold px-3 py-1 rounded-full uppercase tracking-widest shadow-lg flex items-center gap-1.5 whitespace-nowrap">
+                <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[10px] font-extrabold px-3 py-1 rounded-full uppercase tracking-widest shadow-lg flex items-center gap-1.5 whitespace-nowrap">
                   <Star className="w-3 h-3 fill-white" />
                   {lang === 'ko' ? 'EARLY BIRD (런칭 한정 특가)' : 'Early Bird Launch Special'}
                 </div>
               )}
 
               {/* Plan name */}
-              <div className="mb-6">
-                <h3 className={`text-lg font-bold mb-1 ${plan.highlighted ? 'text-cyan-300' : 'text-white'}`}>
+              <div className="mb-5">
+                <h3 className={`text-base font-bold mb-1 ${plan.highlighted ? 'text-white' : 'text-t1'}`}>
                   {plan.name}
                 </h3>
-                <p className="text-sm text-slate-400 leading-relaxed">
+                <p className={`text-sm leading-relaxed ${plan.highlighted ? 'text-white/60' : 'text-t3'}`}>
                   {plan.description}
                 </p>
               </div>
 
               {/* Price */}
-              <div className="mb-8">
+              <div className="mb-6">
                 {plan.price === 'custom' ? (
                   <div>
-                    <span className="text-4xl font-extrabold text-white">{lang === 'ko' ? '문의' : 'Custom'}</span>
-                    <div className="text-sm text-slate-500 mt-1">{lang === 'ko' ? '규모에 따라 협의' : 'Tailored to your scale'}</div>
+                    <span className={`text-4xl font-extrabold ${plan.highlighted ? 'text-white' : 'text-t1'}`}>{lang === 'ko' ? '문의' : 'Custom'}</span>
+                    <div className={`text-sm mt-1 ${plan.highlighted ? 'text-white/50' : 'text-t4'}`}>{lang === 'ko' ? '규모에 따라 협의' : 'Tailored to your scale'}</div>
                   </div>
                 ) : (
                   <div>
                     {(plan as any).originalPrice && (
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="text-slate-500 text-sm line-through">${(plan as any).originalPrice}{t.monthly}</span>
-                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                        <span className={`text-sm line-through ${plan.highlighted ? 'text-white/40' : 'text-t4'}`}>${(plan as any).originalPrice}{t.monthly}</span>
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 border border-amber-300">
                           {lang === 'ko' ? '얼리 액세스' : 'Early Access'}
                         </span>
                       </div>
                     )}
                     <div className="flex items-baseline gap-1">
-                      <span className="text-slate-400 text-sm">{(t as any).currency || '₩'}</span>
-                      <span className="text-5xl font-extrabold text-white">{plan.price}</span>
+                      <span className={`text-sm ${plan.highlighted ? 'text-white/50' : 'text-t3'}`}>{(t as any).currency || '$'}</span>
+                      <span className={`text-5xl font-extrabold ${plan.highlighted ? 'text-white' : 'text-t1'}`}>{plan.price}</span>
                       {parseInt(plan.price) > 0 && (
-                        <span className="text-slate-400 text-sm">{t.monthly}</span>
+                        <span className={`text-sm ${plan.highlighted ? 'text-white/50' : 'text-t3'}`}>{t.monthly}</span>
                       )}
                     </div>
                     {parseInt(plan.price) === 0 && (
-                      <div className="text-sm text-slate-500 mt-1">
+                      <div className={`text-sm mt-1 ${plan.highlighted ? 'text-white/50' : 'text-t4'}`}>
                         {lang === 'ko' ? '영구 무료' : 'Forever free'}
                       </div>
                     )}
@@ -144,17 +133,17 @@ const Pricing: React.FC = () => {
               </div>
 
               {/* Features list */}
-              <ul className="space-y-3 mb-8 flex-1">
+              <ul className="space-y-2.5 mb-6 flex-1">
                 {plan.features.map((feature, i) => (
-                  <li key={i} className="flex items-start gap-3">
+                  <li key={i} className="flex items-start gap-2.5">
                     <div className={`mt-0.5 w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
                       plan.highlighted
-                        ? 'bg-cyan-500/20 text-cyan-400'
-                        : 'bg-white/10 text-slate-400'
+                        ? 'bg-accent/30 text-white'
+                        : 'bg-accent-light text-accent'
                     }`}>
                       <Check className="w-2.5 h-2.5" />
                     </div>
-                    <span className="text-sm text-slate-300">{feature}</span>
+                    <span className={`text-sm ${plan.highlighted ? 'text-white/80' : 'text-t2'}`}>{feature}</span>
                   </li>
                 ))}
               </ul>
@@ -164,13 +153,11 @@ const Pricing: React.FC = () => {
                 <button
                   onClick={() => handleCheckout({ ...plan, name: 'Pro_Yearly' })}
                   disabled={loading !== null}
-                  className="w-full text-center py-2.5 px-6 rounded-xl font-medium text-sm transition-all duration-200 flex items-center justify-center gap-2 bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10 hover:-translate-y-0.5 mb-2 disabled:opacity-50"
+                  className="w-full text-center py-2.5 px-5 rounded-lg font-medium text-sm transition-colors mb-2 bg-white/10 text-white/70 hover:bg-white/15 border border-white/10 disabled:opacity-50"
                 >
-                  {loading === 'Pro_Yearly' ? (
-                    lang === 'ko' ? '연결 중...' : 'Connecting...'
-                  ) : (
-                    lang === 'ko' ? '1년 이용권 ₩140,000 (약 42% 절약)' : '1-year pass ₩140,000 (save ~42%)'
-                  )}
+                  {loading === 'Pro_Yearly'
+                    ? (lang === 'ko' ? '연결 중...' : 'Connecting...')
+                    : (lang === 'ko' ? '연간권 $99/년으로 시작 (약 41% 절약)' : 'Annual plan — $99/year (save ~41%)')}
                 </button>
               )}
 
@@ -178,11 +165,11 @@ const Pricing: React.FC = () => {
               <button
                 onClick={() => handleCheckout(plan)}
                 disabled={loading !== null}
-                className={`w-full text-center py-3.5 px-6 rounded-xl font-semibold text-sm transition-all duration-200 flex items-center justify-center gap-2 ${
+                className={`w-full text-center py-3 px-5 rounded-lg font-bold text-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-50 ${
                   plan.highlighted
-                    ? 'bg-gradient-to-r from-cyan-500 to-teal-500 text-white hover:from-cyan-400 hover:to-teal-400 shadow-lg shadow-cyan-500/30 hover:shadow-cyan-500/40 hover:-translate-y-0.5'
-                    : 'bg-white/10 text-white hover:bg-white/15 border border-white/10 hover:border-white/20 hover:-translate-y-0.5'
-                } disabled:opacity-50`}
+                    ? 'bg-accent hover:bg-accent-hover text-white'
+                    : 'bg-canvas hover:bg-border-base text-t1 border border-border-base'
+                }`}
               >
                 {loading === plan.name ? (
                   lang === 'ko' ? '연결 중...' : 'Connecting...'
@@ -203,11 +190,11 @@ const Pricing: React.FC = () => {
           whileInView={{ opacity: 1 }}
           viewport={{ once: true }}
           transition={{ duration: 0.5, delay: 0.5 }}
-          className="text-center text-slate-500 text-sm mt-10"
+          className="text-center text-t4 text-[12px] mt-8"
         >
           {lang === 'ko'
-            ? '구독 취소 시 기간 만료까지 이용 가능 · 결제 후 14일 이내 전액 환불 · 1년 구독 약 42% 절약'
-            : 'Cancel anytime · access until period end · Full refund within 14 days · Save ~42% with annual'}
+            ? '구독 취소 시 기간 만료까지 이용 가능 · 결제 후 14일 이내 전액 환불 · 연간권 약 41% 절약'
+            : 'Cancel anytime · access until period end · Full refund within 14 days · Save ~41% with annual plan'}
         </motion.p>
       </div>
     </section>
