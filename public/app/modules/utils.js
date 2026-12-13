@@ -16,11 +16,29 @@ function formatCurrency(amount) {
     }).format(amount);
 }
 
+// Decimal addition using scaled integers; retain numeric storage.
+function addMoney(a, b) {
+    function parts(value) {
+        if (!Number.isFinite(value)) throw new Error('Non-finite monetary value');
+        const [mantissa, exponent = '0'] = String(value).toLowerCase().split('e');
+        const negative = mantissa.startsWith('-');
+        const [whole, fraction = ''] = mantissa.replace(/^-/, '').split('.');
+        return {digits: BigInt((negative ? '-' : '') + whole + fraction), scale: fraction.length - Number(exponent)};
+    }
+    const x = parts(a), y = parts(b);
+    const scale = Math.max(0, x.scale, y.scale);
+    const sum = x.digits * 10n ** BigInt(scale - x.scale) + y.digits * 10n ** BigInt(scale - y.scale);
+    const result = Number(sum.toString() + 'e-' + scale);
+    if (!Number.isFinite(result)) throw new Error('Monetary total out of range');
+    return result;
+}
+function subtractMoney(a, b) { return addMoney(a, -b); }
+
 // 유형별 총계 계산
 function calculateTotalByType(type) {
     return accounts
         .filter(acc => acc.type === type)
-        .reduce((sum, acc) => sum + acc.balance, 0);
+        .reduce((sum, acc) => addMoney(sum, acc.balance), 0);
 }
 
 // 계정명 가져오기
