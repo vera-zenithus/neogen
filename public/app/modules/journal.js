@@ -101,11 +101,11 @@ function addJournalEntryRow() {
         <select class="debit-account" required>
             <option value="">${i18n.t('journal.debit_select')}</option>
         </select>
-        <input type="number" class="debit-amount" placeholder="${i18n.t('journal.debit_placeholder')}" min="0" step="1">
+        <input type="number" class="debit-amount" placeholder="${i18n.t('journal.debit_placeholder')}" min="0" step="any">
         <select class="credit-account" required>
             <option value="">${i18n.t('journal.credit_select')}</option>
         </select>
-        <input type="number" class="credit-amount" placeholder="${i18n.t('journal.credit_placeholder')}" min="0" step="1">
+        <input type="number" class="credit-amount" placeholder="${i18n.t('journal.credit_placeholder')}" min="0" step="any">
         <button type="button" class="btn btn-small" onclick="removeJournalEntry(this)">${i18n.t('journal.delete')}</button>
     `;
 
@@ -171,12 +171,12 @@ function updateJournalBalance() {
 
     debitAmounts.forEach(input => {
         const value = parseFloat(input.value) || 0;
-        debitTotal += value;
+        debitTotal = addMoney(debitTotal, value);
     });
 
     creditAmounts.forEach(input => {
         const value = parseFloat(input.value) || 0;
-        creditTotal += value;
+        creditTotal = addMoney(creditTotal, value);
     });
 
     document.getElementById('debitTotal').textContent = formatCurrency(debitTotal);
@@ -225,7 +225,7 @@ function addJournalEntry(event) {
                 debit: true,
                 credit: false
             });
-            debitTotal += debitAmount;
+            debitTotal = addMoney(debitTotal, debitAmount);
         }
 
         if (creditAccount && creditAmount > 0) {
@@ -235,7 +235,7 @@ function addJournalEntry(event) {
                 debit: false,
                 credit: true
             });
-            creditTotal += creditAmount;
+            creditTotal = addMoney(creditTotal, creditAmount);
         }
     });
 
@@ -293,8 +293,8 @@ function validateJournalLines(lines) {
         if (!accounts.some(a => a.code === extractAccountCode(line.account)) ||
             !Number.isFinite(line.amount) || line.amount <= 0 ||
             (line.debit === true) === (line.credit === true)) return false;
-        if (line.debit) debit += line.amount;
-        else credit += line.amount;
+        if (line.debit) debit = addMoney(debit, line.amount);
+        else credit = addMoney(credit, line.amount);
     }
     return debit > 0 && debit === credit;
 }
@@ -313,15 +313,15 @@ function deleteJournalEntry(index) {
             if (account) {
                 if (account.type === 'asset' || account.type === 'expense') {
                     if (entryLine.debit) {
-                        account.balance -= entryLine.amount;
+                        account.balance = subtractMoney(account.balance, entryLine.amount);
                     } else {
-                        account.balance += entryLine.amount;
+                        account.balance = addMoney(account.balance, entryLine.amount);
                     }
                 } else {
                     if (entryLine.credit) {
-                        account.balance -= entryLine.amount;
+                        account.balance = subtractMoney(account.balance, entryLine.amount);
                     } else {
-                        account.balance += entryLine.amount;
+                        account.balance = addMoney(account.balance, entryLine.amount);
                     }
                 }
             }
@@ -370,7 +370,7 @@ function editJournalEntry(index) {
                 </div>
                 <div>
                     <label style="display: block; font-weight: 500; margin-bottom: 5px;">${i18n.t('journal.amount')}</label>
-                    <input type="number" class="edit-amount" data-line-index="${lineIndex}" value="${line.amount}" min="0" step="1" required style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                    <input type="number" class="edit-amount" data-line-index="${lineIndex}" value="${line.amount}" min="0" step="any" required style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
                 </div>
                 <div style="text-align: center;">
                     <span style="padding: 5px 10px; background: ${line.debit ? '#28a745' : '#dc3545'}; color: white; border-radius: 4px; font-size: 0.85em;">
@@ -418,9 +418,9 @@ function updateEditBalance() {
         const amount = parseFloat(input.value) || 0;
 
         if (entry.debit) {
-            debitTotal += amount;
+            debitTotal = addMoney(debitTotal, amount);
         } else {
-            creditTotal += amount;
+            creditTotal = addMoney(creditTotal, amount);
         }
     });
 
@@ -476,15 +476,15 @@ function saveJournalEdit(event) {
         if (account) {
             if (account.type === 'asset' || account.type === 'expense') {
                 if (line.debit) {
-                    account.balance -= line.amount;
+                    account.balance = subtractMoney(account.balance, line.amount);
                 } else {
-                    account.balance += line.amount;
+                    account.balance = addMoney(account.balance, line.amount);
                 }
             } else {
                 if (line.credit) {
-                    account.balance -= line.amount;
+                    account.balance = subtractMoney(account.balance, line.amount);
                 } else {
-                    account.balance += line.amount;
+                    account.balance = addMoney(account.balance, line.amount);
                 }
             }
         }
