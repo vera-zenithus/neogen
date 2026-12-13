@@ -13,6 +13,8 @@ function initSmartInput() {
 
 // AI 거래 분석
 function analyzeTransaction() {
+    if (!ledgerReady) return;
+    const epoch = ledgerEpoch;
     const description = document.getElementById('smartDescription').value.trim();
     const amount = parseFloat(document.getElementById('smartAmount').value);
     const date = document.getElementById('smartDate').value;
@@ -28,6 +30,7 @@ function analyzeTransaction() {
 
     // AI 분석 실행 (약간의 지연으로 네오 등장 효과)
     setTimeout(() => {
+        if (epoch !== ledgerEpoch || !ledgerReady) { hideNeoAnalyzing(); return; }
         const recommendation = classifyTransaction(description, amount, transactionType);
         hideNeoAnalyzing();
         displayRecommendation(recommendation);
@@ -364,6 +367,7 @@ function getConfidenceClass(confidence) {
 
 // 추천 분개 적용
 function applyRecommendation() {
+    if (!ledgerReady) return;
     if (!currentRecommendation) {
         alert(i18n.t('si.no_recommendation'));
         return;
@@ -389,7 +393,7 @@ function applyRecommendation() {
         ]
     };
 
-    console.log('🔥 생성된 분개 데이터:', journalEntry);
+    
 
     // Free 플랜 월 한도 확인
 
@@ -586,6 +590,8 @@ function initFileUpload() {
 }
 
 function handleFileUpload(fileOrInput) {
+    if (!ledgerReady) return;
+    const epoch = ledgerEpoch;
     let file;
 
     // input 요소에서 호출된 경우
@@ -621,12 +627,14 @@ function handleFileUpload(fileOrInput) {
     const reader = new FileReader();
 
     reader.onerror = function() {
+        if (epoch !== ledgerEpoch) return;
         alert(i18n.t('si.read_error'));
         console.error('FileReader error');
     };
 
     if (file.name.endsWith('.csv')) {
         reader.onload = function(e) {
+            if (epoch !== ledgerEpoch || !ledgerReady) return;
             try {
                 let csvData = e.target.result;
                 console.log('원본 CSV 데이터 길이:', csvData.length);
@@ -641,10 +649,10 @@ function handleFileUpload(fileOrInput) {
                 csvData = csvData.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
                 console.log('처리된 CSV 데이터 길이:', csvData.length);
-                console.log('첫 500자:', csvData.substring(0, 500));
+                
 
                 const parsedData = parseCSV(csvData);
-                console.log('최종 파싱된 데이터:', parsedData);
+                
 
                 if (parsedData.length === 0) {
                     alert(i18n.t('si.csv_no_data'));
@@ -662,6 +670,7 @@ function handleFileUpload(fileOrInput) {
         reader.readAsText(file, 'UTF-8');
     } else if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls')) {
         reader.onload = function(e) {
+            if (epoch !== ledgerEpoch || !ledgerReady) return;
             try {
                 console.log('Excel 파일 처리 중...', file.name);
 
@@ -678,7 +687,7 @@ function handleFileUpload(fileOrInput) {
                 // JSON 형태로 변환
                 const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
 
-                console.log('엑셀 데이터:', jsonData);
+                
 
                 if (jsonData.length === 0) {
                     alert(i18n.t('si.excel_no_data'));
@@ -695,7 +704,7 @@ function handleFileUpload(fileOrInput) {
                     return;
                 }
 
-                console.log('필터링된 데이터:', filteredData);
+                
                 displayFilePreview(filteredData, file.name);
 
             } catch (error) {
@@ -781,7 +790,7 @@ function displayFilePreview(data, fileName) {
     importedRowsInCurrentPreview = new Set();
     document.getElementById('conversionResult').style.display = 'none';
 
-    console.log('미리보기 데이터:', data);
+    
     console.log('파일명:', fileName);
 
     const previewDiv = document.getElementById('previewTable');
@@ -980,7 +989,8 @@ function populateColumnSelectors(headers) {
 }
 
 function convertToDoubleEntry() {
-    if (importInProgress) return;
+    if (!ledgerReady || importInProgress) return;
+    const epoch = ledgerEpoch;
     if (!uploadedFileData) {
         alert(i18n.t('si.no_upload'));
         return;
@@ -1017,6 +1027,7 @@ function convertToDoubleEntry() {
         const failedRows = [];
         try {
 
+        if (epoch !== ledgerEpoch || !ledgerReady) return;
         // 헤더 제외하고 데이터 처리
         for (let i = 1; i < sourceRows.length; i++) {
             if (processedRows.has(i)) { skippedCount++; continue; }
@@ -1217,5 +1228,20 @@ function generateTestExcel() {
     } catch (error) {
         console.error('Excel 파일 생성 오류:', error);
         alert(i18n.t('si.excel_export_error'));
+    }
+}
+
+// Clear owner-specific transient import and recommendation data on session changes.
+function clearLedgerInputState() {
+    uploadedFileData = null;
+    importedRowsInCurrentPreview = new Set();
+    for (const id of ['previewTable','conversionSummary']) {
+        const el = document.getElementById(id); if(el) el.textContent='';
+    }
+    for (const id of ['smartDescription','smartAmount','fileInput']) {
+        const el = document.getElementById(id); if(el) el.value='';
+    }
+    for (const id of ['conversionResult','recommendationResult','neoAnalyzing']) {
+        const el = document.getElementById(id); if(el) el.style.display='none';
     }
 }
