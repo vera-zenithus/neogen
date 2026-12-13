@@ -31,11 +31,6 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: false, plan: 'free', reason: result.reason });
     }
 
-    // pro인 경우 만료일도 반환 (Worker KV 캐시 갱신용)
-    const { db } = await import('./_lib/firebaseAdmin.js');
-    const snap = await db.collection('users').doc(user.uid).get();
-    const data = snap.exists ? snap.data() : {};
-    const expires_at = data.plan_expires_at?.toDate?.()?.toISOString?.() ?? null;
-
-    return res.status(200).json({ ok: true, plan: 'pro', expires_at });
+    // Return the same verified expiry, not a second potentially stale aggregate read.
+    return res.status(200).json({ ok:true, plan:'pro', expires_at:new Date(result.expiresMs).toISOString() });
 }
