@@ -400,18 +400,19 @@ function exportToExcel() {
 
         // 2. 분개장 시트
         const journalData = [
-            [i18n.t('journal.date'), i18n.t('journal.description'), i18n.t('accounts.account_code'), i18n.t('accounts.account_name'), i18n.t('export.debit'), i18n.t('export.credit')]
+            [i18n.t('journal.date'), i18n.t('journal.description'), i18n.t('accounts.account_code'), i18n.t('accounts.account_name'), i18n.t('export.debit'), i18n.t('export.credit'), i18n.t('export.journal_id')]
         ];
         journalEntries.forEach(entry => {
             entry.entries.forEach(line => {
-                const account = accounts.find(acc => acc.code === line.account);
+                const account = accounts.find(acc => acc.code === extractAccountCode(line.account));
                 journalData.push([
                     entry.date,
                     entry.description,
-                    line.account,
+                    extractAccountCode(line.account),
                     account ? account.name : '',
                     line.debit ? line.amount : '',
-                    line.credit ? line.amount : ''
+                    line.credit ? line.amount : '',
+                    entry.id
                 ]);
             });
         });
