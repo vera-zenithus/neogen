@@ -1521,3 +1521,6 @@ button:focus-visible {
   background: var(--danger-bg) !important;
   border-color: var(--danger) !important;
 }
+
+#neoSearchResult { white-space: pre-wrap; overflow-wrap: anywhere; }
+#neoSendBtn { align-self: flex-end; min-height: 40px; }

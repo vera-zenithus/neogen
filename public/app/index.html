@@ -19,7 +19,7 @@
     <!-- Legacy backup (kept for safety) -->
     <link rel="stylesheet" href="styles.css">
     <!-- v2 Design System Override (Phase 3) -->
-    <link rel="stylesheet" href="styles/v2.css">
+    <link rel="stylesheet" href="styles/v2.css?v=20261213-chat1">
 
 
     <!-- PDF 생성을 위한 jsPDF 라이브러리 -->
@@ -470,8 +470,9 @@
         <div class="v2-neo-panel-body">
             <input type="text" id="neoSearchInput" placeholder="예: 복식부기란 무엇인가요?"
                    data-i18n-placeholder="neo.panel_placeholder"
-                   onkeypress="handleNeoSearch(event)">
-            <div id="neoSearchResult" style="display:none;"></div>
+                   onkeydown="handleNeoSearch(event)" maxlength="2000">
+            <button type="button" id="neoSendBtn" class="v2-neo-search-btn" onclick="submitNeoQuestion()" data-i18n="neo.send">전송</button>
+            <div id="neoSearchResult" role="status" aria-live="polite" style="display:none;"></div>
         </div>
     </div>
 
@@ -643,7 +644,7 @@
     <!-- NeoGen Modules (order matters) -->
     <script src="modules/data.js"></script>
     <script src="modules/utils.js"></script>
-    <script src="modules/neo.js"></script>
+    <script src="modules/neo.js?v=20261213-chat1"></script>
     <script src="modules/accounts.js"></script>
     <script src="modules/ledger.js"></script>
     <script src="modules/journal.js"></script>

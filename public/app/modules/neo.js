@@ -206,12 +206,15 @@ function showComingSoon(feature) {
 
 // 네오 AI 검색 기능 (베라의 아이디어) - 개선된 버전
 function handleNeoSearch(event) {
-    if (event.key === 'Enter') {
-        const query = document.getElementById('neoSearchInput').value.trim();
-        if (query) {
-            searchWithNeo(query);
-        }
+    if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) {
+        event.preventDefault();
+        submitNeoQuestion();
     }
+}
+
+function submitNeoQuestion() {
+    const query = document.getElementById('neoSearchInput')?.value.trim();
+    if (query) void searchWithNeo(query);
 }
 
 // 네오 검색 자동완성 기능
@@ -263,42 +266,54 @@ function selectSuggestion(suggestion) {
     searchWithNeo(suggestion);
 }
 
-function searchWithNeo(query) {
-    const resultDiv = document.getElementById('neoSearchResult');
-    const inputField = document.getElementById('neoSearchInput');
-
-    // 검색 중 표시
-    resultDiv.style.display = 'block';
-    resultDiv.innerHTML = i18n.t('neo.searching');
-
-    // 네오 캐릭터 애니메이션
-    const neoHelper = document.getElementById('neoHelper');
-    if (neoHelper) {
-        neoHelper.classList.add('analyzing');
+let neoRequestPending = false;
+async function searchWithNeo(query) {
+    const result = document.getElementById('neoSearchResult');
+    const input = document.getElementById('neoSearchInput');
+    const button = document.getElementById('neoSendBtn');
+    if (!result || !input || neoRequestPending || !query.trim()) return;
+    hideSearchSuggestions();
+    result.style.display = 'block';
+    const user = typeof auth !== 'undefined' ? auth.currentUser : null;
+    if (!user) {
+        result.textContent = i18n.t('neo.login_required');
+        if (typeof openLoginModal === 'function') openLoginModal();
+        return;
     }
-
-    // AI 검색 시뮬레이션 (실제로는 간단한 키워드 매칭)
-    setTimeout(() => {
-        const answer = getNeoAnswer(query);
-        resultDiv.innerHTML = i18n.t('neo.answer_header') + answer;
-
-        // 애니메이션 종료
-        if (neoHelper) {
-            neoHelper.classList.remove('analyzing');
+    neoRequestPending = true;
+    if (button) button.disabled = true;
+    result.textContent = i18n.t('neo.searching');
+    const lang = i18n.currentLanguage;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45000);
+    try {
+        const token = await user.getIdToken();
+        if (auth.currentUser?.uid !== user.uid) return;
+        const response = await fetch('/api/neo-chat', {
+            method: 'POST',
+            headers: {'Content-Type':'application/json','Authorization':'Bearer '+token},
+            body: JSON.stringify({messages:[{role:'user',content:query}],system:lang==='en'?'You are Neo, an accounting assistant. Answer in English.':'You are Neo, an accounting assistant. Answer in Korean.',max_tokens:1024}),
+            signal: controller.signal
+        });
+        if (auth.currentUser?.uid !== user.uid) return;
+        if (!response.ok) {
+            result.textContent = i18n.t(response.status===429?'neo.limit_error':response.status===401||response.status===403?'neo.login_required':'neo.request_error');
+            return;
         }
-
-        // 입력 필드 클리어
-        inputField.value = '';
-
-        // 사용자 행동 추적
-        trackUserAction('neo_search');
-
-        // 플로팅 네오 메시지
-        setTimeout(() => {
-            showNeoBubble(i18n.t('neo.after_search'), 3000);
-        }, 1000);
-
-    }, 2000); // 2초 지연으로 AI 느낌 연출
+        const data = await response.json();
+        if (auth.currentUser?.uid !== user.uid) return;
+        const answer = Array.isArray(data.content) ? data.content.filter(x=>x.type==='text' && typeof x.text==='string').map(x=>x.text).join('\n') : '';
+        if (!answer.trim()) throw new Error('empty response');
+        result.textContent = answer;
+        input.value = '';
+    } catch {
+        if (auth.currentUser?.uid === user.uid) result.textContent = i18n.t('neo.request_error');
+    } finally {
+        clearTimeout(timeout);
+        if (auth.currentUser?.uid !== user.uid) {result.textContent='';result.style.display='none';}
+        neoRequestPending = false;
+        if (button) button.disabled = false;
+    }
 }
 
 function getNeoAnswer(query) {

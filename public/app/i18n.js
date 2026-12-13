@@ -694,7 +694,11 @@ class NeoGenI18n {
                 'nav.settings_btn': '⚙️ 설정',
 
                 // Neo 버블 / 검색 UI
-                'neo.searching': '🤖 네오가 검색 중입니다...',
+                'neo.searching': '🤖 네오가 답변을 준비 중입니다...',
+                'neo.send': '전송',
+                'neo.login_required': 'AI를 이용하려면 로그인해 주세요.',
+                'neo.limit_error': '오늘의 AI 이용 한도에 도달했습니다.',
+                'neo.request_error': 'AI 응답을 받지 못했습니다. 잠시 후 다시 시도해 주세요.',
                 'neo.answer_header': '🤖 <strong>네오의 답변:</strong><br><br>',
                 'neo.after_search': '도움이 되셨나요? 😊<br>더 궁금한 게 있으시면 언제든 물어보세요!',
                 'neo.welcome.0': '안녕하세요! 네오입니다 ✨<br>AI 기반 스마트 회계를 도와드릴게요!',
@@ -1420,7 +1424,11 @@ class NeoGenI18n {
                 'nav.settings_btn': '⚙️ Settings',
 
                 // Neo bubble / search UI
-                'neo.searching': '🤖 Neo is searching...',
+                'neo.searching': '🤖 Neo is preparing an answer...',
+                'neo.send': 'Send',
+                'neo.login_required': 'Please sign in to use AI.',
+                'neo.limit_error': 'Your daily AI limit has been reached.',
+                'neo.request_error': 'Unable to get an AI response. Please try again shortly.',
                 'neo.answer_header': '🤖 <strong>Neo\'s answer:</strong><br><br>',
                 'neo.after_search': 'Was that helpful? 😊<br>Ask me anything else anytime!',
                 'neo.welcome.0': 'Hello! I\'m Neo ✨<br>Let me help you with AI-powered smart accounting!',
