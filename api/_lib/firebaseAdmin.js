@@ -139,7 +139,7 @@ export async function applyPaidOrder(tx, { uid, plan, orderRef, provider, extra 
     const { unit, count } = PLANS[plan];
     const expires = addCalendarPeriod(base, unit, count);
 
-    applyWebEntitlementInTx(tx, userRef, { plan, expiresDate: expires, orderId: orderRef.id, provider, userExtra });
+    applyWebEntitlementInTx(tx, userRef, { plan, expiresDate: expires, orderId: orderRef.id, provider, userExtra, currentData: u.exists ? u.data() : {} });
     tx.update(orderRef, {
         status: 'done',
         paidAt: FieldValue.serverTimestamp(),
