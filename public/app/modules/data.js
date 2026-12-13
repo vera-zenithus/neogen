@@ -52,34 +52,53 @@ const DEFAULT_ACCOUNTS = [
     { code: '506', name: '이자비용', nameEn: 'Interest Expense', type: 'expense', balance: 0 }
 ];
 
-// 데이터 로드
+// Guest and authenticated accounts have separate storage namespaces.
+// Old unscoped records are retained but never automatically assigned to an account.
+let ledgerOwner = 'guest';
+let ledgerEpoch = 0;
+let ledgerReady = true;
+function ledgerStorageKey(key, owner = ledgerOwner) {
+    return 'neogen_ledger_v2:' + encodeURIComponent(owner) + ':' + key;
+}
+function resetLedgerMemory() {
+    accounts = DEFAULT_ACCOUNTS.map(account => ({...account}));
+    journalEntries = [];
+    currentJournalId = 1;
+    learnedPatterns = [];
+    currentRecommendation = null;
+    window.generatedAnnualHTML = '';
+}
+function selectLedgerOwner(uid) {
+    ledgerOwner = uid ? 'uid:' + uid : 'guest';
+    ledgerEpoch++;
+    ledgerReady = !uid;
+    resetLedgerMemory();
+    return ledgerEpoch;
+}
+function ledgerSnapshot() {
+    return JSON.parse(JSON.stringify({accounts,journalEntries,currentJournalId,learnedPatterns}));
+}
+function applyLedgerSnapshot(data) {
+    if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.journalEntries) ||
+        !Array.isArray(data.learnedPatterns) || !Number.isSafeInteger(data.currentJournalId) || data.currentJournalId < 1) {
+        throw new Error('Invalid ledger snapshot');
+    }
+    const copy = JSON.parse(JSON.stringify(data));
+    accounts = copy.accounts;
+    journalEntries = copy.journalEntries;
+    currentJournalId = copy.currentJournalId;
+    learnedPatterns = copy.learnedPatterns;
+}
 function loadData() {
-    const savedAccounts = localStorage.getItem(STORAGE_KEYS.ACCOUNTS);
-    const savedJournalEntries = localStorage.getItem(STORAGE_KEYS.JOURNAL_ENTRIES);
-    const savedCurrentId = localStorage.getItem(STORAGE_KEYS.CURRENT_JOURNAL_ID);
-    const savedPatterns = localStorage.getItem(STORAGE_KEYS.LEARNED_PATTERNS);
-
-    if (savedAccounts) {
-        accounts = JSON.parse(savedAccounts);
-    }
-
-    if (savedJournalEntries) {
-        journalEntries = JSON.parse(savedJournalEntries);
-    }
-
-    if (savedCurrentId) {
-        currentJournalId = parseInt(savedCurrentId);
-    }
-
-    if (savedPatterns) {
-        learnedPatterns = JSON.parse(savedPatterns);
-    }
+    if (!ledgerReady) return false;
+    const raw = localStorage.getItem(ledgerStorageKey('snapshot'));
+    if (!raw) { resetLedgerMemory(); return false; }
+    try { applyLedgerSnapshot(JSON.parse(raw)); return true; }
+    catch (error) { console.error('Invalid local ledger:',error); ledgerReady=false; return false; }
 }
-
-// 데이터 저장
-function saveData() {
-    localStorage.setItem(STORAGE_KEYS.ACCOUNTS, JSON.stringify(accounts));
-    localStorage.setItem(STORAGE_KEYS.JOURNAL_ENTRIES, JSON.stringify(journalEntries));
-    localStorage.setItem(STORAGE_KEYS.CURRENT_JOURNAL_ID, currentJournalId.toString());
-    localStorage.setItem(STORAGE_KEYS.LEARNED_PATTERNS, JSON.stringify(learnedPatterns));
+function saveLocalLedger() {
+    if (!ledgerReady) return false;
+    localStorage.setItem(ledgerStorageKey('snapshot'), JSON.stringify(ledgerSnapshot()));
+    return true;
 }
+function saveData() { return saveLocalLedger(); }
