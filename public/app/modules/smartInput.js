@@ -325,16 +325,16 @@ function displayRecommendation(recommendation) {
     recommendedEntry.innerHTML = `
         <div class="recommended-entry">
             <div class="entry-line">
-                <span class="account-info debit-side">차변: ${debitAccount.code} ${debitAccount.name}</span>
+                <span class="account-info debit-side">${i18n.t('export.debit')}: ${debitAccount.code} ${debitAccount.name}</span>
                 <span class="amount-info debit-side">${formatCurrency(amount)}</span>
             </div>
             <div class="entry-line">
-                <span class="account-info credit-side">대변: ${creditAccount.code} ${creditAccount.name}</span>
+                <span class="account-info credit-side">${i18n.t('export.credit')}: ${creditAccount.code} ${creditAccount.name}</span>
                 <span class="amount-info credit-side">${formatCurrency(amount)}</span>
             </div>
         </div>
         <p style="margin-top: 10px; color: #6c757d; font-style: italic;">
-            📝 분류 근거: ${recommendation.reasoning}
+            📝 ${i18n.t('si.reason_label')}: ${recommendation.reasoning}
         </p>
     `;
 
@@ -412,7 +412,7 @@ function applyRecommendation() {
     clearSmartInput();
 
     // 성공 메시지와 함께 학습 알림
-    const successMessage = '분개가 성공적으로 저장되었습니다!\n네오가 이 패턴을 학습했어요! 🧠\n\n모든 페이지가 자동으로 업데이트되었습니다! ✨';
+    const successMessage = i18n.t('si.saved_all');
     alert(successMessage);
 
     // 사용자에게 업데이트된 내용 알림
@@ -784,19 +784,19 @@ function displayFilePreview(data, fileName) {
     // 파일 분석 요약
     resultHTML += `
         <div style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white; padding: 20px; border-radius: 12px; margin-bottom: 20px; text-align: center;">
-            <h4 style="margin: 0 0 10px 0; color: white;">🎉 파일 분석 완료!</h4>
+            <h4 style="margin: 0 0 10px 0; color: white;">🎉 ${i18n.t('si.import_done')}</h4>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 15px; margin-top: 15px;">
                 <div>
                     <div style="font-size: 24px; font-weight: 700;">${data.length}</div>
-                    <div style="opacity: 0.9; font-size: 14px;">총 행수</div>
+                    <div style="opacity: 0.9; font-size: 14px;">${i18n.t('si.rows')}</div>
                 </div>
                 <div>
                     <div style="font-size: 24px; font-weight: 700;">${headers.length}</div>
-                    <div style="opacity: 0.9; font-size: 14px;">총 컬럼수</div>
+                    <div style="opacity: 0.9; font-size: 14px;">${i18n.t('si.columns')}</div>
                 </div>
                 <div>
                     <div style="font-size: 24px; font-weight: 700;">${data.length - 1}</div>
-                    <div style="opacity: 0.9; font-size: 14px;">데이터 행</div>
+                    <div style="opacity: 0.9; font-size: 14px;">${i18n.t('si.data_rows')}</div>
                 </div>
             </div>
         </div>
@@ -808,13 +808,13 @@ function displayFilePreview(data, fileName) {
             <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin-bottom: 20px;">
                 <h5 style="color: #1e293b; margin: 0 0 15px 0; display: flex; align-items: center;">
                     <span style="background: #10b981; color: white; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-right: 10px; font-size: 12px;">✓</span>
-                    발견된 컬럼 정보 (${headers.length}개)
+                    ${i18n.t('si.detected_columns').replace('{n}', String(headers.length))}
                 </h5>
                 <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px;">
                     ${headers.map((header, index) =>
                         `<div style="background: white; padding: 12px; border-radius: 6px; border: 1px solid #e2e8f0; display: flex; align-items: center;">
                             <span style="background: #2563eb; color: white; width: 24px; height: 24px; border-radius: 4px; display: flex; align-items: center; justify-content: center; margin-right: 10px; font-size: 12px; font-weight: 600;">${index + 1}</span>
-                            <span style="color: #374151; font-weight: 500;">${header || '(빈 컬럼)'}</span>
+                            <span style="color: #374151; font-weight: 500;">${header || i18n.t('si.empty_col')}</span>
                         </div>`
                     ).join('')}
                 </div>
@@ -825,19 +825,19 @@ function displayFilePreview(data, fileName) {
             <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 20px; margin-bottom: 20px;">
                 <h5 style="color: #dc2626; margin: 0 0 10px 0; display: flex; align-items: center;">
                     <span style="margin-right: 10px;">⚠️</span>
-                    컬럼 인식 문제 발생
+                    ${i18n.t('si.column_issue')}
                 </h5>
                 <p style="color: #7f1d1d; margin: 0; line-height: 1.5;">
-                    파일에서 ${headers.length}개 컬럼만 발견되었습니다.
-                    CSV 파일의 구분자가 쉼표(,)가 아닐 수 있습니다.<br>
-                    Excel로 파일을 열어서 "다른 이름으로 저장" → "CSV UTF-8" 형식으로 저장 후 다시 시도해보세요.
+                    ${i18n.t('si.column_count').replace('{n}', String(headers.length))}
+                    ${i18n.t('si.csv_delimiter')}<br>
+                    ${i18n.t('si.csv_save')}
                 </p>
             </div>
         `;
     }
 
     // 미리보기 테이블
-    resultHTML += '<h5 style="color: #1e293b; margin: 20px 0 10px 0;">📋 데이터 미리보기</h5>';
+    resultHTML += `<h5 style="color: #1e293b; margin: 20px 0 10px 0;">📋 ${i18n.t('si.preview_rows')}</h5>`;
     resultHTML += '<div style="overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 8px; background: white;">';
     resultHTML += '<table style="width: 100%; border-collapse: collapse;">';
 
@@ -865,7 +865,7 @@ function displayFilePreview(data, fileName) {
     resultHTML += '</div>';
 
     if (data.length > 8) {
-        resultHTML += `<p style="text-align: center; color: #64748b; margin: 15px 0; font-style: italic;">... 외 ${data.length - 8}개 행</p>`;
+        resultHTML += `<p style="text-align: center; color: #64748b; margin: 15px 0; font-style: italic;">${i18n.t('si.more_rows').replace('{n}', String(data.length - 8))}</p>`;
     }
 
     previewDiv.innerHTML = resultHTML;
@@ -1105,19 +1105,19 @@ function showConversionResult(successCount, errorCount) {
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 20px; text-align: center;">
             <div>
                 <div style="font-size: 24px; font-weight: 700; color: var(--success-green);">${successCount}</div>
-                <div style="color: var(--neutral-gray);">성공</div>
+                <div style="color: var(--neutral-gray);">${i18n.t('si.success_count')}</div>
             </div>
             <div>
                 <div style="font-size: 24px; font-weight: 700; color: var(--neutral-gray);">${errorCount}</div>
-                <div style="color: var(--neutral-gray);">오류</div>
+                <div style="color: var(--neutral-gray);">${i18n.t('si.error_count')}</div>
             </div>
             <div>
                 <div style="font-size: 24px; font-weight: 700; color: var(--primary-blue);">${successCount + errorCount}</div>
-                <div style="color: var(--neutral-gray);">총 처리</div>
+                <div style="color: var(--neutral-gray);">${i18n.t('si.processed_count')}</div>
             </div>
         </div>
         <div style="margin-top: 15px; text-align: center; color: var(--neutral-gray);">
-            🤖 AI가 거래 내용을 분석하여 자동으로 계정을 분류했습니다!
+            🤖 ${i18n.t('si.classified')}
         </div>
     `;
 
@@ -1129,7 +1129,7 @@ function generateTestExcel() {
     try {
         // 테스트 데이터
         const testData = [
-            ['날짜', '내용', '금액', '유형'],
+            [i18n.t('journal.date'), i18n.t('journal.description'), i18n.t('journal.amount'), i18n.t('si.sample_type')],
             ['2024-01-15', '사무용품 구입', 50000, '비용'],
             ['2024-01-20', '회비 수입', 200000, '수익'],
             ['2024-01-25', '강사료 지급', 150000, '비용'],
@@ -1153,7 +1153,7 @@ function generateTestExcel() {
         ];
 
         // 워크시트를 워크북에 추가
-        XLSX.utils.book_append_sheet(wb, ws, '회계데이터');
+        XLSX.utils.book_append_sheet(wb, ws, i18n.t('si.sample_sheet'));
 
         // 파일 다운로드
         XLSX.writeFile(wb, 'test-accounting-data.xlsx');
