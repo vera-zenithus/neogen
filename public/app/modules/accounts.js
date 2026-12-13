@@ -115,19 +115,19 @@ function updateAccountBalances(journalEntry) {
             if (account.type === 'asset' || account.type === 'expense') {
                 // 자산, 비용: 차변 증가, 대변 감소
                 if (entry.debit) {
-                    account.balance += entry.amount;
+                    account.balance = addMoney(account.balance, entry.amount);
                     console.log(`   차변 처리: +${entry.amount}`);
                 } else if (entry.credit) {
-                    account.balance -= entry.amount;
+                    account.balance = subtractMoney(account.balance, entry.amount);
                     console.log(`   대변 처리: -${entry.amount}`);
                 }
             } else {
                 // 부채, 자본, 수익: 대변 증가, 차변 감소
                 if (entry.credit) {
-                    account.balance += entry.amount;
+                    account.balance = addMoney(account.balance, entry.amount);
                     console.log(`   대변 처리: +${entry.amount}`);
                 } else if (entry.debit) {
-                    account.balance -= entry.amount;
+                    account.balance = subtractMoney(account.balance, entry.amount);
                     console.log(`   차변 처리: -${entry.amount}`);
                 }
             }
