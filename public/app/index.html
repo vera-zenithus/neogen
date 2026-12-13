@@ -545,11 +545,11 @@
                             <select class="debit-account" required>
                                 <option value="" data-i18n="journal.debit_select">차변 계정 선택</option>
                             </select>
-                            <input type="number" class="debit-amount" placeholder="차변 금액" data-i18n-placeholder="journal.debit_placeholder" min="0" step="1">
+                            <input type="number" class="debit-amount" placeholder="차변 금액" data-i18n-placeholder="journal.debit_placeholder" min="0" step="any">
                             <select class="credit-account" required>
                                 <option value="" data-i18n="journal.credit_select">대변 계정 선택</option>
                             </select>
-                            <input type="number" class="credit-amount" placeholder="대변 금액" data-i18n-placeholder="journal.credit_placeholder" min="0" step="1">
+                            <input type="number" class="credit-amount" placeholder="대변 금액" data-i18n-placeholder="journal.credit_placeholder" min="0" step="any">
                             <button type="button" class="btn btn-small" data-i18n="journal.delete" onclick="removeJournalEntry(this)">삭제</button>
                         </div>
                     </div>
