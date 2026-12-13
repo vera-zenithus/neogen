@@ -8,7 +8,7 @@ export const config = { api: { bodyParser: false } };
 
 import crypto from 'crypto';
 import { db, admin } from './_lib/firebaseAdmin.js';
-import { writeKvPlan, clearKvPlan } from './_lib/kvHelper.js';
+import { syncKvEntitlement } from './_lib/kvHelper.js';
 import {
     applyAppEntitlementInTx,
     expireAppEntitlementInTx,
@@ -69,7 +69,7 @@ async function recalcWebProAfterCancel(uid) {
         .where('uid', '==', uid).where('source', '==', 'web').where('status', '==', 'done').get();
     if (q.empty) {
         await updateWebEntitlement(uid, { status: 'expired' });
-        await clearKvPlan(uid);
+        await syncKvEntitlement(uid);
         return;
     }
     const now = Date.now();
@@ -80,9 +80,10 @@ async function recalcWebProAfterCancel(uid) {
     }
     if (maxExpires > now) {
         await updateWebEntitlement(uid, { status: 'active', expires_at: admin.firestore.Timestamp.fromMillis(maxExpires) });
+        await syncKvEntitlement(uid);
     } else {
         await updateWebEntitlement(uid, { status: 'expired' });
-        await clearKvPlan(uid);
+        await syncKvEntitlement(uid);
     }
 }
 
@@ -301,16 +302,7 @@ async function handleRevenueCatWebhook(req, res, body) {
             });
         });
 
-        if (RC_GRANT.has(ev.type) && expiresMs) {
-            await writeKvPlan(uid, 'pro', new Date(expiresMs)).catch(() => {});
-        } else if (RC_REVOKE.has(ev.type)) {
-            const snap = await userRef.get();
-            const d = snap.exists ? snap.data() : {};
-            const webEnt = d.web_entitlement;
-            const webActive = webEnt?.status === 'active'
-                && webEnt?.expires_at?.toDate?.()?.getTime?.() > Date.now();
-            if (!webActive) await clearKvPlan(uid).catch(() => {});
-        }
+        await syncKvEntitlement(uid).catch(e => console.warn('[revenuecat] KV sync failed:',e.message));
 
         return res.status(200).json({ ok: true });
     } catch (e) {
