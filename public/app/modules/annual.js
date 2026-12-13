@@ -837,7 +837,7 @@ function showAnnualPreview(htmlContent) {
 
 // HTML 다운로드
 function downloadAnnualHTML() {
-    if (!requirePremium('연말공시 다운로드')) return;
+    if (!requirePremium(i18n.t('feature.annual_download'))) return;
     if (!window.generatedAnnualHTML) {
         alert(i18n.t('ar.no_page'));
         return;

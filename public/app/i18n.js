@@ -44,6 +44,16 @@ class NeoGenI18n {
     loadTranslations() {
         this.translations = {
             ko: {
+                'export.title': "네오젠 재무보고서",
+                'export.date': "생성일",
+                'export.overview': "주요 재무 현황",
+                'export.recent': "최근 거래 내역",
+                'export.debit': "차변",
+                'export.credit': "대변",
+                'export.item': "항목",
+                'export.accounts_sheet': "계정과목",
+                'export.journal_sheet': "분개장",
+                'export.summary_sheet': "재무요약",
                 // 헤더 및 네비게이션
                 'header.title': '🤖 네오젠 (NeoGen)',
                 'header.subtitle': 'AI 기반 스마트 회계 관리 시스템',
@@ -341,7 +351,7 @@ class NeoGenI18n {
                 'journal.add_row': '+ 분개 추가',
                 'journal.save_edit': '수정 저장',
                 'journal.balanced': '✅ 균형',
-                'journal.unbalanced': '❌ 불균형',
+                'journal.unbalanced_status': '❌ 불균형',
                 'journal.no_entries': '분개 내역이 없습니다.',
                 'journal.no_transactions': '아직 거래가 없습니다.',
                 'journal.apply_all': '전체 일괄적용',
@@ -605,10 +615,6 @@ class NeoGenI18n {
                 'journal.no_patterns_msg': '아직 학습된 패턴이 없습니다. 거래를 입력하시면 패턴을 학습합니다.',
 
                 // 재무제표 export alert
-                // 프리미엄 기능명
-                'feature.pdf_export': 'PDF 내보내기',
-                'feature.excel_export': 'Excel 내보내기',
-                'feature.annual_download': '연말공시 다운로드',
 
                 // 프리미엄 기능명
                 'feature.pdf_export': 'PDF 내보내기',
@@ -665,6 +671,16 @@ class NeoGenI18n {
             },
 
             en: {
+                'export.title': "NeoGen Financial Report",
+                'export.date': "Generated on",
+                'export.overview': "Financial Overview",
+                'export.recent': "Recent Transactions",
+                'export.debit': "Debit",
+                'export.credit': "Credit",
+                'export.item': "Item",
+                'export.accounts_sheet': "Chart of Accounts",
+                'export.journal_sheet': "Journal",
+                'export.summary_sheet': "Financial Summary",
                 // Header & Navigation
                 'header.title': '🤖 NeoGen AI Accounting',
                 'header.subtitle': 'Smart Accounting Management System Powered by AI',
@@ -962,7 +978,7 @@ class NeoGenI18n {
                 'journal.add_row': '+ Add line',
                 'journal.save_edit': 'Save changes',
                 'journal.balanced': '✅ Balanced',
-                'journal.unbalanced': '❌ Unbalanced',
+                'journal.unbalanced_status': '❌ Unbalanced',
                 'journal.no_entries': 'No journal entries yet.',
                 'journal.no_transactions': 'No transactions yet.',
                 'journal.apply_all': 'Apply all',
@@ -1226,6 +1242,9 @@ class NeoGenI18n {
                 'journal.no_patterns_msg': 'No patterns learned yet. Enter transactions to start learning.',
 
                 // Reports export alert
+                'feature.pdf_export': 'PDF export',
+                'feature.excel_export': 'Excel export',
+                'feature.annual_download': 'Annual disclosure download',
                 // Financial summary metric labels
                 'reports.metric_assets': 'Total Assets',
                 'reports.metric_net_assets': 'Net Assets (Equity)',

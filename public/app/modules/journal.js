@@ -194,7 +194,7 @@ function updateJournalBalance() {
         balanceStatus.textContent = '';
     } else {
         balanceCheck.className = 'balance-check unbalanced';
-        balanceStatus.textContent = i18n.t('journal.unbalanced');
+        balanceStatus.textContent = i18n.t('journal.unbalanced_status');
         balanceStatus.style.color = '#e17055';
     }
 }
@@ -413,7 +413,7 @@ function updateEditBalance() {
         balanceStatus.textContent = i18n.t('journal.balanced');
         balanceStatus.style.color = '#28a745';
     } else {
-        balanceStatus.textContent = i18n.t('journal.unbalanced');
+        balanceStatus.textContent = i18n.t('journal.unbalanced_status');
         balanceStatus.style.color = '#dc3545';
     }
 }

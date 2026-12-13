@@ -291,7 +291,7 @@ function generateMonthlyStatus() {
 
 // PDF 내보내기 기능
 async function exportToPDF() {
-    if (!requirePremium('PDF 내보내기')) return;
+    if (!requirePremium(i18n.t('feature.pdf_export'))) return;
     try {
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF('p', 'mm', 'a4');
@@ -301,16 +301,16 @@ async function exportToPDF() {
 
         // 제목
         doc.setFontSize(20);
-        doc.text('제니스어스 회계시스템 재무보고서', 20, 30);
+        doc.text(i18n.t('export.title'), 20, 30);
 
         // 생성일자
         doc.setFontSize(12);
-        const today = new Date().toLocaleDateString('ko-KR');
-        doc.text(`생성일: ${today}`, 20, 45);
+        const today = new Date().toLocaleDateString(i18n.currentLanguage === 'en' ? 'en-US' : 'ko-KR');
+        doc.text(`${i18n.t('export.date')}: ${today}`, 20, 45);
 
         // 주요 재무 지표
         doc.setFontSize(16);
-        doc.text('주요 재무 현황', 20, 65);
+        doc.text(i18n.t('export.overview'), 20, 65);
 
         const totalAssets = calculateTotalByType('asset');
         const totalLiabilities = calculateTotalByType('liability');
@@ -321,19 +321,19 @@ async function exportToPDF() {
 
         doc.setFontSize(12);
         let yPos = 80;
-        doc.text(`총 자산: ${formatCurrency(totalAssets)}`, 20, yPos);
+        doc.text(`${i18n.t('dashboard.total_assets')}: ${formatCurrency(totalAssets)}`, 20, yPos);
         yPos += 10;
-        doc.text(`총 부채: ${formatCurrency(totalLiabilities)}`, 20, yPos);
+        doc.text(`${i18n.t('dashboard.total_liabilities')}: ${formatCurrency(totalLiabilities)}`, 20, yPos);
         yPos += 10;
-        doc.text(`자본: ${formatCurrency(totalEquity + netIncome)}`, 20, yPos);
+        doc.text(`${i18n.t('dashboard.net_assets')}: ${formatCurrency(totalEquity + netIncome)}`, 20, yPos);
         yPos += 10;
-        doc.text(`당기순이익: ${formatCurrency(netIncome)}`, 20, yPos);
+        doc.text(`${i18n.t('dashboard.net_income')}: ${formatCurrency(netIncome)}`, 20, yPos);
         yPos += 20;
 
         // 분개 내역
         if (journalEntries.length > 0) {
             doc.setFontSize(16);
-            doc.text('최근 거래 내역', 20, yPos);
+            doc.text(i18n.t('export.recent'), 20, yPos);
             yPos += 15;
 
             doc.setFontSize(10);
@@ -352,9 +352,9 @@ async function exportToPDF() {
                     const accountName = getAccountName(line.account);
                     const amount = formatCurrency(line.amount);
                     if (line.debit) {
-                        doc.text(`  차변: ${accountName} ${amount}`, 25, yPos);
+                        doc.text(`  ${i18n.t('export.debit')}: ${accountName} ${amount}`, 25, yPos);
                     } else {
-                        doc.text(`  대변: ${accountName} ${amount}`, 25, yPos);
+                        doc.text(`  ${i18n.t('export.credit')}: ${accountName} ${amount}`, 25, yPos);
                     }
                     yPos += 6;
                 });
@@ -374,28 +374,28 @@ async function exportToPDF() {
 
 // 엑셀 내보내기 기능
 function exportToExcel() {
-    if (!requirePremium('Excel 내보내기')) return;
+    if (!requirePremium(i18n.t('feature.excel_export'))) return;
     try {
         const wb = XLSX.utils.book_new();
 
         // 1. 계정과목 시트
         const accountsData = [
-            ['계정코드', '계정명', '계정유형', '잔액']
+            [i18n.t('accounts.account_code'), i18n.t('accounts.account_name'), i18n.t('accounts.account_type'), i18n.t('accounts.balance')]
         ];
         accounts.forEach(account => {
             accountsData.push([
                 account.code,
                 account.name,
-                getAccountTypeKorean(account.type),
+                i18n.t('account_type.' + account.type, account.type),
                 account.balance
             ]);
         });
         const accountsSheet = XLSX.utils.aoa_to_sheet(accountsData);
-        XLSX.utils.book_append_sheet(wb, accountsSheet, '계정과목');
+        XLSX.utils.book_append_sheet(wb, accountsSheet, i18n.t('export.accounts_sheet'));
 
         // 2. 분개장 시트
         const journalData = [
-            ['날짜', '적요', '계정코드', '계정명', '차변', '대변']
+            [i18n.t('journal.date'), i18n.t('journal.description'), i18n.t('accounts.account_code'), i18n.t('accounts.account_name'), i18n.t('export.debit'), i18n.t('export.credit')]
         ];
         journalEntries.forEach(entry => {
             entry.entries.forEach(line => {
@@ -411,7 +411,7 @@ function exportToExcel() {
             });
         });
         const journalSheet = XLSX.utils.aoa_to_sheet(journalData);
-        XLSX.utils.book_append_sheet(wb, journalSheet, '분개장');
+        XLSX.utils.book_append_sheet(wb, journalSheet, i18n.t('export.journal_sheet'));
 
         // 3. 재무요약 시트
         const totalAssets = calculateTotalByType('asset');
@@ -422,16 +422,16 @@ function exportToExcel() {
         const netIncome = totalRevenue - totalExpenses;
 
         const summaryData = [
-            ['항목', '금액'],
-            ['총 자산', totalAssets],
-            ['총 부채', totalLiabilities],
-            ['자본', totalEquity + netIncome],
-            ['총 수익', totalRevenue],
-            ['총 비용', totalExpenses],
-            ['당기순이익', netIncome]
+            [i18n.t('export.item'), i18n.t('journal.amount')],
+            [i18n.t('dashboard.total_assets'), totalAssets],
+            [i18n.t('dashboard.total_liabilities'), totalLiabilities],
+            [i18n.t('dashboard.net_assets'), totalEquity + netIncome],
+            [i18n.t('reports.metric_revenue'), totalRevenue],
+            [i18n.t('reports.metric_expenses'), totalExpenses],
+            [i18n.t('dashboard.net_income'), netIncome]
         ];
         const summarySheet = XLSX.utils.aoa_to_sheet(summaryData);
-        XLSX.utils.book_append_sheet(wb, summarySheet, '재무요약');
+        XLSX.utils.book_append_sheet(wb, summarySheet, i18n.t('export.summary_sheet'));
 
         // 엑셀 파일 다운로드
         XLSX.writeFile(wb, 'zenithus-accounting-data.xlsx');
@@ -446,9 +446,9 @@ function exportToExcel() {
 // 인쇄 기능
 function printReports() {
     const printContent = `
-        <html>
+        <html lang="${i18n.currentLanguage === 'en' ? 'en' : 'ko'}">
         <head>
-            <title>제니스어스 회계시스템 재무보고서</title>
+            <title>${i18n.t('export.title')}</title>
             <style>
                 body { font-family: Arial, sans-serif; margin: 20px; }
                 .header { text-align: center; margin-bottom: 30px; }
@@ -463,16 +463,16 @@ function printReports() {
         </head>
         <body>
             <div class="header">
-                <h1>제니스어스 회계시스템 재무보고서</h1>
-                <p>생성일: ${new Date().toLocaleDateString('ko-KR')}</p>
+                <h1>${i18n.t('export.title')}</h1>
+                <p>${i18n.t('export.date')}: ${new Date().toLocaleDateString(i18n.currentLanguage === 'en' ? 'en-US' : 'ko-KR')}</p>
             </div>
 
             <div class="section">
-                <h3>주요 재무 현황</h3>
-                <div class="metric">총 자산: ${formatCurrency(calculateTotalByType('asset'))}</div>
-                <div class="metric">총 부채: ${formatCurrency(calculateTotalByType('liability'))}</div>
-                <div class="metric">자본: ${formatCurrency(calculateTotalByType('equity') + (calculateTotalByType('revenue') - calculateTotalByType('expense')))}</div>
-                <div class="metric">당기순이익: ${formatCurrency(calculateTotalByType('revenue') - calculateTotalByType('expense'))}</div>
+                <h3>${i18n.t('export.overview')}</h3>
+                <div class="metric">${i18n.t('dashboard.total_assets')}: ${formatCurrency(calculateTotalByType('asset'))}</div>
+                <div class="metric">${i18n.t('dashboard.total_liabilities')}: ${formatCurrency(calculateTotalByType('liability'))}</div>
+                <div class="metric">${i18n.t('dashboard.net_assets')}: ${formatCurrency(calculateTotalByType('equity') + (calculateTotalByType('revenue') - calculateTotalByType('expense')))}</div>
+                <div class="metric">${i18n.t('dashboard.net_income')}: ${formatCurrency(calculateTotalByType('revenue') - calculateTotalByType('expense'))}</div>
             </div>
 
             <div class="section">
