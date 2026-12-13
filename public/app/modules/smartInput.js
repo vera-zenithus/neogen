@@ -58,10 +58,10 @@ function hideNeoAnalyzing() {
 // 네오 성공 메시지
 function showNeoSuccess() {
     const successMessages = [
-        '분석 완료! 🎉 추천 분개를 확인해보세요!',
-        '완벽해요! AI가 똑똑하게 분류했어요! ✨',
-        '잘하고 있어요! 회계 실력이 늘고 있어요! 💪',
-        '훌륭해요! 이제 저장하고 다음 거래를 입력해보세요! 🚀'
+        i18n.t('si.success_0'),
+        i18n.t('si.success_1'),
+        i18n.t('si.success_2'),
+        i18n.t('si.success_3')
     ];
     const message = successMessages[Math.floor(Math.random() * successMessages.length)];
     showNeoBubble(message, 3000);
@@ -81,7 +81,7 @@ function classifyTransaction(description, amount, transactionType) {
             debitAccount: learnedMatch.debitAccount,
             creditAccount: learnedMatch.creditAccount,
             confidence: Math.min(95, 60 + learnedMatch.count * 10),
-            reasoning: `학습된 패턴 (${learnedMatch.count}회 사용)`
+            reasoning: i18n.t('si.learned_reason').replace('{n}', String(learnedMatch.count))
         };
     }
 
@@ -107,7 +107,7 @@ function applyClassificationRules(description, amount, transactionType) {
             debit: '102', // 보통예금
             credit: '401', // 매출
             confidence: 85,
-            reasoning: '수입 관련 키워드 감지'
+            reasoning: i18n.t('si.reason_0')
         },
 
         // 학회 특화 수입
@@ -116,7 +116,7 @@ function applyClassificationRules(description, amount, transactionType) {
             debit: '102', // 보통예금
             credit: '401', // 매출
             confidence: 90,
-            reasoning: '학회 수입 키워드 감지'
+            reasoning: i18n.t('si.reason_1')
         },
 
         // 사무용품
@@ -125,7 +125,7 @@ function applyClassificationRules(description, amount, transactionType) {
             debit: '504', // 사무용품비
             credit: '102', // 보통예금
             confidence: 90,
-            reasoning: '사무용품 키워드 감지'
+            reasoning: i18n.t('si.reason_2')
         },
 
         // 임차료/장소비
@@ -134,7 +134,7 @@ function applyClassificationRules(description, amount, transactionType) {
             debit: '503', // 임차료
             credit: '102', // 보통예금
             confidence: 88,
-            reasoning: '장소/임차료 키워드 감지'
+            reasoning: i18n.t('si.reason_3')
         },
 
         // 통신비
@@ -143,7 +143,7 @@ function applyClassificationRules(description, amount, transactionType) {
             debit: '505', // 통신비
             credit: '102', // 보통예금
             confidence: 85,
-            reasoning: '통신비 키워드 감지'
+            reasoning: i18n.t('si.reason_4')
         },
 
         // 식사/간식
@@ -152,7 +152,7 @@ function applyClassificationRules(description, amount, transactionType) {
             debit: '502', // 급여 (복리후생비 대신)
             credit: '102', // 보통예금
             confidence: 80,
-            reasoning: '식사/간식 키워드 감지'
+            reasoning: i18n.t('si.reason_5')
         },
 
         // 교통비
@@ -161,7 +161,7 @@ function applyClassificationRules(description, amount, transactionType) {
             debit: '502', // 급여 (교통비 대신)
             credit: '102', // 보통예금
             confidence: 85,
-            reasoning: '교통비 키워드 감지'
+            reasoning: i18n.t('si.reason_6')
         },
 
         // 현금 관련
@@ -170,7 +170,7 @@ function applyClassificationRules(description, amount, transactionType) {
             debit: '101', // 현금
             credit: '102', // 보통예금
             confidence: 95,
-            reasoning: '현금 거래 키워드 감지'
+            reasoning: i18n.t('si.reason_7')
         }
     ];
 
@@ -180,7 +180,7 @@ function applyClassificationRules(description, amount, transactionType) {
             debitAccount: '102', // 보통예금
             creditAccount: '401', // 매출
             confidence: 75,
-            reasoning: '수입 거래로 선택됨'
+            reasoning: i18n.t('si.reason_8')
         };
     }
 
@@ -189,7 +189,7 @@ function applyClassificationRules(description, amount, transactionType) {
             debitAccount: '101', // 현금
             creditAccount: '102', // 보통예금
             confidence: 80,
-            reasoning: '이체/자산 이동으로 선택됨'
+            reasoning: i18n.t('si.reason_9')
         };
     }
 
@@ -210,7 +210,7 @@ function applyClassificationRules(description, amount, transactionType) {
         debitAccount: '504', // 사무용품비
         creditAccount: '102', // 보통예금
         confidence: 60,
-        reasoning: '기본 지출 분류 (수동 확인 권장)'
+        reasoning: i18n.t('si.reason_10')
     };
 }
 
@@ -957,10 +957,10 @@ function populateColumnSelectors(headers) {
         const withdrawalCol = document.getElementById('withdrawalColumn').value;
         const depositCol = document.getElementById('depositColumn').value;
 
-        if (dateCol) mappingResults.push(`📅 날짜: ${parseInt(dateCol) + 1}열`);
-        if (descCol) mappingResults.push(`📝 내용: ${parseInt(descCol) + 1}열`);
-        if (withdrawalCol) mappingResults.push(`💸 지급: ${parseInt(withdrawalCol) + 1}열`);
-        if (depositCol) mappingResults.push(`💰 입금: ${parseInt(depositCol) + 1}열`);
+        if (dateCol) mappingResults.push(`📅 ${i18n.t('si.map_dateCol')}: ${i18n.t('si.col_label').replace('{n}', String(parseInt(dateCol) + 1))}`);
+        if (descCol) mappingResults.push(`📝 ${i18n.t('si.map_descCol')}: ${i18n.t('si.col_label').replace('{n}', String(parseInt(descCol) + 1))}`);
+        if (withdrawalCol) mappingResults.push(`💸 ${i18n.t('si.map_withdrawalCol')}: ${i18n.t('si.col_label').replace('{n}', String(parseInt(withdrawalCol) + 1))}`);
+        if (depositCol) mappingResults.push(`💰 ${i18n.t('si.map_depositCol')}: ${i18n.t('si.col_label').replace('{n}', String(parseInt(depositCol) + 1))}`);
 
         if (mappingResults.length >= 2) {
             showNeoBubble(i18n.t('si.auto_mapped').replace('{result}', mappingResults.join(' | ')), 5000);
