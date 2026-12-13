@@ -87,9 +87,9 @@ function showLedger() {
 
     accountEntries.forEach(entry => {
         if (account.type === 'asset' || account.type === 'expense') {
-            balance += entry.debit - entry.credit;
+            balance = addMoney(balance, subtractMoney(entry.debit, entry.credit));
         } else {
-            balance += entry.credit - entry.debit;
+            balance = addMoney(balance, subtractMoney(entry.credit, entry.debit));
         }
 
         html += `
