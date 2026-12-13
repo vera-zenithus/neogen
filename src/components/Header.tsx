@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { Menu, X, Globe } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
 import { useLang } from '../context/LangContext'
 import translations from '../i18n/translations'
-import { NeoGenIcon, NeoGenWordmark } from './NeoGenLogo'
+import { NeoGenWordmark } from './NeoGenLogo'
 
 const Header: React.FC = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
@@ -28,27 +28,25 @@ const Header: React.FC = () => {
 
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-        isScrolled
-          ? 'bg-navy-900/95 backdrop-blur-xl shadow-lg shadow-black/20 border-b border-white/5'
-          : 'bg-transparent'
+      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 bg-white ${
+        isScrolled ? 'shadow-sh1 border-b border-border-base' : 'border-b border-border-base'
       }`}
     >
       <nav className="section-container">
-        <div className="flex items-center justify-between h-16">
+        <div className="flex items-center justify-between h-14">
           {/* Logo */}
           <div className="flex items-center">
-            <NeoGenWordmark className="text-xl" />
+            <NeoGenWordmark className="text-lg" />
           </div>
 
           {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center space-x-8">
+          <div className="hidden md:flex items-center gap-6">
             {navItems.map((item) =>
               item.internal ? (
                 <Link
                   key={item.name}
                   to={item.href}
-                  className="text-sm font-medium text-slate-400 hover:text-white transition-colors duration-200"
+                  className="text-sm font-medium text-t3 hover:text-t1 transition-colors duration-200"
                 >
                   {item.name}
                 </Link>
@@ -56,7 +54,7 @@ const Header: React.FC = () => {
                 <a
                   key={item.name}
                   href={item.href}
-                  className="text-sm font-medium text-slate-400 hover:text-white transition-colors duration-200"
+                  className="text-sm font-medium text-t3 hover:text-t1 transition-colors duration-200"
                 >
                   {item.name}
                 </a>
@@ -64,17 +62,32 @@ const Header: React.FC = () => {
             )}
 
             {/* Language Toggle */}
-            <button
-              onClick={toggleLang}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border border-white/10 text-slate-400 hover:text-white hover:border-white/30 transition-all duration-200"
-            >
-              <Globe className="w-3.5 h-3.5" />
-              {lang === 'ko' ? 'EN' : 'KO'}
-            </button>
+            <div className="flex gap-0.5 bg-canvas border border-border-base rounded-md p-0.5">
+              <button
+                onClick={() => lang !== 'ko' && toggleLang()}
+                className={`text-xs font-semibold px-2.5 py-1 rounded transition-all duration-150 ${
+                  lang === 'ko'
+                    ? 'bg-white text-accent shadow-sh1'
+                    : 'text-t3 hover:text-t2'
+                }`}
+              >
+                KO
+              </button>
+              <button
+                onClick={() => lang !== 'en' && toggleLang()}
+                className={`text-xs font-semibold px-2.5 py-1 rounded transition-all duration-150 ${
+                  lang === 'en'
+                    ? 'bg-white text-accent shadow-sh1'
+                    : 'text-t3 hover:text-t2'
+                }`}
+              >
+                EN
+              </button>
+            </div>
 
             <a
               href="/app/"
-              className="btn-primary text-sm"
+              className="btn-primary text-sm py-2 px-4"
             >
               {t.startFree}
             </a>
@@ -82,31 +95,43 @@ const Header: React.FC = () => {
 
           {/* Mobile menu button */}
           <div className="md:hidden flex items-center gap-2">
-            <button
-              onClick={toggleLang}
-              className="text-xs font-semibold px-2.5 py-1 rounded-full border border-white/10 text-slate-400"
-            >
-              {lang === 'ko' ? 'EN' : 'KO'}
-            </button>
+            <div className="flex gap-0.5 bg-canvas border border-border-base rounded-md p-0.5">
+              <button
+                onClick={() => lang !== 'ko' && toggleLang()}
+                className={`text-xs font-semibold px-2 py-1 rounded ${
+                  lang === 'ko' ? 'bg-white text-accent shadow-sh1' : 'text-t3'
+                }`}
+              >
+                KO
+              </button>
+              <button
+                onClick={() => lang !== 'en' && toggleLang()}
+                className={`text-xs font-semibold px-2 py-1 rounded ${
+                  lang === 'en' ? 'bg-white text-accent shadow-sh1' : 'text-t3'
+                }`}
+              >
+                EN
+              </button>
+            </div>
             <button
               onClick={() => setIsMenuOpen(!isMenuOpen)}
-              className="p-2 rounded-lg text-slate-300 hover:text-white transition-colors"
+              className="p-2 rounded-lg text-t3 hover:text-t1 transition-colors"
             >
-              {isMenuOpen ? <X size={22} /> : <Menu size={22} />}
+              {isMenuOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
           </div>
         </div>
 
         {/* Mobile Navigation */}
         {isMenuOpen && (
-          <div className="md:hidden bg-navy-800/95 backdrop-blur-xl rounded-2xl mt-2 shadow-xl border border-white/10 overflow-hidden">
-            <div className="px-6 py-4 space-y-1">
+          <div className="md:hidden bg-white rounded-xl mt-2 shadow-sh2 border border-border-base overflow-hidden">
+            <div className="px-5 py-3 space-y-1">
               {navItems.map((item) =>
                 item.internal ? (
                   <Link
                     key={item.name}
                     to={item.href}
-                    className="block py-3 text-slate-400 hover:text-white font-medium border-b border-white/5 last:border-0 transition-colors"
+                    className="block py-2.5 text-sm text-t2 hover:text-t1 font-medium border-b border-border-base last:border-0 transition-colors"
                     onClick={() => setIsMenuOpen(false)}
                   >
                     {item.name}
@@ -115,7 +140,7 @@ const Header: React.FC = () => {
                   <a
                     key={item.name}
                     href={item.href}
-                    className="block py-3 text-slate-400 hover:text-white font-medium border-b border-white/5 last:border-0 transition-colors"
+                    className="block py-2.5 text-sm text-t2 hover:text-t1 font-medium border-b border-border-base last:border-0 transition-colors"
                     onClick={() => setIsMenuOpen(false)}
                   >
                     {item.name}
@@ -124,7 +149,7 @@ const Header: React.FC = () => {
               )}
               <a
                 href="/app/"
-                className="block w-full text-center py-3 mt-2 bg-cyan-500 hover:bg-cyan-400 text-white rounded-xl font-semibold transition-colors"
+                className="block w-full text-center py-2.5 mt-2 bg-accent hover:bg-accent-hover text-white rounded-lg font-bold text-sm transition-colors"
                 onClick={() => setIsMenuOpen(false)}
               >
                 {t.startFree}

@@ -1,193 +1,149 @@
 import React from 'react'
 import { motion } from 'framer-motion'
-import { ArrowRight, Play, Zap } from 'lucide-react'
+import { ArrowRight, Play } from 'lucide-react'
 import { useLang } from '../context/LangContext'
 import translations from '../i18n/translations'
+
+const DashboardPreview: React.FC<{ lang: 'ko' | 'en' }> = ({ lang }) => {
+  const isKo = lang === 'ko'
+  const months = isKo
+    ? ['7월', '8월', '9월', '10월', '11월', '12월']
+    : ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+  return (
+    <div className="rounded-2xl overflow-hidden shadow-device" style={{ background: '#0D1F26' }}>
+      {/* Browser chrome bar */}
+      <div className="flex items-center gap-3 px-4 h-9" style={{ background: '#0A1A20' }}>
+        <div className="flex gap-1.5">
+          <div className="w-2.5 h-2.5 rounded-full bg-[#FF5F57]" />
+          <div className="w-2.5 h-2.5 rounded-full bg-[#FEBC2E]" />
+          <div className="w-2.5 h-2.5 rounded-full bg-[#28C840]" />
+        </div>
+        <div className="flex-1 bg-white/[0.08] rounded h-5 flex items-center px-2">
+          <span className="text-[10px] text-white/40 font-mono">neogenworld.com/app</span>
+        </div>
+      </div>
+
+      {/* Dashboard content */}
+      <div className="px-3 py-2.5">
+        {/* Net Assets label */}
+        <div className="text-[9px] font-semibold uppercase tracking-widest text-white/40 mb-1">
+          {isKo ? '순자산 (Net Assets)' : 'NET ASSETS'}
+        </div>
+        {/* Net Assets value */}
+        <div className="text-xl font-bold text-white mb-2 font-mono tabular-nums">
+          ₩ 42,580,000
+        </div>
+
+        {/* 3-col KPI grid */}
+        <div className="grid grid-cols-3 gap-2 border-t border-white/[0.08] pt-2 mb-2">
+          <div>
+            <div className="text-[9px] text-white/40 mb-0.5">{isKo ? '총자산' : 'ASSETS'}</div>
+            <div className="text-[13px] font-bold text-white font-mono">58,200,000</div>
+          </div>
+          <div>
+            <div className="text-[9px] text-white/40 mb-0.5">{isKo ? '총부채' : 'LIABILITIES'}</div>
+            <div className="text-[13px] font-bold text-[#F87171] font-mono">15,620,000</div>
+          </div>
+          <div>
+            <div className="text-[9px] text-white/40 mb-0.5">{isKo ? '당기순이익' : 'NET INCOME'}</div>
+            <div className="text-[13px] font-bold text-[#34D399] font-mono">+3,420,000</div>
+          </div>
+        </div>
+
+        {/* Bar chart */}
+        <svg viewBox="0 0 348 134" xmlns="http://www.w3.org/2000/svg" width="100%" style={{ display: 'block' }}>
+          {/* Gridlines */}
+          <line x1="46" y1="112" x2="344" y2="112" stroke="#F3F4F6" strokeWidth="1"/>
+          <text x="43" y="115" textAnchor="end" fontSize="9" fill="#9CA3AF" fontFamily="Inter,sans-serif">0</text>
+          <line x1="46" y1="79" x2="344" y2="79" stroke="#F3F4F6" strokeWidth="1"/>
+          <text x="43" y="82" textAnchor="end" fontSize="9" fill="#9CA3AF" fontFamily="Inter,sans-serif">50</text>
+          <line x1="46" y1="46" x2="344" y2="46" stroke="#F3F4F6" strokeWidth="1"/>
+          <text x="43" y="49" textAnchor="end" fontSize="9" fill="#9CA3AF" fontFamily="Inter,sans-serif">100</text>
+          <line x1="46" y1="12" x2="344" y2="12" stroke="#F3F4F6" strokeWidth="1"/>
+          <text x="43" y="15" textAnchor="end" fontSize="9" fill="#9CA3AF" fontFamily="Inter,sans-serif">150</text>
+          <text x="50" y="10" fontSize="8" fill="#9CA3AF" fontFamily="Inter,sans-serif">{isKo ? '(만원)' : '(₩K)'}</text>
+          {/* Bars - income (cyan) + expense (red) pairs */}
+          {[
+            [50, 57, 55, 66, 77, 35],
+            [98, 51, 61, 114, 82, 30],
+            [146, 39, 73, 162, 59, 53],
+            [194, 26, 86, 210, 88, 24],
+            [242, 50, 62, 258, 66, 46],
+            [290, 26, 86, 306, 96, 16],
+          ].map(([ix, iy, ih, ex, ey, eh], i) => (
+            <g key={i}>
+              <rect x={ix} y={iy} width="14" height={ih} rx="2" fill="#0E7490" opacity=".9"/>
+              <rect x={ex} y={ey} width="14" height={eh} rx="2" fill="#F87171" opacity=".85"/>
+              <text x={ix + 15} y="124" textAnchor="middle" fontSize="9" fill="#9CA3AF" fontFamily="Inter,sans-serif">{months[i]}</text>
+            </g>
+          ))}
+        </svg>
+      </div>
+    </div>
+  )
+}
 
 const Hero: React.FC = () => {
   const { lang } = useLang()
   const t = translations[lang].hero
-
-  const stats = [
-    { label: lang === 'ko' ? '앱·웹 실시간 동기화' : 'App & web sync', value: 'iOS + Web' },
-    { label: lang === 'ko' ? '자동 분개 추천' : 'Auto journal entries', value: 'AI' },
-    { label: lang === 'ko' ? 'AI 채팅 30회/일' : 'AI chat · 30/day', value: lang === 'ko' ? '무료' : 'Free' },
-  ]
+  const isKo = lang === 'ko'
 
   return (
-    <section className="relative min-h-screen flex items-center justify-center overflow-hidden pt-16">
-      {/* Animated background */}
-      <div className="absolute inset-0 bg-navy-900">
-        {/* Grid pattern */}
-        <div
-          className="absolute inset-0 opacity-[0.03]"
-          style={{
-            backgroundImage: `linear-gradient(rgba(6,182,212,1) 1px, transparent 1px), linear-gradient(90deg, rgba(6,182,212,1) 1px, transparent 1px)`,
-            backgroundSize: '60px 60px',
-          }}
-        />
-        {/* Radial glow top */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[500px] bg-gradient-radial from-cyan-500/20 via-cyan-500/5 to-transparent rounded-full blur-3xl" />
-        {/* Orb left */}
-        <motion.div
-          animate={{ y: [0, -20, 0], opacity: [0.3, 0.6, 0.3] }}
-          transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
-          className="absolute top-1/4 left-1/4 w-64 h-64 bg-cyan-500/10 rounded-full blur-3xl"
-        />
-        {/* Orb right */}
-        <motion.div
-          animate={{ y: [0, 20, 0], opacity: [0.2, 0.5, 0.2] }}
-          transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut', delay: 2 }}
-          className="absolute bottom-1/3 right-1/4 w-80 h-80 bg-teal-500/10 rounded-full blur-3xl"
-        />
-      </div>
-
-      <div className="relative section-container py-20 lg:py-32">
-        <div className="text-center max-w-4xl mx-auto">
-          {/* Badge */}
+    <section className="bg-canvas pt-14">
+      <div className="section-container py-14 lg:py-20">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
+          {/* Left: copy */}
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-sm font-medium mb-6"
           >
-            <Zap className="w-3.5 h-3.5" />
-            {t.badge}
+            {/* Eyebrow */}
+            <div className="text-[11px] font-bold tracking-[0.12em] uppercase text-accent mb-2.5">
+              Intelligent Accounting, Effortlessly.
+            </div>
+
+            {/* Headline */}
+            <h1 className="text-[38px] sm:text-[42px] font-extrabold leading-[1.2] text-t1 tracking-tight mb-4">
+              {t.title1}
+              <br />
+              {t.title2}
+            </h1>
+
+            {/* Description */}
+            <p className="text-[15px] text-t2 leading-relaxed mb-6 max-w-md">
+              {t.description}
+            </p>
+
+            {/* CTAs */}
+            <div className="flex flex-wrap items-center gap-3 mb-5">
+              <a href="/app/" className="btn-primary text-sm py-2.5 px-5 group">
+                {t.cta1}
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+              </a>
+              <a href="#features" className="btn-secondary text-sm py-2.5 px-5 group">
+                <Play className="w-3.5 h-3.5" />
+                {t.cta2}
+              </a>
+            </div>
+
+            {/* Maker line */}
+            <p className="text-[11px] text-t4">
+              by ZenithUs Labs ·{' '}
+              <span className="text-accent">neogenworld.com</span>
+            </p>
           </motion.div>
 
-          {/* Slogan */}
-          <motion.p
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.05 }}
-            className="text-xs tracking-[0.25em] uppercase text-slate-500 mb-4 font-medium"
-          >
-            Intelligent Accounting, Effortlessly.
-          </motion.p>
-
-          {/* Headline */}
-          <motion.h1
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.1 }}
-            className="text-5xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight mb-6 leading-tight"
-          >
-            <span className="text-white">{t.title1}</span>
-            <br />
-            <span className="gradient-text">{t.title2}</span>
-          </motion.h1>
-
-          {/* Description */}
-          <motion.p
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.2 }}
-            className="text-lg sm:text-xl text-slate-400 max-w-2xl mx-auto mb-10 leading-relaxed"
-          >
-            {t.description}
-          </motion.p>
-
-          {/* CTAs */}
+          {/* Right: device preview */}
           <motion.div
-            initial={{ opacity: 0, y: 30 }}
+            initial={{ opacity: 0, y: 32 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.3 }}
-            className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-16"
+            transition={{ duration: 0.6, delay: 0.15 }}
           >
-            <a
-              href="/app/"
-              className="btn-primary text-base px-8 py-4 group"
-            >
-              {t.cta1}
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-            </a>
-            <a
-              href="#features"
-              className="btn-secondary text-base px-8 py-4 group"
-            >
-              <Play className="w-4 h-4" />
-              {t.cta2}
-            </a>
-          </motion.div>
-
-          {/* Stats */}
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.4 }}
-            className="flex items-center justify-center gap-12"
-          >
-            {stats.map((stat, i) => (
-              <div key={i} className="text-center">
-                <div className="text-2xl font-bold text-white">{stat.value}</div>
-                <div className="text-sm text-slate-500 mt-0.5">{stat.label}</div>
-              </div>
-            ))}
+            <DashboardPreview lang={isKo ? 'ko' : 'en'} />
           </motion.div>
         </div>
-
-        {/* Floating dashboard preview */}
-        <motion.div
-          initial={{ opacity: 0, y: 60 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.5 }}
-          className="mt-20 max-w-4xl mx-auto"
-        >
-          <div className="glass-card p-6 shadow-2xl shadow-black/50 animate-glow">
-            {/* Mock dashboard header */}
-            <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center gap-3">
-                <div className="w-3 h-3 rounded-full bg-red-400/70" />
-                <div className="w-3 h-3 rounded-full bg-yellow-400/70" />
-                <div className="w-3 h-3 rounded-full bg-green-400/70" />
-              </div>
-              <div className="text-xs text-slate-500 font-mono">NeoGen Dashboard</div>
-              <div className="flex items-center gap-2 text-xs text-cyan-400">
-                <div className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                {lang === 'ko' ? '실시간' : 'Live'}
-              </div>
-            </div>
-
-            {/* KPI cards — primary + 3 sub */}
-            <div className="mb-5">
-              <div className="bg-white/5 rounded-xl p-4 border border-cyan-500/20 mb-3">
-                <div className="text-xs text-slate-500 mb-1">{lang === 'ko' ? '순자산 (Net Assets)' : 'Net Assets'}</div>
-                <div className="text-2xl font-bold text-white">₩ 42,580,000</div>
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                {[
-                  { label: lang === 'ko' ? '총자산' : 'Total Assets', value: '58,200,000' },
-                  { label: lang === 'ko' ? '총부채' : 'Total Liabilities', value: '15,620,000' },
-                  { label: lang === 'ko' ? '당기순이익' : 'Net Income', value: '+3,420,000', accent: true },
-                ].map((item, i) => (
-                  <div key={i} className="bg-white/5 rounded-xl p-3 border border-white/5">
-                    <div className="text-xs text-slate-500 mb-1">{item.label}</div>
-                    <div className={`text-sm font-bold ${item.accent ? 'text-teal-400' : 'text-white'}`}>₩{item.value}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Monthly bar chart */}
-            <div>
-              <div className="text-xs text-slate-500 mb-2 font-medium">{lang === 'ko' ? '월별 수입·지출 (만원)' : 'Monthly Income/Expense (₩K)'}</div>
-              <div className="flex items-end gap-2 h-16">
-                {(lang === 'ko'
-                  ? [['7월',55],['8월',72],['9월',68],['10월',85],['11월',78],['12월',100]]
-                  : [['Jul',55],['Aug',72],['Sep',68],['Oct',85],['Nov',78],['Dec',100]]
-                ).map(([label, h], i) => (
-                  <div key={i} className="flex-1 flex flex-col items-center gap-1">
-                    <div
-                      className="w-full rounded-sm bg-cyan-500/40 hover:bg-cyan-500/60 transition-colors"
-                      style={{ height: `${(h as number) / 100 * 100}%` }}
-                    />
-                    <div className="text-[10px] text-slate-600">{label}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </motion.div>
       </div>
     </section>
   )

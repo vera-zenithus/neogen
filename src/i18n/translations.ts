@@ -17,38 +17,38 @@ const translations = {
         },
         features: {
             label: '핵심 기능',
-            title: '복식부기의 새로운 기준',
-            description: '강력한 AI와 직관적인 UX로 회계 업무를 혁신합니다.',
+            title: '왜 NeoGen인가요?',
+            description: '회계 전문 지식 없이도 정확한 재무관리를 할 수 있습니다.',
             items: [
                 {
-                    icon: 'BookOpen',
-                    title: '복식부기 엔진',
-                    description: 'IFRS/GAAP가 기반으로 하는 복식부기 원칙에 따른 장부 시스템. 자동 분개와 차변·대변 검증으로 정확성을 높입니다.',
-                },
-                {
                     icon: 'Brain',
-                    title: 'AI 분석 — Neo',
-                    description: 'AI 어시스턴트 Neo가 재무 데이터를 분석하고 이상 징후를 탐지합니다. 맞춤형 인사이트로 더 나은 의사결정을 지원합니다.',
-                },
-                {
-                    icon: 'Globe',
-                    title: '다통화 지원',
-                    description: '여러 통화로 거래를 기록하고 외화 거래를 손쉽게 관리합니다.',
-                },
-                {
-                    icon: 'FileDown',
-                    title: 'PDF/Excel 내보내기',
-                    description: '재무제표, 손익계산서, 대차대조표를 PDF 및 Excel로 즉시 출력. 감사 및 보고를 위한 전문적인 문서를 생성합니다.',
-                },
-                {
-                    icon: 'Cloud',
-                    title: '클라우드 동기화',
-                    description: '모든 기기에서 실시간으로 데이터를 동기화. 팀 협업과 원격 근무를 위한 완벽한 클라우드 환경을 제공합니다.',
+                    title: 'AI 스마트 입력',
+                    description: '거래 내용을 입력하면 AI가 계정과목을 자동 추천하고 분개를 작성합니다.',
                 },
                 {
                     icon: 'BarChart3',
-                    title: '연말공시 보고서',
-                    description: '비영리·공공 기관을 위한 연말 재무 공시 보고서를 자동 생성합니다. 연간 수입·지출 내역을 한눈에 정리해 투명한 재무 공개를 지원합니다.',
+                    title: '실시간 재무 현황',
+                    description: '순자산, 당기순이익을 대시보드에서 한눈에 확인합니다.',
+                },
+                {
+                    icon: 'FileDown',
+                    title: '자동 재무제표',
+                    description: '분개 기반으로 재무상태표, 손익계산서를 자동 생성합니다.',
+                },
+                {
+                    icon: 'BookOpen',
+                    title: '회계 배우기',
+                    description: '실무 중심의 회계 개념을 단계별로 학습할 수 있습니다.',
+                },
+                {
+                    icon: 'Upload',
+                    title: 'Excel · CSV 가져오기',
+                    description: '기존 데이터를 손쉽게 가져오고 내보낼 수 있습니다. (Pro)',
+                },
+                {
+                    icon: 'Bot',
+                    title: 'Neo AI 어시스턴트',
+                    description: '회계 질문, 계정 검색, 분개 도움 — AI가 24시간 지원합니다.',
                 },
             ],
         },
@@ -150,38 +150,38 @@ const translations = {
         },
         features: {
             label: 'Features',
-            title: 'The New Standard in Bookkeeping',
-            description: 'Revolutionize your accounting with powerful AI and an intuitive interface.',
+            title: 'Why NeoGen?',
+            description: 'Accurate financial management without accounting expertise.',
             items: [
                 {
-                    icon: 'BookOpen',
-                    title: 'Double-Entry Engine',
-                    description: 'A ledger built on the double-entry principles underlying IFRS/GAAP. Automatic journal entries and debit/credit checks improve accuracy.',
-                },
-                {
                     icon: 'Brain',
-                    title: 'AI Analysis — Neo',
-                    description: 'AI assistant Neo analyzes your financial data and detects anomalies. Tailored insights for better decision-making.',
-                },
-                {
-                    icon: 'Globe',
-                    title: 'Multi-Currency',
-                    description: 'Record transactions in multiple currencies and manage foreign-currency bookkeeping with ease.',
-                },
-                {
-                    icon: 'FileDown',
-                    title: 'PDF/Excel Export',
-                    description: 'Instantly export financial statements, income statements, and balance sheets to PDF and Excel. Generate professional audit-ready documents.',
-                },
-                {
-                    icon: 'Cloud',
-                    title: 'Cloud Sync',
-                    description: 'Real-time data sync across all devices. A perfect cloud environment for team collaboration and remote work.',
+                    title: 'AI Smart Entry',
+                    description: 'Describe a transaction and AI automatically suggests accounts and creates journal entries.',
                 },
                 {
                     icon: 'BarChart3',
-                    title: 'Annual Disclosure Report',
-                    description: 'Auto-generate year-end financial disclosure reports for nonprofits and public organizations. Summarize annual income and expenses for transparent financial reporting.',
+                    title: 'Real-time Financial View',
+                    description: 'Monitor net assets and net income at a glance on your dashboard.',
+                },
+                {
+                    icon: 'FileDown',
+                    title: 'Auto Financial Statements',
+                    description: 'Automatically generate balance sheets and income statements from journal entries.',
+                },
+                {
+                    icon: 'BookOpen',
+                    title: 'Learn Accounting',
+                    description: 'Learn accounting concepts step by step, centered on real-world practice.',
+                },
+                {
+                    icon: 'Upload',
+                    title: 'Excel · CSV Import',
+                    description: 'Easily import and export existing data. (Pro)',
+                },
+                {
+                    icon: 'Bot',
+                    title: 'Neo AI Assistant',
+                    description: 'Accounting questions, account search, journal help — AI support 24/7.',
                 },
             ],
         },
