@@ -390,8 +390,8 @@ function canAddJournalEntry(dateStr, silent = false) {
 function requirePremium(featureName) {
     if (!isPremium()) {
         const proMsg = (typeof i18n !== 'undefined' && i18n.currentLanguage === 'en')
-            ? `⚡ "${featureName}" is a Pro feature!<br>Upgrade to use Neo AI without limits!`
-            : `⚡ "${featureName}"은 Pro 플랜 기능이에요!<br>업그레이드하면 네오 AI를 제한 없이 사용할 수 있어요!`;
+            ? `⚡ "${featureName}" is a Pro feature!<br>Upgrade to unlock this feature.`
+            : `⚡ "${featureName}"은 Pro 플랜 기능이에요!<br>업그레이드하면 이 기능을 이용할 수 있어요!`;
         showNeoBubble(proMsg, 4000);
         showUpgradeModal();
         return false;

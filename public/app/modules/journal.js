@@ -340,22 +340,22 @@ function editJournalEntry(index) {
             <div style="display: grid; grid-template-columns: 1fr auto 1fr auto auto; gap: 10px; align-items: center; margin-bottom: 10px; padding: 15px; border: 1px solid #e9ecef; border-radius: 6px; background: #f8f9fa;">
                 <div>
                     <label style="display: block; font-weight: 500; margin-bottom: 5px;">
-                        ${line.debit ? '차변 계정' : '대변 계정'}
+                        ${i18n.t(line.debit ? 'journal.debit_account' : 'journal.credit_account')}
                     </label>
                     <select class="edit-account" data-line-index="${lineIndex}" required style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
-                        <option value="">계정 선택</option>
+                        <option value="">${i18n.t('journal.select_account')}</option>
                     </select>
                 </div>
                 <div style="text-align: center; padding: 0 10px; font-size: 1.2em;">
                     ${line.debit ? '→' : '←'}
                 </div>
                 <div>
-                    <label style="display: block; font-weight: 500; margin-bottom: 5px;">금액</label>
+                    <label style="display: block; font-weight: 500; margin-bottom: 5px;">${i18n.t('journal.amount')}</label>
                     <input type="number" class="edit-amount" data-line-index="${lineIndex}" value="${line.amount}" min="0" step="1" required style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
                 </div>
                 <div style="text-align: center;">
                     <span style="padding: 5px 10px; background: ${line.debit ? '#28a745' : '#dc3545'}; color: white; border-radius: 4px; font-size: 0.85em;">
-                        ${line.debit ? '차변' : '대변'}
+                        ${i18n.t(line.debit ? 'export.debit' : 'export.credit')}
                     </span>
                 </div>
                 <div style="text-align: center;">
@@ -548,21 +548,7 @@ function batchApplyToLedger() {
             // 6. 완료 메시지
             hideBatchApplyProgress();
 
-            const resultMessage = `🎉 전체 시스템 일괄적용 완료!
-
-📊 처리 결과:
-• ✅ 성공: ${processedEntries}개 분개 적용
-• ❌ 실패: ${errorCount}개 분개
-• 💼 처리된 계정: ${accounts.length}개
-
-🔄 업데이트된 영역:
-• 📈 대시보드 - 최신 재무 현황 반영
-• 💼 계정관리 - 모든 계정 잔액 업데이트
-• 🏦 총계정원장 - 거래 내역 완전 적용
-• 📊 재무제표 - 대차대조표, 손익계산서 갱신
-• 🌐 연말공시 - 데이터 동기화 완료
-
-✨ 모든 페이지가 완전히 동기화되었습니다! 🎉`;
+            const resultMessage = i18n.t('journal.batch_result').replace('{ok}', String(processedEntries)).replace('{errors}', String(errorCount)).replace('{accounts}', String(accounts.length));
 
             alert(resultMessage);
 
@@ -585,14 +571,12 @@ function showBatchApplyProgress() {
         <div id="batchApplyModal" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 10000; display: flex; align-items: center; justify-content: center;">
             <div style="background: white; padding: 40px; border-radius: 12px; text-align: center; box-shadow: 0 4px 20px rgba(0,0,0,0.3); max-width: 400px;">
                 <div style="font-size: 48px; margin-bottom: 20px;">📊</div>
-                <h3 style="color: #1e293b; margin-bottom: 15px;">전체 시스템 적용 중...</h3>
+                <h3 style="color: #1e293b; margin-bottom: 15px;">${i18n.t('journal.batch_progress')}</h3>
                 <div style="width: 100%; height: 8px; background: #e2e8f0; border-radius: 4px; margin-bottom: 15px; overflow: hidden;">
                     <div style="width: 100%; height: 100%; background: linear-gradient(90deg, #3b82f6, #10b981, #8b5cf6); animation: progress-bar 3s ease-in-out infinite;"></div>
                 </div>
                 <p style="color: #64748b; margin: 0; text-align: left;">
-                    🔄 대시보드, 계정관리, 총계정원장,<br>
-                    📊 재무제표, 연말공시 모든 영역을<br>
-                    ✨ 완전히 동기화하고 있습니다...
+                    ${i18n.t('journal.batch_sync')}
                 </p>
             </div>
         </div>

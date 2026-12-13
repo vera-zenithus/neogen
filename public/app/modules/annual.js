@@ -844,7 +844,7 @@ function downloadAnnualHTML() {
 
     const orgName = document.getElementById('organizationName').value.trim();
     const reportYear = document.getElementById('reportYear').value;
-    const filename = `${orgName}_${reportYear}년_재무공시.html`;
+    const filename = `${orgName}_${reportYear}${i18n.currentLanguage === 'en' ? '_financial_disclosure' : '년_재무공시'}.html`;
 
     const blob = new Blob([window.generatedAnnualHTML], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);

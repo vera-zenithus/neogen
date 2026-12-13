@@ -44,6 +44,10 @@ class NeoGenI18n {
     loadTranslations() {
         this.translations = {
             ko: {
+                'journal.select_account': "계정 선택",
+                'journal.batch_progress': "전체 시스템 적용 중...",
+                'journal.batch_sync': "🔄 대시보드, 계정관리, 총계정원장,<br>📊 재무제표, 연말공시 모든 영역을<br>✨ 완전히 동기화하고 있습니다...",
+                'journal.batch_result': "🎉 전체 시스템 일괄적용 완료!\n\n📊 처리 결과:\n• ✅ 성공: {ok}개 분개 적용\n• ❌ 실패: {errors}개 분개\n• 💼 처리된 계정: {accounts}개\n\n🔄 대시보드, 계정관리, 총계정원장, 재무제표 및 연말공시 업데이트 완료.",
                 'si.success_0': "분석 완료! 🎉 추천 분개를 확인해보세요!",
                 'si.success_1': "완벽해요! AI가 똑똑하게 분류했어요! ✨",
                 'si.success_2': "잘하고 있어요! 회계 실력이 늘고 있어요! 💪",
@@ -710,6 +714,10 @@ class NeoGenI18n {
             },
 
             en: {
+                'journal.select_account': "Select account",
+                'journal.batch_progress': "Applying entries across the system...",
+                'journal.batch_sync': "🔄 Synchronizing the dashboard, accounts, ledger,<br>📊 financial statements and annual disclosure...",
+                'journal.batch_result': "🎉 Batch apply complete!\n\n📊 Results:\n• ✅ Successful: {ok} journal entries\n• ❌ Failed: {errors} entries\n• 💼 Accounts processed: {accounts}\n\n🔄 Dashboard, accounts, ledger, financial statements and annual disclosure updated.",
                 'si.success_0': "Analysis complete! 🎉 Review the suggested journal entry.",
                 'si.success_1': "Great! AI has classified the transaction. ✨",
                 'si.success_2': "Well done! Your accounting skills are growing. 💪",
