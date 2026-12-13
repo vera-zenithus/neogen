@@ -1,5 +1,4 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { Script, runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
 

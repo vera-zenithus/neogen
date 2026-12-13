@@ -290,84 +290,89 @@ function generateMonthlyStatus() {
 }
 
 // PDF 내보내기 기능
+// Canvas renders Unicode through the browser's local font fallback. No financial
+// data leaves the device. PDF pages are rasterized rather than searchable text.
 async function exportToPDF() {
     if (!requirePremium(i18n.t('feature.pdf_export'))) return;
     try {
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF('p', 'mm', 'a4');
-
-        // 한글 폰트 설정 (기본 폰트 사용)
-        doc.setFont('helvetica');
-
-        // 제목
-        doc.setFontSize(20);
-        doc.text(i18n.t('export.title'), 20, 30);
-
-        // 생성일자
-        doc.setFontSize(12);
-        const today = new Date().toLocaleDateString(i18n.currentLanguage === 'en' ? 'en-US' : 'ko-KR');
-        doc.text(`${i18n.t('export.date')}: ${today}`, 20, 45);
-
-        // 주요 재무 지표
-        doc.setFontSize(16);
-        doc.text(i18n.t('export.overview'), 20, 65);
-
+        if (document.fonts && document.fonts.ready) await document.fonts.ready;
+        const canvas = document.createElement('canvas');
+        canvas.width = 1240;
+        canvas.height = 1754;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas unavailable');
+        const margin = 100, bottom = 1654, right = 1140;
+        const family = '"Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", Arial, sans-serif';
+        let y = margin, pages = 0;
+        function resetPage() {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#111827';
+            y = margin;
+        }
+        function savePage() {
+            if (pages++) doc.addPage();
+            doc.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, 210, 297);
+            resetPage();
+        }
+        function write(text, size = 29, indent = 0, bold = false) {
+            const font = (bold ? 'bold ' : '') + size + 'px ' + family;
+            ctx.font = font;
+            const maxWidth = right - margin - indent;
+            const height = Math.ceil(size * 1.55);
+            for (const paragraph of String(text).split(/\r?\n/)) {
+                let line = '';
+                const lines = [];
+                for (const ch of Array.from(paragraph)) {
+                    if (line && ctx.measureText(line + ch).width > maxWidth) {
+                        lines.push(line); line = ch;
+                    } else line += ch;
+                }
+                lines.push(line);
+                for (const part of lines) {
+                    if (y + height > bottom) savePage();
+                    ctx.font = font;
+                    ctx.textBaseline = 'top';
+                    ctx.fillStyle = '#111827';
+                    ctx.fillText(part, margin + indent, y);
+                    y += height;
+                }
+            }
+        }
+        resetPage();
+        write(i18n.t('export.title'), 45, 0, true);
+        write(i18n.t('export.date') + ': ' + new Date().toLocaleDateString(i18n.currentLanguage === 'en' ? 'en-US' : 'ko-KR'));
+        y += 30;
+        write(i18n.t('export.overview'), 36, 0, true);
         const totalAssets = calculateTotalByType('asset');
         const totalLiabilities = calculateTotalByType('liability');
         const totalEquity = calculateTotalByType('equity');
-        const totalRevenue = calculateTotalByType('revenue');
-        const totalExpenses = calculateTotalByType('expense');
-        const netIncome = totalRevenue - totalExpenses;
-
-        doc.setFontSize(12);
-        let yPos = 80;
-        doc.text(`${i18n.t('dashboard.total_assets')}: ${formatCurrency(totalAssets)}`, 20, yPos);
-        yPos += 10;
-        doc.text(`${i18n.t('dashboard.total_liabilities')}: ${formatCurrency(totalLiabilities)}`, 20, yPos);
-        yPos += 10;
-        doc.text(`${i18n.t('dashboard.net_assets')}: ${formatCurrency(totalEquity + netIncome)}`, 20, yPos);
-        yPos += 10;
-        doc.text(`${i18n.t('dashboard.net_income')}: ${formatCurrency(netIncome)}`, 20, yPos);
-        yPos += 20;
-
-        // 분개 내역
-        if (journalEntries.length > 0) {
-            doc.setFontSize(16);
-            doc.text(i18n.t('export.recent'), 20, yPos);
-            yPos += 15;
-
-            doc.setFontSize(10);
-            const recentEntries = journalEntries.slice(-10); // 최근 10개 거래
-
-            recentEntries.forEach(entry => {
-                if (yPos > 250) { // 페이지 넘김
-                    doc.addPage();
-                    yPos = 30;
+        const netIncome = calculateTotalByType('revenue') - calculateTotalByType('expense');
+        for (const [key, amount] of [
+            ['dashboard.total_assets', totalAssets],
+            ['dashboard.total_liabilities', totalLiabilities],
+            ['dashboard.net_assets', totalEquity + netIncome],
+            ['dashboard.net_income', netIncome]
+        ]) write(i18n.t(key) + ': ' + formatCurrency(amount));
+        if (journalEntries.length) {
+            y += 30;
+            write(i18n.t('export.recent'), 36, 0, true);
+            for (const entry of journalEntries.slice(-10)) {
+                y += 12;
+                write(entry.date + ' - ' + entry.description, 28, 0, true);
+                for (const line of entry.entries) {
+                    write(i18n.t(line.debit ? 'export.debit' : 'export.credit') + ': ' +
+                        getAccountName(line.account) + ' ' + formatCurrency(line.amount), 26, 30);
                 }
-
-                doc.text(`${entry.date} - ${entry.description}`, 20, yPos);
-                yPos += 7;
-
-                entry.entries.forEach(line => {
-                    const accountName = getAccountName(line.account);
-                    const amount = formatCurrency(line.amount);
-                    if (line.debit) {
-                        doc.text(`  ${i18n.t('export.debit')}: ${accountName} ${amount}`, 25, yPos);
-                    } else {
-                        doc.text(`  ${i18n.t('export.credit')}: ${accountName} ${amount}`, 25, yPos);
-                    }
-                    yPos += 6;
-                });
-                yPos += 5;
-            });
+            }
         }
-
-        // PDF 다운로드
+        if (y > margin) savePage();
         doc.save('zenithus-accounting-report.pdf');
         alert(i18n.t('reports.pdf_ok'));
-
     } catch (error) {
-        console.error('PDF 생성 오류:', error);
+        console.error('PDF export failed:', error);
         alert(i18n.t('reports.pdf_error'));
     }
 }
