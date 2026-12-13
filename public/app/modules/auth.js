@@ -100,6 +100,10 @@ function updateSettingsInfo(user) {
 
 // ── 로그인 후 처리 ──────────────────────────────
 async function onUserLoggedIn(user) {
+    const epoch = selectLedgerOwner(user.uid);
+    window.userPlan = 'free';
+    window.userPlanExpiresAt = null;
+    updateAllPages();
     closeLoginModal();
 
     // 유저 정보 표시
@@ -115,10 +119,12 @@ async function onUserLoggedIn(user) {
     updateSettingsInfo(user);
 
     // Firestore에서 유저 플랜 확인
-    await checkUserPlan(user.uid);
+    await checkUserPlan(user.uid, epoch);
+    if (ledgerEpoch !== epoch || currentUser?.uid !== user.uid) return;
 
     // 데이터 로드 (Firestore → localStorage fallback)
-    await loadUserData(user.uid);
+    await loadUserData(user.uid, epoch);
+    if (ledgerEpoch !== epoch || currentUser?.uid !== user.uid) return;
 
     // 헤더 상태 업데이트
     updateHeaderAuthState(true);
@@ -135,6 +141,9 @@ async function onUserLoggedIn(user) {
 
 // ── 로그아웃 후 처리 ──────────────────────────────
 function onUserLoggedOut() {
+    selectLedgerOwner(null);
+    loadData();
+    updateAllPages();
     window.userPlan = 'free';
     window.userPlanExpiresAt = null;
     updateHeaderAuthState(false);
@@ -266,9 +275,10 @@ async function resetPassword() {
 }
 
 // ── 유저 플랜 확인 ──────────────────────────────
-async function checkUserPlan(uid) {
+async function checkUserPlan(uid, epoch = ledgerEpoch) {
     try {
         const doc = await db.collection('users').doc(uid).get();
+        if (ledgerEpoch !== epoch || currentUser?.uid !== uid) return;
         const userTierEl = document.getElementById('userTier');
 
         if (doc.exists) {
@@ -296,10 +306,12 @@ async function checkUserPlan(uid) {
                 createdAt: firebase.firestore.FieldValue.serverTimestamp(),
                 email:     auth.currentUser?.email || ''
             });
+            if (ledgerEpoch !== epoch || currentUser?.uid !== uid) return;
             window.userPlan = 'free';
             window.userPlanExpiresAt = null;
         }
     } catch (error) {
+        if (ledgerEpoch !== epoch || currentUser?.uid !== uid) return;
         console.error('플랜 확인 오류:', error);
         window.userPlan = 'free';
         window.userPlanExpiresAt = null;
@@ -307,58 +319,51 @@ async function checkUserPlan(uid) {
 }
 
 // ── Firestore 데이터 로드 ──────────────────────────────
-async function loadUserData(uid) {
+async function loadUserData(uid, epoch = ledgerEpoch) {
     try {
         const doc = await db.collection('userData').doc(uid).get();
+        if (ledgerEpoch !== epoch || currentUser?.uid !== uid) return;
         if (doc.exists) {
             const data = doc.data();
-            if (data.accounts)      accounts      = data.accounts;
-            if (data.journalEntries) journalEntries = data.journalEntries;
-            if (data.currentJournalId) currentJournalId = data.currentJournalId;
-            if (data.learnedPatterns)  learnedPatterns  = data.learnedPatterns;
-            console.log('☁️ Firestore에서 데이터 로드 완료');
+            applyLedgerSnapshot({accounts:data.accounts ?? [],journalEntries:data.journalEntries ?? [],currentJournalId:data.currentJournalId ?? 1,learnedPatterns:data.learnedPatterns ?? []});
+            ledgerReady = true;
+            saveLocalLedger();
         } else {
-            // 기존 localStorage 데이터 있으면 마이그레이션
+            ledgerReady = true;
+            // No implicit migration of guest or legacy records.
             loadData();
-            if (accounts.length > 0 || journalEntries.length > 0) {
-                await saveUserDataToFirestore(uid);
-                console.log('📦 localStorage → Firestore 마이그레이션 완료');
-            }
         }
     } catch (error) {
-        console.error('데이터 로드 오류:', error);
-        loadData(); // fallback to localStorage
+        if (ledgerEpoch !== epoch || currentUser?.uid !== uid) return;
+        console.error('Cloud ledger read failed:',error);
+        // Fail closed on a failed cloud read. Do not overwrite remote data.
+        resetLedgerMemory();
+        ledgerReady = false;
+        alert(i18n.currentLanguage === 'en' ? 'Cloud data could not be loaded. Reload before making changes.' : '클라우드 데이터를 불러오지 못했습니다. 변경하기 전에 새로고침해 주세요.');
     }
 }
 
-// ── Firestore 저장 ──────────────────────────────
-async function saveUserDataToFirestore(uid) {
+async function saveUserDataToFirestore(uid, snapshot = ledgerSnapshot(), epoch = ledgerEpoch) {
+    if (!ledgerReady || ledgerEpoch !== epoch || currentUser?.uid !== uid || ledgerOwner !== 'uid:'+uid) return false;
     try {
         await db.collection('userData').doc(uid).set({
-            accounts,
-            journalEntries,
-            currentJournalId,
-            learnedPatterns,
+            ...snapshot,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         });
+        return true;
     } catch (error) {
-        console.error('Firestore 저장 오류:', error);
+        console.error('Cloud ledger write failed:',error);
+        if (ledgerEpoch === epoch) alert(i18n.currentLanguage === 'en' ? 'Cloud save failed. Your local copy is retained.' : '클라우드 저장에 실패했습니다. 로컬 사본은 보존됩니다.');
+        return false;
     }
 }
 
-// saveData 오버라이드 (localStorage + Firestore 동시 저장)
-const _originalSaveData = typeof saveData === 'function' ? saveData : null;
 function saveData() {
-    // localStorage
-    localStorage.setItem(STORAGE_KEYS.ACCOUNTS,          JSON.stringify(accounts));
-    localStorage.setItem(STORAGE_KEYS.JOURNAL_ENTRIES,   JSON.stringify(journalEntries));
-    localStorage.setItem(STORAGE_KEYS.CURRENT_JOURNAL_ID, currentJournalId.toString());
-    localStorage.setItem(STORAGE_KEYS.LEARNED_PATTERNS,  JSON.stringify(learnedPatterns));
-
-    // Firestore (비동기, 로그인 상태일 때만)
-    if (currentUser) {
-        saveUserDataToFirestore(currentUser.uid);
+    if (!saveLocalLedger()) return false;
+    if (currentUser && ledgerOwner === 'uid:'+currentUser.uid) {
+        saveUserDataToFirestore(currentUser.uid, ledgerSnapshot(), ledgerEpoch);
     }
+    return true;
 }
 
 // ── 프리미엄 기능 체크 ──────────────────────────────
