@@ -44,6 +44,7 @@ class NeoGenI18n {
     loadTranslations() {
         this.translations = {
             ko: {
+                'export.journal_id': '분개번호',
                 'si.distinct_columns': "날짜, 적요, 출금, 입금은 서로 다른 열로 지정해 주세요.",
                 'si.import_skipped': "이번 미리보기에서 이미 저장된 행 {n}개를 건너뛰었습니다.",
                 'si.failed_rows': "확인이 필요한 데이터 행(헤더 포함 기준): {rows}",
@@ -766,6 +767,7 @@ class NeoGenI18n {
             },
 
             en: {
+                'export.journal_id': 'Journal ID',
                 'si.distinct_columns': "Choose distinct columns for date, description, withdrawal and deposit.",
                 'si.import_skipped': "Skipped {n} rows already saved from this preview.",
                 'si.failed_rows': "Rows requiring review (including header): {rows}",
