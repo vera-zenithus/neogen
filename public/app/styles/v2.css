@@ -306,7 +306,7 @@ footer a[href*="privacy"] { color: var(--text-primary) !important; }
   font-family: var(--font-body) !important;
   cursor: pointer !important;
   transition: background 0.15s !important;
-  display: flex !important;
+  display: flex;
   align-items: center !important;
   justify-content: center !important;
   gap: 6px !important;

@@ -57,6 +57,16 @@ try {
                 await page.evaluate(()=>updateAllPages());
                 assert.equal(updateErrors.length,before);
             });
+            await check(device+' mutually exclusive auth controls',async()=>{
+                for(const lang of ['ko','en']){
+                    await page.evaluate(l=>{switchLang(l);updateHeaderAuthState(true);},lang);
+                    assert.equal(await page.locator('#headerLoginBtn').evaluate(el=>getComputedStyle(el).display!=='none'),false);
+                    assert.equal(await page.locator('#userInfoBar').evaluate(el=>getComputedStyle(el).display!=='none'),true);
+                    await page.evaluate(()=>updateHeaderAuthState(false));
+                    assert.equal(await page.locator('#headerLoginBtn').evaluate(el=>getComputedStyle(el).display!=='none'),true);
+                    assert.equal(await page.locator('#userInfoBar').evaluate(el=>getComputedStyle(el).display!=='none'),false);
+                }
+            });
             for(const lang of ['en','ko','en']){
                 await check(device+' language '+lang,async()=>{
                     await page.evaluate(l=>switchLang(l),lang);
