@@ -12,6 +12,8 @@ let neoContext = {
 function initNeo() {
     // 자동완성 기능 초기화
     initNeoSearchAutocomplete();
+    bindNeoQuestionForm();
+
 
     setTimeout(() => {
         const welcomeMessages = [
@@ -48,6 +50,7 @@ function initNeo() {
 // 네오 말풍선 제어
 function showNeoBubble(message, duration = 5000) {
     const bubble = document.getElementById('neoBubble');
+    if (document.body.classList.contains('neo-panel-open')) return;
     if (bubble) {
         bubble.innerHTML = message;
         bubble.classList.add('show');
@@ -479,3 +482,15 @@ function reportBug(feature) {
         }
     }, 800);
 }
+
+function bindNeoQuestionForm() {
+    const form = document.getElementById('neoQuestionForm');
+    if (!form || form.dataset.bound) return;
+    form.dataset.bound = 'true';
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        submitNeoQuestion();
+    });
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindNeoQuestionForm, {once:true});
+else bindNeoQuestionForm();

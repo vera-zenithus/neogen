@@ -19,7 +19,7 @@
     <!-- Legacy backup (kept for safety) -->
     <link rel="stylesheet" href="styles.css">
     <!-- v2 Design System Override (Phase 3) -->
-    <link rel="stylesheet" href="styles/v2.css?v=20261213-chat2">
+    <link rel="stylesheet" href="styles/v2.css?v=20261213-chat3">
 
 
     <!-- PDF 생성을 위한 jsPDF 라이브러리 -->
@@ -33,7 +33,7 @@
     <script src="https://cdn.emailjs.com/dist/email.min.js"></script>
 
     <!-- 다국어 지원 시스템 -->
-    <script src="i18n.js?v=20261213-chat2"></script>
+    <script src="i18n.js?v=20261213-chat3"></script>
 
     <!-- Firebase SDK -->
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
@@ -468,10 +468,13 @@
             <button class="v2-neo-panel-close" onclick="toggleNeoPanel()">✕</button>
         </div>
         <div class="v2-neo-panel-body">
-            <input type="text" id="neoSearchInput" placeholder="예: 복식부기란 무엇인가요?"
-                   data-i18n-placeholder="neo.panel_placeholder"
-                   onkeydown="handleNeoSearch(event)" maxlength="2000">
-            <button type="button" id="neoSendBtn" class="v2-neo-search-btn" onclick="submitNeoQuestion()" data-i18n="neo.send">전송</button>
+            <form id="neoQuestionForm" class="neo-question-form">
+                <div class="neo-question-input-wrap">
+                    <input type="text" id="neoSearchInput" placeholder="예: 복식부기란 무엇인가요?"
+                           data-i18n-placeholder="neo.panel_placeholder" maxlength="2000" required autocomplete="off">
+                </div>
+                <button type="submit" id="neoSendBtn" data-i18n="neo.send">전송</button>
+            </form>
             <div id="neoSearchResult" role="status" aria-live="polite" style="display:none;"></div>
         </div>
     </div>
@@ -644,7 +647,7 @@
     <!-- NeoGen Modules (order matters) -->
     <script src="modules/data.js"></script>
     <script src="modules/utils.js"></script>
-    <script src="modules/neo.js?v=20261213-chat2"></script>
+    <script src="modules/neo.js?v=20261213-chat3"></script>
     <script src="modules/accounts.js"></script>
     <script src="modules/ledger.js"></script>
     <script src="modules/journal.js"></script>
@@ -755,8 +758,10 @@
         if (!panel) return;
         if (panel.classList.contains('v2-open')) {
             panel.classList.remove('v2-open');
+            document.body.classList.remove('neo-panel-open');
         } else {
             panel.classList.add('v2-open');
+            document.body.classList.add('neo-panel-open');
             // Focus input
             var inp = document.getElementById('neoSearchInput');
             if (inp) setTimeout(function() { inp.focus(); }, 50);

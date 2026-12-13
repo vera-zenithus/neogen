@@ -1524,3 +1524,11 @@ button:focus-visible {
 
 #neoSearchResult { white-space: pre-wrap; overflow-wrap: anywhere; }
 #neoSendBtn { align-self: flex-end; min-height: 40px; }
+
+/* Neo question composer: one row, independent of legacy search controls. */
+#neoQuestionForm { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:start; width:100%; margin:0; }
+.neo-question-input-wrap { min-width:0; position:relative; }
+#neoQuestionForm #neoSearchInput { box-sizing:border-box; width:100% !important; min-width:0; height:44px; }
+#neoQuestionForm #neoSendBtn { box-sizing:border-box; height:44px; min-width:62px; width:auto; padding:0 12px; margin:0; border:0; border-radius:var(--radius); background:var(--accent); color:white; font:inherit; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; align-self:start; }
+#neoQuestionForm #neoSendBtn:disabled { opacity:.55; cursor:wait; }
+body.neo-panel-open #neoHelper, body.neo-panel-open #neoBubble { display:none !important; }

@@ -80,6 +80,10 @@ try {
                     await page.evaluate(()=>{auth.currentUser={uid:'qa-neo',getIdToken:async()=> 'mock-token'};});
                     await page.locator('.v2-neo-toggle').click();
                     await page.locator('#neoSearchInput').fill('QA question');
+                    const inputBox=await page.locator('#neoSearchInput').boundingBox();
+                    const sendBox=await page.locator('#neoSendBtn').boundingBox();
+                    assert.ok(inputBox && sendBox && Math.abs(inputBox.y-sendBox.y)<3 && sendBox.x>=inputBox.x+inputBox.width-1);
+                    assert.equal(await page.locator('#neoHelper').isVisible(),false);
                     await page.locator('#neoSendBtn').click();
                     await page.waitForFunction(()=>document.getElementById('neoSearchResult').textContent==='QA response');
                     assert.equal(await page.locator('#neoSearchResult').isVisible(),true);
