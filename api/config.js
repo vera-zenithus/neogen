@@ -10,8 +10,9 @@
 //   TOSS_CLIENT_KEY      — test_ck_... / live_ck_... (공개 가능, Toss 보존용)
 
 import { applyCors } from './_lib/firebaseAdmin.js';
+import { isSalesEnabled } from './_lib/salesControl.js';
 
-export default function handler(req, res) {
+export default async function handler(req, res) {
     applyCors(req, res);
     if (req.method === 'OPTIONS') return res.status(204).end();
     if (req.method !== 'GET') return res.status(405).end();
@@ -25,12 +26,12 @@ export default function handler(req, res) {
     // 서버 측 판매 활성화 스위치 — 기본값 false(fail-closed).
     // 명시적으로 SALES_ENABLED=true 를 설정해야만 판매 활성화.
     // 런타임 즉시 중단은 Firestore config/sales.enabled=false 사용 (salesControl.js).
-    const salesEnabled = process.env.SALES_ENABLED === 'true';
+    const salesEnabled = await isSalesEnabled();
 
     // 발신 국가 코드 (Vercel 헤더) — Paddle PricePreview용
     const countryCode = req.headers['x-vercel-ip-country'] || '';
 
-    res.setHeader('Cache-Control', 'private, max-age=60'); // 1분 캐시 (countryCode 포함)
+    res.setHeader('Cache-Control', 'no-store');
     return res.status(200).json({
         // 판매 활성화 여부 (서버 제어 — 클라이언트 SALES_OPEN과 AND 조건)
         sales_enabled: salesEnabled,
@@ -39,12 +40,12 @@ export default function handler(req, res) {
         paddle_environment:   paddleEnv,
         paddle_price_monthly: paddleMonthlyId,
         paddle_price_yearly:  paddleYearlyId,
-        paddle_ready: salesEnabled && paddleToken.length > 0 && paddleEnv.length > 0
+        paddle_ready: salesEnabled && paddleToken.length > 0 && ['sandbox','production'].includes(paddleEnv)
                       && paddleMonthlyId.length > 0 && paddleYearlyId.length > 0,
         // 국가 코드 (Paddle PricePreview용 — 없으면 빈 문자열)
         country_code: countryCode,
         // Toss (보존 — 비활성화 가능 상태)
         toss_client_key: tossClientKey,
-        toss_ready: tossClientKey.length > 0 && !tossClientKey.includes('REPLACE_ME'),
+        toss_ready: salesEnabled && tossClientKey.length > 0 && !tossClientKey.includes('REPLACE_ME'),
     });
 }
