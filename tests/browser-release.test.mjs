@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { resolve, extname, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+// Deliberately isolated: no production URL, credentials, checkout or cloud writes.
+const root = fileURLToPath(new URL('../public/', import.meta.url));
+const mime = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.woff2':'font/woff2'};
+const config = {sales_enabled:false,paddle_ready:false,toss_ready:false,country_code:'US'};
+const server = createServer(async (req,res)=>{
+    try {
+        const path = new URL(req.url,'http://localhost').pathname;
+        if (req.method !== 'GET') {res.writeHead(405);return res.end();}
+        if (path === '/api/config') {res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify(config));}
+        if (path === '/app/modules/firebase-config.js') {
+            res.writeHead(200,{'Content-Type':'text/javascript'});
+            return res.end('const auth={onAuthStateChanged(cb){document.addEventListener("DOMContentLoaded",()=>cb(null),{once:true});}}; const db={}; const googleProvider={};');
+        }
+        const file = resolve(root,'.'+(path.endsWith('/')?path+'index.html':path));
+        if (!file.startsWith(root.endsWith(sep)?root:root+sep)) {res.writeHead(403);return res.end();}
+        const data = await readFile(file);
+        res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream'});
+        res.end(data);
+    } catch {res.writeHead(404);res.end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const origin='http://127.0.0.1:'+server.address().port;
+let browser;
+const tabs=['dashboard','smart-input','file-import','accounts','journal','ledger','reports','annual-report','tutorial','faq','settings'];
+const results=[];
+async function check(name,fn){try{await fn();results.push({name,pass:true});console.log('PASS '+name);}catch(e){results.push({name,pass:false});console.error('FAIL '+name+': '+e.message);}}
+try {
+    browser=await chromium.launch({headless:true});
+    for(const [device,viewport] of [['desktop',{width:1440,height:900}],['mobile',{width:390,height:844}]]){
+        const context=await browser.newContext({viewport,serviceWorkers:'block',acceptDownloads:true});
+        // Only local fixture requests and the existing two public library scripts are allowed.
+        await context.route('**/*',async route=>{
+            const u=new URL(route.request().url());
+            const local=u.origin===origin && route.request().method()==='GET';
+            const library=u.origin==='https://cdnjs.cloudflare.com' && route.request().method()==='GET' &&
+                ['/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js','/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'].includes(u.pathname);
+            if(local||library) await route.continue(); else await route.abort();
+        });
+        const page=await context.newPage();
+        const errors=[];
+        page.on('pageerror',e=>errors.push(e.message));
+        page.on('dialog',d=>d.dismiss());
+        try {
+            await page.goto(origin+'/app/?lang=en',{waitUntil:'domcontentloaded'});
+            await page.waitForFunction(()=>typeof accounts!=='undefined'&&accounts.length>0&&document.querySelector('#smart-input').children.length>0);
+            for(const lang of ['en','ko','en']){
+                await check(device+' language '+lang,async()=>{
+                    await page.evaluate(l=>switchLang(l),lang);
+                    assert.equal(await page.locator('html').getAttribute('lang'),lang);
+                    assert.equal(await page.evaluate(()=>localStorage.getItem('neogen_language')),lang);
+                });
+                for(const tab of tabs) await check(device+' '+lang+' '+tab,async()=>{
+                    await page.evaluate(t=>v2Nav(t,null),tab);
+                    await page.waitForFunction(t=>{const el=document.getElementById(t);return el?.classList.contains('active')&&el.children.length>0;},tab);
+                    const mismatch=await page.evaluate(t=>[...document.getElementById(t).querySelectorAll('[data-i18n]')].filter(el=>{
+                        const expected=i18n.t(el.dataset.i18n);
+                        const actual=el.matches('input[type=submit]')?el.value:el.matches('input,textarea')?el.placeholder:el.textContent;
+                        return actual.trim()!==expected.trim();
+                    }).map(el=>el.dataset.i18n),tab);
+                    assert.deepEqual(mismatch,[]);
+                });
+                await check(device+' '+lang+' login modal',async()=>{
+                    await page.evaluate(()=>openLoginModal());
+                    await page.locator('#loginScreen').waitFor({state:'visible'});
+                    assert.equal(await page.locator('#loginEmail').getAttribute('placeholder'),await page.evaluate(()=>i18n.t('auth.email_ph')));
+                    await page.evaluate(()=>closeLoginModal());
+                });
+                await check(device+' '+lang+' Neo glossary',async()=>{
+                    const answer=await page.evaluate(l=>getNeoAnswer(l==='en'?'double-entry bookkeeping':'복식부기'),lang);
+                    assert.match(answer,lang==='en'?/Double-entry/:/복식부기/);
+                });
+            }
+            if(device==='desktop') {
+                await check('Free 31 balanced manual journal entries + persistence',async()=>{
+                    await page.evaluate(()=>{window.userPlan='free';});
+                    await page.evaluate(()=>{
+                        for(let n=0;n<31;n++){
+                            openJournalModal();
+                            document.getElementById('journalDescription').value='QA transaction '+n;
+                            document.querySelector('.debit-account').value='101';
+                            document.querySelector('.credit-account').value='401';
+                            document.querySelector('.debit-amount').value='100';
+                            document.querySelector('.credit-amount').value='100';
+                            addJournalEntry({preventDefault(){}});
+                        }
+                    });
+                    const saved=await page.evaluate(()=>({entries:JSON.parse(localStorage.getItem('zenithus_journal_entries')),accounts:JSON.parse(localStorage.getItem('zenithus_accounts'))}));
+                    assert.equal(saved.entries.length,31);
+                    assert.equal(saved.accounts.find(a=>a.code==='101').balance,3100);
+                    assert.equal(saved.accounts.find(a=>a.code==='401').balance,3100);
+                    assert.ok(saved.entries.every(e=>e.entries.filter(l=>l.debit).reduce((s,l)=>s+l.amount,0)===e.entries.filter(l=>l.credit).reduce((s,l)=>s+l.amount,0)));
+                    await page.reload({waitUntil:'domcontentloaded'});
+                    await page.waitForFunction(()=>typeof journalEntries!=='undefined'&&journalEntries.length===31);
+                    assert.equal(await page.evaluate(()=>journalEntries.length),31);
+                });
+                for(const lang of ['ko','en']) await check('Pro '+lang+' PDF download smoke',async()=>{
+                    await page.waitForFunction(()=>!!window.jspdf?.jsPDF);
+                    await page.evaluate(l=>{switchLang(l);window.userPlan='pro';},lang);
+                    const pending=page.waitForEvent('download',{timeout:30000});
+                    await page.evaluate(()=>{void exportToPDF();});
+                    const download=await pending;
+                    const bytes=await readFile(await download.path());
+                    assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+                    assert.ok(bytes.length>1000);
+                    assert.equal(await download.failure(),null);
+                });
+            }
+            await check(device+' uncaught JavaScript errors',async()=>assert.deepEqual(errors,[]));
+        } finally {await context.close();}
+    }
+} finally {if(browser)await browser.close();await new Promise(r=>server.close(r));}
+const failed=results.filter(r=>!r.pass);
+console.log('Browser gate: '+(results.length-failed.length)+'/'+results.length+' passed.');
+console.log('Scope: isolated local browser, mocked logged-out auth/config; PDF download signature only, not glyph visual quality. No real billing or auth.');
+if(failed.length)process.exitCode=1;
