@@ -169,7 +169,7 @@ const Pricing: React.FC = () => {
                   {loading === 'Pro_Yearly' ? (
                     lang === 'ko' ? '연결 중...' : 'Connecting...'
                   ) : (
-                    lang === 'ko' ? '1년 이용권 ₩140,000 (약 42% 절약)' : '1-year pass ₩140,000 (save ~42%)'
+                    lang === 'ko' ? '연간권 $99/년으로 시작 (약 41% 절약)' : 'Start with annual plan — $99/year (save ~41%)'
                   )}
                 </button>
               )}
