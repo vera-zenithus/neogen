@@ -100,6 +100,40 @@ try {
                     await page.waitForFunction(()=>typeof journalEntries!=='undefined'&&journalEntries.length===31);
                     assert.equal(await page.evaluate(()=>journalEntries.length),31);
                 });
+                await check('Reject unbalanced edit without mutation',async()=>{
+                    const before=await page.evaluate(()=>JSON.stringify({accounts,journalEntries}));
+                    await page.evaluate(()=>{
+                        editJournalEntry(0);
+                        document.querySelector('.edit-amount').value='101';
+                        saveJournalEdit({preventDefault(){}});
+                        closeEditJournalModal();
+                    });
+                    assert.equal(await page.evaluate(()=>JSON.stringify({accounts,journalEntries})),before);
+                });
+                await check('Balanced edit and delete reverse balances',async()=>{
+                    await page.evaluate(()=>{
+                        editJournalEntry(0);
+                        document.querySelectorAll('.edit-amount').forEach(el=>el.value='200');
+                        saveJournalEdit({preventDefault(){}});
+                    });
+                    assert.equal(await page.evaluate(()=>accounts.find(a=>a.code==='101').balance),3200);
+                    assert.equal(await page.evaluate(()=>accounts.find(a=>a.code==='401').balance),3200);
+                    // Stub confirmation only inside isolated test context.
+                    await page.evaluate(()=>{const original=window.confirm;try{window.confirm=()=>true;deleteJournalEntry(0);}finally{window.confirm=original;}});
+                    assert.equal(await page.evaluate(()=>journalEntries.length),30);
+                    assert.equal(await page.evaluate(()=>accounts.find(a=>a.code==='101').balance),3000);
+                    assert.equal(await page.evaluate(()=>accounts.find(a=>a.code==='401').balance),3000);
+                });
+                await check('Import account resolution and reject unknown categories',async()=>{
+                    const result=await page.evaluate(()=>{
+                        const entry=generateJournalEntryFromCSV('2026-12-13','office supplies',100,true);
+                        let rejected=false;
+                        try{generateJournalEntryFromCSV('2026-12-13','taxi',100,true);}catch{rejected=true;}
+                        return {codes:entry.entries.map(l=>l.account),rejected};
+                    });
+                    assert.deepEqual(result.codes,['504','101']);
+                    assert.equal(result.rejected,true);
+                });
                 for(const lang of ['ko','en']) await check('Pro '+lang+' PDF download smoke',async()=>{
                     await page.waitForFunction(()=>!!window.jspdf?.jsPDF);
                     await page.evaluate(l=>{switchLang(l);window.userPlan='pro';},lang);

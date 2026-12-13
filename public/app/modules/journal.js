@@ -250,6 +250,11 @@ function addJournalEntry(event) {
         return;
     }
 
+    if (!validateJournalLines(entries)) {
+        alert(i18n.t('journal.invalid_lines'));
+        return;
+    }
+
     // 분개 저장
     const journalEntry = {
         id: currentJournalId++,
@@ -280,14 +285,31 @@ function addJournalEntry(event) {
     alert(i18n.t('journal.saved_ok'));
 }
 
+// Validate before mutating either the journal or account balances.
+function validateJournalLines(lines) {
+    if (!Array.isArray(lines) || !lines.length) return false;
+    let debit = 0, credit = 0;
+    for (const line of lines) {
+        if (!accounts.some(a => a.code === extractAccountCode(line.account)) ||
+            !Number.isFinite(line.amount) || line.amount <= 0 ||
+            (line.debit === true) === (line.credit === true)) return false;
+        if (line.debit) debit += line.amount;
+        else credit += line.amount;
+    }
+    return debit > 0 && debit === credit;
+}
+
 // 분개 삭제
 function deleteJournalEntry(index) {
     if (confirm(i18n.t('journal.delete_confirm'))) {
         const entry = journalEntries[index];
+        if (!entry || !validateJournalLines(entry.entries)) {
+            alert(i18n.t('journal.invalid_lines')); return;
+        }
 
         // 계정 잔액 되돌리기
         entry.entries.forEach(entryLine => {
-            const account = accounts.find(acc => acc.code === entryLine.account);
+            const account = accounts.find(acc => acc.code === extractAccountCode(entryLine.account));
             if (account) {
                 if (account.type === 'asset' || account.type === 'expense') {
                     if (entryLine.debit) {
@@ -366,13 +388,13 @@ function editJournalEntry(index) {
 
         // 차변/대변에 적절한 계정만 추가
         const accountSelect = entryRow.querySelector('.edit-account');
-        const appropriateAccounts = getAppropriateAccounts(line.debit);
+        const appropriateAccounts = accounts; // Every account may have debit and credit postings.
 
         appropriateAccounts.forEach(account => {
             const option = document.createElement('option');
             option.value = account.code;
             option.textContent = `${account.code} - ${account.name}`;
-            option.selected = account.code === line.account;
+            option.selected = account.code === extractAccountCode(line.account);
             accountSelect.appendChild(option);
         });
     });
@@ -421,26 +443,8 @@ function saveJournalEdit(event) {
     const newDate = document.getElementById('editJournalDate').value;
     const newDescription = document.getElementById('editJournalDescription').value;
 
-    // 기존 분개의 잔액 효과 제거
     const oldEntry = journalEntries[currentEditIndex];
-    oldEntry.entries.forEach(line => {
-        const account = accounts.find(acc => acc.code === line.account);
-        if (account) {
-            if (account.type === 'asset' || account.type === 'expense') {
-                if (line.debit) {
-                    account.balance -= line.amount;
-                } else {
-                    account.balance += line.amount;
-                }
-            } else {
-                if (line.credit) {
-                    account.balance -= line.amount;
-                } else {
-                    account.balance += line.amount;
-                }
-            }
-        }
-    });
+    if (!oldEntry) return;
 
     // 새로운 분개 내역 생성
     const newEntries = [];
@@ -459,6 +463,31 @@ function saveJournalEdit(event) {
             debit: oldLine.debit,
             credit: oldLine.credit
         });
+    });
+
+    if (!newDate || !newDescription.trim() || !validateJournalLines(oldEntry.entries) || !validateJournalLines(newEntries)) {
+        alert(i18n.t('journal.invalid_lines'));
+        return;
+    }
+
+    // 기존 분개의 잔액 효과 제거
+    oldEntry.entries.forEach(line => {
+        const account = accounts.find(acc => acc.code === extractAccountCode(line.account));
+        if (account) {
+            if (account.type === 'asset' || account.type === 'expense') {
+                if (line.debit) {
+                    account.balance -= line.amount;
+                } else {
+                    account.balance += line.amount;
+                }
+            } else {
+                if (line.credit) {
+                    account.balance -= line.amount;
+                } else {
+                    account.balance += line.amount;
+                }
+            }
+        }
     });
 
     // 분개 업데이트

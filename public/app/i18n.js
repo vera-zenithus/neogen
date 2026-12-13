@@ -44,6 +44,8 @@ class NeoGenI18n {
     loadTranslations() {
         this.translations = {
             ko: {
+                'journal.invalid_lines': "유효한 계정과 양수 금액을 사용하고 차변·대변 합계를 일치시켜 주세요. 기존 거래는 변경되지 않았습니다.",
+                'si.import_review': "{n}개 행을 저장하지 못했습니다. 원본 파일과 계정과목을 확인해 주세요. 성공한 행은 저장되었습니다. 전체 파일을 다시 가져오면 중복될 수 있습니다.",
                 'neo.guide.0': "💡 팁: 거래 내용을 자세히 적을수록 AI 분류가 정확해져요!",
                 'neo.guide.1': "🎯 알고 계셨나요? 네오는 사용할수록 더 똑똑해진답니다!",
                 'neo.guide.2': "📊 재무제표도 확인해보세요! 자동으로 생성되어 있어요!",
@@ -761,6 +763,8 @@ class NeoGenI18n {
             },
 
             en: {
+                'journal.invalid_lines': "Use valid accounts and positive amounts, and ensure debits equal credits. Existing transactions were not changed.",
+                'si.import_review': "{n} rows were not saved. Review the source file and chart of accounts. Successful rows were saved; importing the entire file again may create duplicates.",
                 'neo.guide.0': "💡 Tip: Detailed transaction descriptions can improve classification.",
                 'neo.guide.1': "🎯 Neo can learn from your saved transaction patterns.",
                 'neo.guide.2': "📊 Check your automatically generated financial statements.",

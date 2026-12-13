@@ -1051,6 +1051,7 @@ function convertToDoubleEntry() {
 
         hideNeoAnalyzing();
         showConversionResult(successCount, errorCount);
+        if (errorCount > 0) alert(i18n.t('si.import_review').replace('{n}', String(errorCount)));
 
         // 네오 축하 메시지
         showNeoBubble(i18n.t('si.convert_ok').replace('{count}', successCount), 5000);
@@ -1061,9 +1062,32 @@ function convertToDoubleEntry() {
     }, 3000);
 }
 
+// Resolve the suggested account by its meaning, not by a conflicting legacy code.
+// Unknown categories require an existing matching account; never silently substitute.
+function resolveImportedAccount(suggestion, type) {
+    const name = String(suggestion).trim().replace(/^\S+\s+/, '');
+    const aliases = {
+        '임대료': ['임차료', 'Rent Expense'],
+        '사무용품비': ['Office Supplies'],
+        '통신비': ['Communication Expense'],
+        '현금': ['Cash'],
+        '이자수익': ['Interest Income'],
+        '매출액': ['매출', 'Sales Revenue'],
+        '기타수익': ['Other Revenue']
+    };
+    const names = [name, ...(aliases[name] || [])];
+    const matches = accounts.filter(a => a.type === type &&
+        (names.includes(a.name) || names.includes(a.nameEn)));
+    if (matches.length !== 1) throw new Error('Unresolved account: ' + name);
+    return matches[0].code;
+}
+
 function generateJournalEntryFromCSV(date, description, amount, isWithdrawal) {
     // AI 기반 계정 추천 로직 (지급/입금 구분 기반)
-    const classification = classifyTransactionFromDescription(description, isWithdrawal);
+    const classification = classifyTransactionFromDescription(String(description), isWithdrawal);
+    const debitCode = resolveImportedAccount(classification.debitAccount, isWithdrawal ? 'expense' : 'asset');
+    const creditCode = resolveImportedAccount(classification.creditAccount, isWithdrawal ? 'asset' : 'revenue');
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Invalid import amount');
 
     const journalEntry = {
         id: currentJournalId++,
@@ -1071,13 +1095,13 @@ function generateJournalEntryFromCSV(date, description, amount, isWithdrawal) {
         description: description,
         entries: [
             {
-                account: classification.debitAccount,
+                account: debitCode,
                 amount: amount,
                 debit: true,
                 credit: false
             },
             {
-                account: classification.creditAccount,
+                account: creditCode,
                 amount: amount,
                 debit: false,
                 credit: true
