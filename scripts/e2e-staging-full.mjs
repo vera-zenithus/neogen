@@ -252,7 +252,7 @@ console.log()
 console.log('═'.repeat(64))
 console.log('  NeoGen Staging Full E2E Verification')
 console.log(`  Target: ${STAGING}`)
-console.log(`  Commit: 47e89a4 (origin/staging HEAD)`)
+console.log(`  Commit: 98286f6 (origin/staging HEAD)`)
 console.log(`  ${new Date().toISOString()}`)
 console.log('═'.repeat(64))
 
