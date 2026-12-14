@@ -193,6 +193,8 @@ async function runNeoUiTest({ id, page, lang, question, via, label }) {
     const t0 = Date.now()
     // P0-2: 실제 완료를 기다린 후 로딩 메시지 여부 확인
     const resultText = await waitRealNeoResult(page)
+    // 응답 이벤트 핸들러(async)가 neoCalls에 push 완료할 시간 확보 (race condition 방지)
+    await new Promise(r => setTimeout(r, 300))
     const elapsed    = ((Date.now() - t0) / 1000).toFixed(1)
     const call       = neoCalls[0]
 
@@ -266,9 +268,10 @@ async function interceptedErrorTest(page, id, label, mockStatus, mockBody, match
 // ════════════════════════════════════════════════════════════════════════════
 console.log()
 console.log('═'.repeat(64))
+const gitHead = (() => { try { return readFileSync('.git/refs/heads/staging', 'utf8').trim().slice(0, 8) } catch { return 'unknown' } })()
 console.log('  NeoGen Staging Full E2E Verification')
 console.log(`  Target: ${STAGING}`)
-console.log(`  Commit: 98286f6 (origin/staging HEAD)`)
+console.log(`  Local HEAD: ${gitHead} (staging branch)`)
 console.log(`  ${new Date().toISOString()}`)
 console.log('═'.repeat(64))
 
@@ -623,9 +626,10 @@ try {
         body: JSON.stringify({ uid: testUid }),
         signal: AbortSignal.timeout(15_000),
       }).catch(e => ({ ok: false, _err: e.message }))
-      const warmupData = warmup.ok !== false ? await warmup.json().catch(() => ({})) : {}
+      // HTTP 오류(4xx/5xx)도 JSON 본문 읽기 — 오류 상세 및 _ms 필드 확인
+      const warmupData = (warmup && typeof warmup.json === 'function') ? await warmup.json().catch(() => ({})) : {}
       const warmupMs = warmupData._ms ?? 'N/A'
-      console.log(`     [P8]  웜업 결과: HTTP ${warmup.status || 'err'}  plan: ${warmupData.plan || '?'}  ok: ${warmupData.ok}  _ms: ${warmupMs}`)
+      console.log(`     [P8]  웜업 결과: HTTP ${warmup.status || 'err'}  plan: ${warmupData.plan || '?'}  ok: ${warmupData.ok}  _ms: ${warmupMs}  err: ${warmupData.error || '-'}`)
       // P0-3: Cold start 계측 — check-entitlement 서버 측 처리 시간
       // Worker는 AbortSignal.timeout(3000)으로 호출. _ms > 3000 이면 Worker 타임아웃 원인 확정.
       if (typeof warmupData._ms === 'number') {
