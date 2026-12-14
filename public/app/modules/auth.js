@@ -111,7 +111,12 @@ async function onUserLoggedIn(user) {
     const userPhotoEl = document.getElementById('userPhoto');
     const userTierEl  = document.getElementById('userTier');
 
-    if (userNameEl)  userNameEl.textContent  = user.displayName || user.email;
+    // displayName이 URL(://포함) 또는 이메일(@포함) 형태이면 무시하고 이메일 로컬파트만 표시
+    const rawName = user.displayName || '';
+    const safeName = (rawName && !rawName.includes('://') && !rawName.includes('@') && rawName.length <= 40)
+        ? rawName
+        : (user.email?.split('@')[0] || '');
+    if (userNameEl)  userNameEl.textContent  = safeName;
     if (userPhotoEl) userPhotoEl.src          = user.photoURL || 'neo-character.png';
     if (userTierEl)  userTierEl.textContent   = '🌱 Free';
 
