@@ -202,7 +202,12 @@ async function runNeoUiTest({ id, page, lang, question, via, label }) {
     if (LOADING_PATTERNS.test(resultText)) {
       fail(id, `로딩 메시지가 그대로 — API 호출 미발생 또는 응답 미수신: "${excerpt(resultText)}"`)
     } else if (!call) {
-      fail(id, `네트워크 요청 없음 — submitNeoQuestion이 UI에서 호출되지 않음 (P0-1 미수정 상태)`)
+      const hasLogEvidence = neoLogs.some(l => l.includes('HTTP'))
+      if (hasLogEvidence) {
+        fail(id, `응답 인터셉터 미수신 — 요청은 발생함 (${neoLogs.join(' | ')}) — 인터셉터 race condition`)
+      } else {
+        fail(id, `네트워크 요청 없음 — submitNeoQuestion이 UI에서 호출되지 않음 (P0-1 미수정 상태)`)
+      }
     } else if (call.status !== 200) {
       fail(id, `HTTP ${call.status}  "${excerpt(resultText)}"`)
     } else if (!call.hasContent) {
@@ -276,8 +281,10 @@ console.log(`  ${new Date().toISOString()}`)
 console.log('═'.repeat(64))
 
 // Tracking state
-let testEmail = null
-let testUid   = null
+let testEmail    = null
+let testUid      = null
+let proTestEmail = null  // P8 전용 신규 계정 (quota history 없음)
+let proTestUid   = null
 
 const browser = await chromium.launchPersistentContext(PROFILE_DIR, {
   headless: false,
@@ -588,8 +595,23 @@ try {
   // ════════════════════════════════════════════════════════════════════════
   header('[P8]  Free → Pro 권한 전환')
 
+  // P8: 별도 신규 계정 사용 — P7에서 testEmail의 Free quota가 소진됨.
+  // Worker의 DO Rate Limiter는 uid별 daily count를 저장.
+  // testEmail uid의 daily count는 이미 한도에 도달했으므로, quota history가 없는 신규 계정으로 테스트.
   {
-    const { status, data } = await adminCall('set-pro', { email: testEmail })
+    const suffix = Math.random().toString(36).slice(2, 8)
+    proTestEmail = `neo-stagingtest-pro${suffix}@neogenworld.com`
+    const { status, data } = await adminCall('create-test-user', { email: proTestEmail })
+    if (status === 200 && data.ok) {
+      proTestUid = data.uid
+      pass('P8_CREATE_PRO_ACCOUNT', `Pro 테스트 계정 생성  email: ${proTestEmail}  uid: ${data.uid.slice(0,8)}…`)
+    } else {
+      fail('P8_CREATE_PRO_ACCOUNT', `HTTP ${status}  ${data.error || ''}`)
+    }
+  }
+
+  {
+    const { status, data } = await adminCall('set-pro', { email: proTestEmail })
     if (status === 200 && data.ok) {
       pass('P8_SET_PRO', `Firestore Pro 설정 완료  expires: ${data.expires}  uid: ${data.uid.slice(0,8)}…`)
     } else {
@@ -599,7 +621,7 @@ try {
 
   // Plan 상태 재확인
   {
-    const { status, data } = await adminCall('get-plan', { email: testEmail })
+    const { status, data } = await adminCall('get-plan', { email: proTestEmail })
     if (status === 200 && data.plan === 'pro') {
       pass('P8_PLAN_PRO', `Firestore plan: ${data.plan}  expires: ${data.plan_expires_at || '?'}`)
     } else {
@@ -612,7 +634,7 @@ try {
   // Vercel preview cold start가 3s를 초과하면 entitlement=false → Free 한도 적용 → 429.
   // 사전에 check-entitlement를 직접 호출해 함수를 warm 상태로 만든 뒤 Neo AI 호출.
   {
-    const refreshed = await adminCall('id-token', { email: testEmail })
+    const refreshed = await adminCall('id-token', { email: proTestEmail })
     if (refreshed.data?.idToken) {
       // check-entitlement 웜업: 직접 호출로 Vercel 함수 초기화
       console.log('     [P8]  check-entitlement 웜업 호출 중...')
@@ -623,7 +645,7 @@ try {
           'X-Internal-Secret': INTERNAL_SECRET,
           Authorization: 'Bearer ' + refreshed.data.idToken,
         },
-        body: JSON.stringify({ uid: testUid }),
+        body: JSON.stringify({ uid: proTestUid }),
         signal: AbortSignal.timeout(15_000),
       }).catch(e => ({ ok: false, _err: e.message }))
       // HTTP 오류(4xx/5xx)도 JSON 본문 읽기 — 오류 상세 및 _ms 필드 확인
@@ -697,11 +719,13 @@ try {
     }
   }
 
-  // 재로그인 (Custom token injection)
+  // 재로그인 (Custom token injection) — proTestEmail 사용 (quota history 없는 Pro 계정)
+  // testEmail은 P7에서 Free quota 소진 → Worker 429. relogin 후 Neo 호출 성공을 검증하려면 Pro 계정 필요.
   if (pageAlive) {
-    if (customToken) {
+    const reloginEmail = proTestEmail || testEmail
+    if (customToken || proTestEmail) {
       try {
-        const freshCustom = await adminCall('custom-token', { email: testEmail })
+        const freshCustom = await adminCall('custom-token', { email: reloginEmail })
         const newToken = freshCustom.data?.customToken
         if (!newToken) throw new Error('custom token 갱신 실패')
 
@@ -715,7 +739,7 @@ try {
           () => typeof auth !== 'undefined' && auth.currentUser !== null,
           undefined, { timeout: 15_000 }
         )
-        pass('P9_RELOGIN', '재로그인 성공 — auth.currentUser 복원 확인')
+        pass('P9_RELOGIN', `재로그인 성공 — auth.currentUser 복원 확인  (${reloginEmail})`)
       } catch (e) {
         fail('P9_RELOGIN', e.message.slice(0, 120))
       }
@@ -793,6 +817,29 @@ try {
     }
   } else {
     fail('P10_DELETE_ACCOUNT', '테스트 계정 미생성 — 정리 불필요')
+  }
+
+  // P8 Pro 테스트 계정 정리
+  if (proTestEmail && proTestUid) {
+    const { status: rs, data: rd } = await adminCall('reset-plan', { email: proTestEmail })
+    if (rs === 200 && rd.ok) pass('P10_RESET_PRO_PLAN', `Pro 계정 플랜 초기화  ${proTestEmail}`)
+    else fail('P10_RESET_PRO_PLAN', `HTTP ${rs}  ${rd.error || ''}`)
+
+    const freshProToken = await adminCall('id-token', { email: proTestEmail })
+    const freshProId = freshProToken.data?.idToken
+    if (freshProId) {
+      const r = await fetch(DELETE_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + freshProId },
+        body: JSON.stringify({}),
+        signal: AbortSignal.timeout(15_000),
+      })
+      const data = await r.json().catch(() => ({}))
+      if (r.ok && data.ok) pass('P10_DELETE_PRO_ACCOUNT', `Pro 계정 삭제 완료  ${proTestEmail}`)
+      else fail('P10_DELETE_PRO_ACCOUNT', `HTTP ${r.status}  error: ${data.error || ''}`)
+    } else {
+      fail('P10_DELETE_PRO_ACCOUNT', 'ID token 발급 실패 — Firebase Console에서 수동 삭제 필요')
+    }
   }
 
   // JS 오류
