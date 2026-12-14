@@ -762,8 +762,8 @@
         } else {
             panel.classList.add('v2-open');
             document.body.classList.add('neo-panel-open');
-            // Focus input
-            var inp = document.getElementById('neoSearchInput');
+            // Focus input — #neoQuestionForm으로 범위 한정 (smart-input 탭 disabled 입력창 충돌 방지)
+            var inp = document.querySelector('#neoQuestionForm #neoSearchInput');
             if (inp) setTimeout(function() { inp.focus(); }, 50);
         }
     }

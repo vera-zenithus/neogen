@@ -216,13 +216,14 @@ function handleNeoSearch(event) {
 }
 
 function submitNeoQuestion() {
-    const query = document.getElementById('neoSearchInput')?.value.trim();
+    // #neoQuestionForm 범위로 한정 — smart-input 탭의 disabled 동명 입력창을 읽지 않음
+    const query = document.querySelector('#neoQuestionForm #neoSearchInput')?.value.trim();
     if (query) void searchWithNeo(query);
 }
 
 // 네오 검색 자동완성 기능
 function initNeoSearchAutocomplete() {
-    const searchInput = document.getElementById('neoSearchInput');
+    const searchInput = document.querySelector('#neoQuestionForm #neoSearchInput');
     if (!searchInput) return;
 
     searchInput.addEventListener('input', function() {
@@ -243,7 +244,7 @@ function showSearchSuggestions(suggestions) {
         suggestionBox = document.createElement('div');
         suggestionBox.id = 'neoSearchSuggestions';
         suggestionBox.className = 'neo-search-suggestions';
-        document.getElementById('neoSearchInput').parentNode.appendChild(suggestionBox);
+        document.querySelector('#neoQuestionForm #neoSearchInput').parentNode.appendChild(suggestionBox);
     }
 
     if (suggestions.length > 0) {
@@ -264,7 +265,8 @@ function hideSearchSuggestions() {
 }
 
 function selectSuggestion(suggestion) {
-    document.getElementById('neoSearchInput').value = suggestion;
+    const inp = document.querySelector('#neoQuestionForm #neoSearchInput');
+    if (inp) inp.value = suggestion;
     hideSearchSuggestions();
     searchWithNeo(suggestion);
 }
@@ -272,7 +274,7 @@ function selectSuggestion(suggestion) {
 let neoRequestPending = false;
 async function searchWithNeo(query) {
     const result = document.getElementById('neoSearchResult');
-    const input = document.getElementById('neoSearchInput');
+    const input = document.querySelector('#neoQuestionForm #neoSearchInput');
     const button = document.getElementById('neoSendBtn');
     if (!result || !input || neoRequestPending || !query.trim()) return;
     hideSearchSuggestions();

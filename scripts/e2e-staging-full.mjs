@@ -106,13 +106,14 @@ async function callNeoChat(idToken, msg, lang = 'ko') {
 }
 
 // ── Playwright helpers ────────────────────────────────────────────────────────
-// Neo 패널 내 입력 셀렉터 — 앱에 neoSearchInput이 2개 존재:
-//   1) 스마트 입력 탭 검색바 (disabled)
-//   2) Neo 패널 폼 입력 (enabled, maxlength=2000)
-// neoQuestionForm 컨텍스트로 한정해서 중복 충돌 방지
+// P0-1 수정 후: smart-input.html의 neoSearchInput id가 제거되어 단일 셀렉터 작동.
+// 여전히 form-scoped 셀렉터를 사용해 명시적으로 Neo 패널 입력창만 대상으로 함.
 const NEO_INPUT   = '#neoQuestionForm #neoSearchInput'
 const NEO_SEND    = '#neoSendBtn'
 const NEO_RESULT  = '#neoSearchResult'
+
+// 로딩 메시지 패턴 — 이 텍스트는 실제 AI 응답이 아니므로 성공 판정 금지
+const LOADING_PATTERNS = /준비 중입니다|preparing an answer|loading|\.{3}$/i
 
 async function openNeoPanel(page) {
   const isOpen = await page.evaluate(() => document.body.classList.contains('neo-panel-open'))
@@ -127,24 +128,11 @@ async function openNeoPanel(page) {
     )
   }
   await page.evaluate(() => {
-    // Clear both possible neoSearchInput instances to avoid stale state
-    document.querySelectorAll('#neoSearchInput').forEach(el => { el.value = '' })
+    const inp = document.querySelector('#neoQuestionForm #neoSearchInput')
+    if (inp) inp.value = ''
     const res = document.getElementById('neoSearchResult')
     if (res) { res.textContent = ''; res.style.setProperty('display', 'none', 'important') }
   })
-}
-
-async function waitNeoResult(page, timeout = ANSWER_WAIT) {
-  await page.waitForFunction(
-    () => {
-      const r = document.getElementById('neoSearchResult')
-      if (!r) return false
-      const t = r.textContent?.trim() || ''
-      return t.length > 10
-    },
-    undefined, { timeout }
-  )
-  return page.evaluate(() => document.getElementById('neoSearchResult')?.textContent?.trim() || '')
 }
 
 async function waitSendBtnEnabled(page, timeout = 60_000) {
@@ -152,16 +140,29 @@ async function waitSendBtnEnabled(page, timeout = 60_000) {
   await page.waitForFunction(
     () => !document.getElementById('neoSendBtn')?.disabled,
     undefined, { timeout }
-  ).catch(() => {}) // 타임아웃이면 계속 진행 (버튼이 없거나 패널이 닫힌 경우)
+  ).catch(() => {})
+}
+
+// 실제 AI 응답 대기 — 로딩 메시지를 성공으로 판정하지 않음 (P0-2)
+async function waitRealNeoResult(page, timeout = ANSWER_WAIT) {
+  // 1단계: 버튼 비활성화 대기 (전송 시작 감지)
+  await page.waitForFunction(
+    () => !!document.getElementById('neoSendBtn')?.disabled,
+    undefined, { timeout: 10_000 }
+  ).catch(() => {})
+  // 2단계: 버튼 재활성화 대기 (응답 완료 감지)
+  await page.waitForFunction(
+    () => !document.getElementById('neoSendBtn')?.disabled,
+    undefined, { timeout }
+  )
+  const text = await page.evaluate(() => document.getElementById('neoSearchResult')?.textContent?.trim() || '')
+  return text
 }
 
 async function runNeoUiTest({ id, page, lang, question, via, label }) {
   header(`[${id}]  ${label}`)
   await page.evaluate(l => { if (typeof i18n !== 'undefined') i18n.changeLanguage(l) }, lang)
   await openNeoPanel(page)
-
-  // 이전 요청 완료 대기: neoRequestPending이 true면 searchWithNeo가 즉시 bail함
-  // neoSendBtn.disabled === false가 될 때까지 대기
   await waitSendBtnEnabled(page)
 
   const neoCalls = []
@@ -177,22 +178,37 @@ async function runNeoUiTest({ id, page, lang, question, via, label }) {
   page.on('console', onLog)
 
   try {
-    // DOM에 neoSearchInput 2개 존재 (스마트입력 disabled + Neo패널 enabled)
-    // submitNeoQuestion()은 getElementById로 첫 번째(disabled, 빈값)를 읽어 미호출됨.
-    // searchWithNeo(query) 직접 호출로 우회 — 버튼/Enter 모두 동일 경로.
+    // P0-2: 실제 UI 상호작용 — searchWithNeo() 직접 호출 금지
+    // P0-1 수정으로 submitNeoQuestion()이 올바른 입력창을 읽음
     await page.locator(NEO_INPUT).fill(question)
-    await page.evaluate(q => void searchWithNeo(q), question)
-    const t0 = Date.now()
 
-    const resultText = await waitNeoResult(page)
+    if (via === 'enter') {
+      // Enter 키 실제 입력
+      await page.locator(NEO_INPUT).press('Enter')
+    } else {
+      // 전송 버튼 실제 클릭
+      await page.locator(NEO_SEND).click()
+    }
+
+    const t0 = Date.now()
+    // P0-2: 실제 완료를 기다린 후 로딩 메시지 여부 확인
+    const resultText = await waitRealNeoResult(page)
     const elapsed    = ((Date.now() - t0) / 1000).toFixed(1)
-    const isError    = /오류|실패|error|limit|다시|login|로그인|인증/i.test(resultText)
     const call       = neoCalls[0]
 
-    if (isError) {
+    // P0-2: HTTP 200 + 실제 AI 응답 본문 확인 — 로딩 메시지는 FAIL
+    if (LOADING_PATTERNS.test(resultText)) {
+      fail(id, `로딩 메시지가 그대로 — API 호출 미발생 또는 응답 미수신: "${excerpt(resultText)}"`)
+    } else if (!call) {
+      fail(id, `네트워크 요청 없음 — submitNeoQuestion이 UI에서 호출되지 않음 (P0-1 미수정 상태)`)
+    } else if (call.status !== 200) {
+      fail(id, `HTTP ${call.status}  "${excerpt(resultText)}"`)
+    } else if (!call.hasContent) {
+      fail(id, `HTTP 200이나 content 본문 없음  "${excerpt(resultText)}"`)
+    } else if (/오류|실패|error|limit|다시|login|로그인|인증/i.test(resultText)) {
       fail(id, `오류 응답: "${excerpt(resultText)}"`)
     } else {
-      pass(id, `HTTP ${call?.status ?? '?'}  ${elapsed}s  "${excerpt(resultText)}"`)
+      pass(id, `HTTP 200  ${elapsed}s  "${excerpt(resultText)}"  [${via === 'enter' ? 'Enter키' : '버튼클릭'}]`)
     }
     console.log(`     Console: ${neoLogs.join(' | ') || '(없음)'}`)
   } catch (e) {
@@ -608,21 +624,33 @@ try {
         signal: AbortSignal.timeout(15_000),
       }).catch(e => ({ ok: false, _err: e.message }))
       const warmupData = warmup.ok !== false ? await warmup.json().catch(() => ({})) : {}
-      console.log(`     [P8]  웜업 결과: HTTP ${warmup.status || 'err'}  plan: ${warmupData.plan || '?'}  ok: ${warmupData.ok}`)
+      const warmupMs = warmupData._ms ?? 'N/A'
+      console.log(`     [P8]  웜업 결과: HTTP ${warmup.status || 'err'}  plan: ${warmupData.plan || '?'}  ok: ${warmupData.ok}  _ms: ${warmupMs}`)
+      // P0-3: Cold start 계측 — check-entitlement 서버 측 처리 시간
+      // Worker는 AbortSignal.timeout(3000)으로 호출. _ms > 3000 이면 Worker 타임아웃 원인 확정.
+      if (typeof warmupData._ms === 'number') {
+        if (warmupData._ms > 3000) {
+          console.log(`     [P8]  ⚠️  Cold start 확인: check-entitlement _ms=${warmupData._ms}ms > 3000ms → Worker 3s timeout 초과 원인 입증`)
+        } else {
+          console.log(`     [P8]  ✅  Warm 상태: check-entitlement _ms=${warmupData._ms}ms ≤ 3000ms → Worker timeout 범위 내`)
+        }
+      }
 
       await new Promise(r => setTimeout(r, 1_000))  // 웜업 후 짧은 안정화 대기
 
       let passed = false
       for (let attempt = 1; attempt <= 3; attempt++) {
+        const t0attempt = Date.now()
         const { status, answer, error } = await callNeoChat(refreshed.data.idToken, '대차평균의 원리를 설명해주세요.', 'ko')
+        const attemptMs = Date.now() - t0attempt
         if (status === 200 && answer.trim()) {
-          pass('P8_PRO_NEO_API', `HTTP 200  Pro 경로 확인  시도 ${attempt}  "${excerpt(answer)}"`)
+          pass('P8_PRO_NEO_API', `HTTP 200  Pro 경로 확인  시도 ${attempt}  ${attemptMs}ms  "${excerpt(answer)}"`)
           passed = true; break
         } else if (status === 429 && attempt < 3) {
-          console.log(`     P8_PRO_NEO_API  시도 ${attempt}: HTTP 429 — entitlement 미반영, 2초 후 재시도`)
+          console.log(`     P8_PRO_NEO_API  시도 ${attempt}: HTTP 429  ${attemptMs}ms — entitlement 미반영 (warmup _ms=${warmupMs}ms), 2초 후 재시도`)
           await new Promise(r => setTimeout(r, 2_000))
         } else {
-          fail('P8_PRO_NEO_API', `HTTP ${status}  error: ${error || ''}  시도 ${attempt} — Pro 경로 미작동`)
+          fail('P8_PRO_NEO_API', `HTTP ${status}  ${attemptMs}ms  error: ${error || ''}  시도 ${attempt} — warmup _ms=${warmupMs}ms`)
           break
         }
       }
@@ -748,16 +776,15 @@ try {
       }
     }
 
-    // Firestore users/{uid} 잔여 데이터 확인
+    // Firestore users/{uid} 잔여 데이터 확인 — UID 직접 조회 (P0-2: email 404→500 위양성 방지)
     {
-      const { status, data } = await adminCall('get-plan', { email: testEmail })
-      if (status === 500 || (status === 200 && !data.ok)) {
-        pass('P10_FIRESTORE_CLEANUP', 'Firestore 사용자 문서 정리 확인')
-      } else if (status === 200) {
-        // 계정 삭제 후 get-plan이 여전히 uid를 찾으면 → Firestore 문서는 남아있음 (deleted marker)
-        pass('P10_FIRESTORE_CLEANUP', `deletion 마커 상태  plan: ${data.plan || 'null'}`)
+      const { status, data } = await adminCall('get-plan-by-uid', { uid: testUid })
+      if (status === 200 && data.plan === null) {
+        pass('P10_FIRESTORE_CLEANUP', `Firestore users/${testUid.slice(0, 8)}… plan=null 확인 — 정리 완료`)
+      } else if (status === 200 && data.plan) {
+        fail('P10_FIRESTORE_CLEANUP', `plan 필드 잔여: ${data.plan} — Firestore 미정리 (UID: ${testUid.slice(0, 8)}…)`)
       } else {
-        fail('P10_FIRESTORE_CLEANUP', `예상치 못한 상태  HTTP ${status}`)
+        fail('P10_FIRESTORE_CLEANUP', `예상치 못한 상태  HTTP ${status}  ${data?.error || ''}`)
       }
     }
   } else {

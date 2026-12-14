@@ -82,8 +82,8 @@ async function onUserLoggedIn(user) {
     const userNameEl  = document.getElementById('userName');
     const userPhotoEl = document.getElementById('userPhoto');
 
-    if (userNameEl)  userNameEl.textContent = user.displayName || user.email;
-    if (userPhotoEl && user.photoURL) userPhotoEl.src = user.photoURL;
+    if (userNameEl)  userNameEl.textContent = user.displayName || user.email?.split('@')[0] || '';
+    if (userPhotoEl) userPhotoEl.src = user.photoURL || 'neo-character.png';
 
     await checkUserPlan(user.uid);
     await loadUserDataFromFirestore(user.uid);

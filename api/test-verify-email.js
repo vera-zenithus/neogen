@@ -2,10 +2,21 @@
 import { adminAuth, db, admin } from './_lib/firebaseAdmin.js';
 const ALLOWED = /^neo-stagingtest-[a-z0-9]+@neogenworld\.com$/;
 export default async function handler(req, res) {
+    // 1. 운영 환경 차단 (Vercel production 배포에서는 404)
     if (process.env.VERCEL_ENV === 'production') return res.status(404).end();
     if (req.method !== 'POST') return res.status(405).end();
+    // 2. INTERNAL_SECRET 검증
     const secret = process.env.INTERNAL_SECRET || '';
     if (!secret || req.headers['x-internal-secret'] !== secret) return res.status(401).json({ error: 'forbidden' });
+    // 3. Firebase 프로젝트 ID 강제 검증 — 운영 Firebase 연결 시 완전 차단
+    const allowedFirebaseProject = 'neogen-bb343-test';
+    const actualProject = process.env.FIREBASE_PROJECT_ID || '';
+    if (actualProject !== allowedFirebaseProject) {
+        return res.status(403).json({
+            error: 'wrong_firebase_project',
+            detail: `Admin test API is restricted to ${allowedFirebaseProject}. Actual: ${actualProject || 'NOT_SET'}`,
+        });
+    }
     const { email, action } = req.body || {};
 
     // key-info: 환경변수 키 타입(test/live) 및 매칭 여부 확인 (실제 값 비노출)

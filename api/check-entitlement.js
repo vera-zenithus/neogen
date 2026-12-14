@@ -7,6 +7,7 @@ import { requireUser } from './_lib/firebaseAdmin.js';
 import { verifyEntitlement } from './_lib/entitlement.js';
 
 export default async function handler(req, res) {
+    const t0 = Date.now();
     if (req.method !== 'POST') return res.status(405).end();
 
     // Worker 내부 시크릿 검증
@@ -27,10 +28,11 @@ export default async function handler(req, res) {
     }
 
     const result = await verifyEntitlement(user.uid);
+    const ms = Date.now() - t0;
     if (!result.ok) {
-        return res.status(200).json({ ok: false, plan: 'free', reason: result.reason });
+        return res.status(200).set('X-Response-Ms', String(ms)).json({ ok: false, plan: 'free', reason: result.reason, _ms: ms });
     }
 
     // Return the same verified expiry, not a second potentially stale aggregate read.
-    return res.status(200).json({ ok:true, plan:'pro', expires_at:new Date(result.expiresMs).toISOString() });
+    return res.status(200).set('X-Response-Ms', String(ms)).json({ ok:true, plan:'pro', expires_at:new Date(result.expiresMs).toISOString(), _ms: ms });
 }
