@@ -382,6 +382,20 @@ export default async function handler(req, res) {
             }, { merge: true });
             return res.status(200).json({ ok: true, uid, action: 'set-pro', expires: expires.toISOString() });
         }
+        // set-pro-expires-in: Pro 설정 with custom expiry (T4 — Pro 만료 시나리오 테스트용)
+        if (action === 'set-pro-expires-in') {
+            const { expiresInSeconds } = req.body || {};
+            if (!Number.isInteger(expiresInSeconds) || expiresInSeconds < 1 || expiresInSeconds > 86400) {
+                return res.status(400).json({ error: 'invalid_expiresInSeconds', range: '1–86400' });
+            }
+            const expires = new Date(Date.now() + expiresInSeconds * 1000);
+            await db.collection('users').doc(uid).set({
+                plan: 'pro',
+                plan_expires_at: admin.firestore.Timestamp.fromDate(expires),
+                web_entitlement: { status: 'active', plan: 'pro', expires_at: admin.firestore.Timestamp.fromDate(expires), payment_provider: 'test', updated_at: admin.firestore.FieldValue.serverTimestamp() },
+            }, { merge: true });
+            return res.status(200).json({ ok: true, uid, action: 'set-pro-expires-in', expires: expires.toISOString(), expiresInSeconds });
+        }
         if (action === 'custom-token') {
             const customToken = await adminAuth.createCustomToken(uid);
             return res.status(200).json({ ok: true, uid, customToken });
