@@ -17,6 +17,8 @@
 //   - notification_id 기반 원자적 선점 (Firestore transaction claim)
 //   - 처리 상태: processing → done | failed
 //   - 실패 후 Paddle 재시도 허용 (failed 상태 재처리 가능)
+//   - do_synced: DO 권한 동기화 완료 여부 (done과 별도 — sync 실패 추적)
+//     do_synced=false → sync-entitlement 관리자 액션으로 재동기화 가능
 //
 // 이벤트 순서:
 //   - paddle_last_subscription_event_at (users 루트 필드) 기반 역전 방지
@@ -243,7 +245,10 @@ async function handleApprovedFullRefund(uid, transactionId) {
             updated_at: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
     });
-    await syncKvEntitlement(uid).catch(e => console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message));
+    let synced = false;
+    try { await syncKvEntitlement(uid); synced = true; }
+    catch(e) { console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message); }
+    return synced;
 }
 
 async function handleApprovedChargeback(uid) {
@@ -258,7 +263,10 @@ async function handleApprovedChargeback(uid) {
             updated_at: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
     });
-    await syncKvEntitlement(uid).catch(e => console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message));
+    let synced = false;
+    try { await syncKvEntitlement(uid); synced = true; }
+    catch(e) { console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message); }
+    return synced;
 }
 
 // ── 메인 핸들러 ──────────────────────────────────────────────────
@@ -307,6 +315,9 @@ export default async function handler(req, res) {
         }
     }
 
+    // do_synced: DO 권한 동기화 완료 여부 — 결제 처리 완료(done)와 별도 추적
+    // do_synced=false → sync-entitlement 관리자 액션으로 재동기화 가능 (Firebase write 없음)
+    let doSynced = false;
     try {
         // ── transaction.completed ── Pro 권한 부여
         if (event_type === 'transaction.completed') {
@@ -427,7 +438,8 @@ export default async function handler(req, res) {
                 });
             });
 
-            await syncKvEntitlement(uid).catch(e => console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message));
+            try { await syncKvEntitlement(uid); doSynced = true; }
+            catch(e) { console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message); }
         }
 
         // ── subscription.activated ──
@@ -493,7 +505,8 @@ export default async function handler(req, res) {
                     }, { merge: true });
                 }
             });
-            await syncKvEntitlement(uid).catch(e => console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message));
+            try { await syncKvEntitlement(uid); doSynced = true; }
+            catch(e) { console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message); }
         }
 
         // ── subscription.paused ──
@@ -524,7 +537,8 @@ export default async function handler(req, res) {
                     updated_at: admin.firestore.FieldValue.serverTimestamp(),
                 }, { merge: true });
             });
-            await syncKvEntitlement(uid).catch(e => console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message));
+            try { await syncKvEntitlement(uid); doSynced = true; }
+            catch(e) { console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message); }
         }
 
         // ── subscription.resumed ──
@@ -568,7 +582,8 @@ export default async function handler(req, res) {
                     updated_at: admin.firestore.FieldValue.serverTimestamp(),
                 }, { merge: true });
             });
-            await syncKvEntitlement(uid).catch(e => console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message));
+            try { await syncKvEntitlement(uid); doSynced = true; }
+            catch(e) { console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message); }
         }
 
         // ── subscription.updated ──
@@ -643,9 +658,9 @@ export default async function handler(req, res) {
 
                 if (adjStatus === 'approved') {
                     if (action === 'refund' && adjType === 'full') {
-                        await handleApprovedFullRefund(uid, txnId);
+                        doSynced = await handleApprovedFullRefund(uid, txnId);
                     } else if (action === 'chargeback') {
-                        await handleApprovedChargeback(uid);
+                        doSynced = await handleApprovedChargeback(uid);
                     }
                 }
             }
@@ -669,6 +684,7 @@ export default async function handler(req, res) {
         if (notifRef) {
             await notifRef.update({
                 status: 'done',
+                do_synced: doSynced,
                 notification_id: notificationId || null,
                 processed_at: admin.firestore.FieldValue.serverTimestamp(),
             }).catch((e) => {

@@ -476,6 +476,65 @@ export default async function handler(req, res) {
                 web_entitlement_status: d.web_entitlement?.status || null,
             });
         }
+        // paddle-cancel-subscription: Sandbox 전용 — Paddle API로 구독 취소
+        // 웹훅 발생 테스트 목적 (subscription.canceled 수신 → Firebase 반영 검증)
+        if (action === 'paddle-cancel-subscription') {
+            const { subscriptionId } = req.body || {};
+            if (!subscriptionId) return res.status(400).json({ error: 'subscriptionId required' });
+            const env = process.env.PADDLE_ENVIRONMENT || '';
+            if (env !== 'sandbox') return res.status(403).json({ error: 'sandbox_only' });
+            const apiKey = process.env.PADDLE_API_KEY_2 || '';
+            if (!apiKey) return res.status(503).json({ error: 'paddle_api_key_not_set' });
+            const base = 'https://sandbox-api.paddle.com';
+            try {
+                const r = await fetch(`${base}/subscriptions/${subscriptionId}/cancel`, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ effective_from: 'immediately' }),
+                });
+                const data = await r.json();
+                return res.status(200).json({ ok: r.ok, paddle_status: r.status, data });
+            } catch (e) {
+                return res.status(502).json({ error: e.message });
+            }
+        }
+        // paddle-get-notification-log: event_id로 paddle_notification_log 조회
+        if (action === 'paddle-get-notification-log') {
+            const { eventId } = req.body || {};
+            if (!eventId) return res.status(400).json({ error: 'eventId required' });
+            const snap = await db.collection('paddle_notification_log').doc(eventId).get();
+            if (!snap.exists) return res.status(404).json({ error: 'not_found' });
+            const d = snap.data();
+            return res.status(200).json({
+                ok: true, eventId,
+                status: d.status,
+                do_synced: d.do_synced ?? null,
+                event_type: d.event_type,
+                processed_at: d.processed_at?.toDate?.().toISOString?.() || null,
+            });
+        }
+        // paddle-list-notification-logs: uid의 최근 paddle_notification_log 조회
+        // event_id는 uid와 직접 연결되지 않으므로 orders에서 event_id 역조회
+        if (action === 'paddle-list-recent-logs') {
+            // orders/{PAD-txId}에서 uid의 최근 txId 조회 → notification_log에서 event 찾기
+            const ordersSnap = await db.collection('orders')
+                .where('uid', '==', uid)
+                .where('provider', '==', 'paddle')
+                .orderBy('createdAt', 'desc')
+                .limit(5)
+                .get();
+            const txIds = ordersSnap.docs.map(d => d.data().paddle_transaction_id).filter(Boolean);
+            // paddle_notification_log를 event_type + 최근 항목으로 조회
+            const logsSnap = await db.collection('paddle_notification_log')
+                .where('event_type', '==', 'transaction.completed')
+                .orderBy('started_at', 'desc')
+                .limit(20)
+                .get();
+            const logs = logsSnap.docs
+                .map(d => ({ id: d.id, ...d.data(), started_at: d.data().started_at?.toDate?.().toISOString?.() || null }))
+                .filter(l => l.status === 'done');
+            return res.status(200).json({ ok: true, uid, txIds, logs: logs.slice(0, 5) });
+        }
         await adminAuth.updateUser(uid, { emailVerified: true });
         return res.status(200).json({ ok: true, uid, emailVerified: true, project: process.env.FIREBASE_PROJECT_ID || 'unknown' });
     } catch (err) {
