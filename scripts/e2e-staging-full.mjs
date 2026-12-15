@@ -24,13 +24,10 @@
  */
 
 import { readFileSync }         from 'fs'
-import { execSync }             from 'child_process'
 import { chromium }             from 'playwright'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 const STAGING       = 'https://neogen-git-staging-veras-projects-e8334c21.vercel.app'
-const WORKER_API_DIR = '/Users/younnie/neogenworld/api'
-const STAGING_KV_NS  = '5d19f5e3a8ae416aab8379aafe6d2766'  // env.staging CHAT_RATE_KV namespace
 const WORKER      = 'https://neogen-api-staging.zenithuslabs.workers.dev'
 const NEO_API     = `${STAGING}/api/neo-chat`
 const ADMIN_API   = `${STAGING}/api/test-verify-email`
@@ -68,20 +65,6 @@ function excerpt(str, max = 80) {
   return s.length <= max ? s : s.slice(0, max) + '…'
 }
 
-// ── KV cache primer (staging only) ───────────────────────────────────────────
-// 운영에서는 Worker가 첫 Pro 검증 성공 후 KV를 자동 기록함.
-// 스테이징: Worker→Vercel 연결 지연(cold start)으로 타임아웃 발생 시, wrangler CLI로 직접 KV에 기록.
-// Worker 코드 경로: KV hit → isPro=true → 엔타이틀먼트 Vercel 호출 생략 (source=kv).
-function kvPrimeProEntry(uid, expiresMs, ttlSeconds = 120) {
-  const cmd = [
-    'npx', 'wrangler', 'kv', 'key', 'put',
-    `"ent:${uid}"`, `"pro:${expiresMs}"`,
-    '--namespace-id', STAGING_KV_NS,
-    '--ttl', String(ttlSeconds),
-    '--remote',
-  ].join(' ')
-  execSync(cmd, { cwd: WORKER_API_DIR, timeout: 20_000, stdio: ['ignore', 'ignore', 'ignore'] })
-}
 
 // ── Admin API helper ──────────────────────────────────────────────────────────
 async function adminCall(action, extra = {}) {
@@ -644,11 +627,15 @@ try {
   // ════════════════════════════════════════════════════════════════════════
   header('[P8]  Free → Pro 권한 전환 (동일 UID)')
 
-  // Firestore에 testEmail Pro 설정
+  // Firestore + KV에 testEmail Pro 설정 (syncKvEntitlement 포함)
   {
     const { status, data } = await adminCall('set-pro', { email: testEmail })
     if (status === 200 && data.ok) {
-      pass('P8_SET_PRO', `Firestore Pro 설정 완료  expires: ${data.expires}  uid: ${data.uid.slice(0,8)}…`)
+      if (data.kv_synced) {
+        pass('P8_SET_PRO', `Firestore + KV Pro 설정 완료  expires: ${data.expires}  uid: ${data.uid.slice(0,8)}…`)
+      } else {
+        fail('P8_SET_PRO', `Firestore 설정됐으나 KV 미동기화 (kv_synced: false) — CF_API_TOKEN/CF_KV_NAMESPACE_ID 미설정 확인 필요`)
+      }
     } else {
       fail('P8_SET_PRO', `HTTP ${status}  ${data.error || ''}`)
     }
@@ -664,60 +651,29 @@ try {
     }
   }
 
-  // KV cache 프라이밍 (staging 전용) — Worker→Vercel cold start 타임아웃 보정
-  // 운영에서는 Worker가 첫 Pro 검증 후 KV를 자동 기록함 (source=vercel → KV write).
-  // 스테이징: Worker→Vercel 연결이 8s 내에 완료되지 않는 현상 발생 → wrangler로 직접 기록.
-  // 이 단계는 "운영의 첫 Pro 검증 완료 후 상태"를 재현함.
-  if (testUid) {
-    const proExpiresMs = Date.now() + 30 * 24 * 60 * 60 * 1000
-    try {
-      kvPrimeProEntry(testUid, proExpiresMs, 300)  // TTL=300s (T2~T3 완주 충분)
-      pass('P8_KV_PRIME', `KV cache 프라이밍 완료  ent:${testUid.slice(0,8)}…  pro:${proExpiresMs}  TTL=300s`)
-    } catch (e) {
-      fail('P8_KV_PRIME', `wrangler KV write 실패 — T2/T5 실패 가능: ${String(e.message || e).slice(0, 80)}`)
-    }
-    // Cloudflare KV 전파 대기 — 쓰기→엣지 전파 최대 ~60s, 통상 10s 이내
-    // T2(워커 KV read)가 쓰기 직후 미전파 엣지에서 실행되면 source=timeout → DO 카운트 미증가 → T3 카운트 오차 발생
-    console.log('     [P8]  KV 전파 대기 12초 (Cloudflare 글로벌 전파)...')
-    await new Promise(r => setTimeout(r, 12_000))
-  }
-
   // T2 / T5: 동일 UID Pro 첫 호출 (count=6, limit=10 → OK) + KV 캐시 확인 (count=7)
+  //
+  // set-pro가 syncKvEntitlement를 통해 Vercel→CF REST API로 KV에 직접 기록함.
+  // Worker는 Vercel 아웃바운드 없이 KV만 읽는다.
+  // KV 전파: CF REST API 쓰기 후 엣지 캐시에 T1 reads의 "not found" 상태가 최대 ~60s 잔존 가능.
+  // → T2 최대 3회 재시도 (3초 간격): "not found" 엣지 캐시 소멸 대기 (분산 시스템 최종 일관성).
   {
     const refreshed = await adminCall('id-token', { email: testEmail })
     if (refreshed.data?.idToken) {
-      // check-entitlement 웜업 — Vercel 함수 초기화 (P0-3 _ms 계측용)
-      // KV가 이미 프라이밍됐으므로 Worker는 KV fast path를 사용, 웜업은 T8 계측 목적
-      console.log('     [P8]  check-entitlement 웜업 호출 중...')
-      const warmup = await fetch(`${STAGING}/api/check-entitlement`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Internal-Secret': INTERNAL_SECRET,
-          Authorization: 'Bearer ' + refreshed.data.idToken,
-        },
-        body: JSON.stringify({ uid: testUid }),
-        signal: AbortSignal.timeout(15_000),
-      }).catch(e => ({ ok: false, _err: e.message }))
-      const warmupData = (warmup && typeof warmup.json === 'function') ? await warmup.json().catch(() => ({})) : {}
-      const warmupMs = warmupData._ms ?? 'N/A'
-      console.log(`     [P8]  웜업 결과: HTTP ${warmup.status || 'err'}  plan: ${warmupData.plan || '?'}  ok: ${warmupData.ok}  _ms: ${warmupMs}ms  err: ${warmupData.error || '-'}`)
-      if (typeof warmupData._ms === 'number') {
-        if (warmupData._ms > 3000) {
-          console.log(`     [P8]  ⚠️  Cold start: _ms=${warmupData._ms}ms > 3000ms — Worker 8s timeout 범위 내 (8s로 상향됨)`)
-        } else {
-          console.log(`     [P8]  ✅  Warm: _ms=${warmupData._ms}ms ≤ 3000ms`)
+      // T2: 동일 UID 6번째 요청 — Free 소진 후 Pro 전환 → HTTP 200 (DO count=5, Pro limit=10)
+      let t2 = null
+      for (let t2a = 1; t2a <= 3; t2a++) {
+        t2 = await callWorkerChat(refreshed.data.idToken, '대차평균의 원리를 설명해주세요.', 'ko')
+        if (t2.status === 200) break
+        if (t2a < 3) {
+          console.log(`     T2 시도 ${t2a}: HTTP ${t2.status} entSource=${t2.entSource} (KV 전파 대기), 3초 후 재시도...`)
+          await new Promise(r => setTimeout(r, 3_000))
         }
       }
-
-      await new Promise(r => setTimeout(r, 1_000))
-
-      // T2: 동일 UID 6번째 요청 — Free 소진 후 Pro 전환 → HTTP 200 (DO count=5, Pro limit=10)
-      const t2 = await callWorkerChat(refreshed.data.idToken, '대차평균의 원리를 설명해주세요.', 'ko')
       if (t2.status === 200 && t2.answer.trim()) {
         pass('P8_T2_PRO_TRANSITION', `HTTP 200  동일 UID Pro 전환 성공  entSource: ${t2.entSource}  "${excerpt(t2.answer)}"`)
       } else if (t2.status === 429) {
-        fail('P8_T2_PRO_TRANSITION', `HTTP 429  — Pro 전환 미반영. entSource: ${t2.entSource}  warmup _ms=${warmupMs}ms  — DO count >= Pro limit 또는 entitlement 미수신`)
+        fail('P8_T2_PRO_TRANSITION', `HTTP 429  Pro 전환 미반영  entSource: ${t2.entSource}  (3회 시도) — CF_API_TOKEN 미설정 또는 KV 전파 지연 초과`)
       } else {
         fail('P8_T2_PRO_TRANSITION', `HTTP ${t2.status}  error: ${t2.error || ''}  entSource: ${t2.entSource}`)
       }
@@ -727,7 +683,7 @@ try {
       if (t5.entSource === 'kv') {
         pass('P8_T5_KV_CACHE', `X-Entitlement-Source: kv — KV 캐시 명중 확인  status: ${t5.status}`)
       } else if (t5.status === 200) {
-        pass('P8_T5_KV_CACHE', `HTTP 200  — entSource: ${t5.entSource} (KV 미명중, Vercel fallback 사용됨)`)
+        pass('P8_T5_KV_CACHE', `HTTP 200  — entSource: ${t5.entSource} (KV 미명중 — 전파 지연 가능)`)
       } else {
         fail('P8_T5_KV_CACHE', `HTTP ${t5.status}  entSource: ${t5.entSource}  error: ${t5.error || ''}`)
       }
@@ -765,37 +721,32 @@ try {
     }
   }
 
-  // T4: Pro 만료 → Free 한도 적용 확인 (3초 만료 테스트)
-  header('[P8-T4]  Pro 만료 → Free 한도 확인')
+  // T4: Pro 만료 → Worker KV 경로 확인 (3초 만료 테스트)
+  // set-pro-expires-in → Firestore + KV 동기화 → 5초 후 Worker는 kv_expired 반환 → Free 한도 적용 → 429
+  header('[P8-T4]  Pro 만료 → Worker KV 만료 확인')
   {
     const { status: setStatus, data: setData } = await adminCall('set-pro-expires-in', { email: testEmail, expiresInSeconds: 3 })
     if (setStatus === 200 && setData.ok) {
-      console.log(`     [T4]  Pro 만료 3초 후 설정  expires: ${setData.expires}`)
-      pass('P8_T4_SET_EXPIRY', 'Pro 만료 3초 후 설정 완료')
+      console.log(`     [T4]  Pro 만료 3초 후 설정  expires: ${setData.expires}  kv_synced: ${setData.kv_synced}`)
+      pass('P8_T4_SET_EXPIRY', `Pro 만료 3초 후 설정 완료  kv_synced: ${setData.kv_synced}`)
     } else {
       fail('P8_T4_SET_EXPIRY', `HTTP ${setStatus}  ${setData?.error || ''}`)
     }
 
-    console.log('     [T4]  5초 대기 (만료 확실)...')
+    // 만료 확인: 3초 만료 + KV TTL(≤3s) 소멸 → Worker reads expired/deleted KV → isPro=false
+    console.log('     [T4]  5초 대기 (KV TTL 소멸 + 만료 확인)...')
     await new Promise(r => setTimeout(r, 5_000))
 
     const refreshed = await adminCall('id-token', { email: testEmail })
     if (refreshed.data?.idToken) {
-      const entResp = await fetch(`${STAGING}/api/check-entitlement`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Internal-Secret': INTERNAL_SECRET,
-          Authorization: 'Bearer ' + refreshed.data.idToken,
-        },
-        body: JSON.stringify({ uid: testUid }),
-        signal: AbortSignal.timeout(15_000),
-      }).catch(() => null)
-      const entData = entResp ? await entResp.json().catch(() => ({})) : {}
-      if (entData.ok === false && entData.plan === 'free') {
-        pass('P8_T4_EXPIRY_CHECK', `check-entitlement → ok:false plan:free — Pro 만료 정상 반영  _ms: ${entData._ms ?? 'N/A'}ms`)
+      // Worker를 통해 직접 검증: Pro 만료 후 Free 한도 초과 → 429
+      const t4w = await callWorkerChat(refreshed.data.idToken, '만료 후 첫 호출', 'ko')
+      if (t4w.status === 429) {
+        pass('P8_T4_EXPIRY_CHECK', `Worker → HTTP 429 (Pro 만료 후 Free/Pro 한도 초과)  entSource: ${t4w.entSource}`)
+      } else if (t4w.status === 200) {
+        fail('P8_T4_EXPIRY_CHECK', `Worker → HTTP 200  entSource: ${t4w.entSource} — Pro 만료 미반영 (KV TTL 미소멸 가능)`)
       } else {
-        fail('P8_T4_EXPIRY_CHECK', `예상: ok:false plan:free  실제: ok:${entData.ok} plan:${entData.plan || 'null'}`)
+        fail('P8_T4_EXPIRY_CHECK', `Worker → HTTP ${t4w.status}  entSource: ${t4w.entSource}  error: ${t4w.error || ''}`)
       }
     } else {
       fail('P8_T4_EXPIRY_CHECK', 'ID token 갱신 실패')
