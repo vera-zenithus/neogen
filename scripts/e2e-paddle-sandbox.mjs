@@ -408,49 +408,25 @@ if (checkoutTxnId && monthlyIdToken) {
     console.log('     [CHK]  카드 입력 자동화:', JSON.stringify(fillResult))
 
     if (!fillResult.ok) {
-      // 자동화 실패 — 베라에게 수동 완료 요청
+      // 자동화 실패 — 베라에게 수동 완료 요청 (Paddle txn billed 감지로 자동 진행)
       console.log('\n' + '━'.repeat(64))
-      console.log('  🔔 베라 조작 필요 (최소한):')
-      console.log(`     Paddle Checkout overlay에서 아래 테스트 카드를 입력하고 결제를 완료해주세요.`)
+      console.log('  🔔 베라 조작 필요:')
+      console.log('     브라우저 창 Paddle Checkout overlay에서 카드를 입력하고 결제를 완료해주세요.')
       console.log(`     카드 번호: ${CARD_SUCCESS_NUM}`)
-      console.log(`     만료일: 12/28  CVV: 100`)
-      console.log(`     이름: Neo Test  우편번호: 10001`)
-      console.log('  브라우저 창을 확인하고 완료되면 Enter를 누르세요...')
+      console.log(`     만료일: 12/28  CVV: 100  이름: Neo Test  우편번호: 10001`)
+      console.log('     결제 완료 시 자동으로 계속 진행됩니다 (최대 3분 대기)...')
       console.log('━'.repeat(64))
-
-      // 결제 완료 대기 (베라 수동 조작)
-      await new Promise(resolve => {
-        process.stdin.once('data', resolve)
-        process.stdin.resume()
-        // 또는 성공 URL 대기
-        successPromise.then(resolve)
-      })
     } else {
       // 자동화 성공 — 제출
       const submitted = await submitPaddleCheckout(page)
-      if (submitted) {
-        console.log('     [CHK]  카드 제출 완료 — Paddle 처리 대기 (최대 30초)...')
-      }
-      // 제출 후 Paddle txn 상태 폴링 (billed/completed 대기)
-      const txnStatus = await pollPaddleTxnBilled(checkoutTxnId, 30_000)
-      if (txnStatus) {
-        console.log(`     [CHK]  Paddle txn status: ${txnStatus} — 결제 처리 완료`)
-      } else {
-        // 자동화 성공처럼 보였지만 Paddle이 미처리 → 베라에게 수동 완료 요청
-        console.log('\n' + '━'.repeat(64))
-        console.log('  🔔 베라 조작 필요:')
-        console.log('     카드 입력 자동화 후 Paddle이 미처리 상태입니다.')
-        console.log('     브라우저 창에서 카드 입력을 직접 확인하고 결제를 완료해주세요.')
-        console.log(`     카드 번호: ${CARD_SUCCESS_NUM}  만료일: 12/28  CVV: 100`)
-        console.log(`     이름: Neo Test  우편번호: 10001`)
-        console.log('  완료 후 Enter를 누르세요...')
-        console.log('━'.repeat(64))
-        await new Promise(resolve => {
-          process.stdin.once('data', resolve)
-          process.stdin.resume()
-          successPromise.then(resolve)
-        })
-      }
+      if (submitted) console.log('     [CHK]  카드 제출 완료')
+    }
+
+    // 자동화 성공 여부와 무관하게 Paddle txn billed/completed 폴링 (최대 3분)
+    // 베라가 브라우저에서 직접 카드 입력 완료 시 billed 상태로 전환 → 자동 진행
+    const txnStatus = await pollPaddleTxnBilled(checkoutTxnId, 180_000)
+    if (txnStatus) {
+      console.log(`     [CHK]  Paddle txn status: ${txnStatus}`)
     }
 
     // CHK_CHECKOUT_COMPLETE 판정 기준 (베라 ZEN 원칙):
@@ -740,33 +716,16 @@ header('[YEARLY]  연간 Pro 결제')
           if (!fillR.ok) {
             console.log('\n' + '━'.repeat(64))
             console.log('  🔔 베라 조작 필요 (연간 결제):')
-            console.log(`     카드 번호: ${CARD_SUCCESS_NUM}`)
-            console.log(`     만료일: 12/28  CVV: 100`)
-            console.log('  브라우저에서 결제를 완료하고 Enter를 누르세요...')
+            console.log(`     브라우저 창 Paddle Checkout overlay에서 카드를 입력해주세요.`)
+            console.log(`     카드 번호: ${CARD_SUCCESS_NUM}  만료일: 12/28  CVV: 100`)
+            console.log('     결제 완료 시 자동으로 계속 진행됩니다 (최대 3분 대기)...')
             console.log('━'.repeat(64))
-            await new Promise(resolve => {
-              process.stdin.once('data', resolve)
-              process.stdin.resume()
-            })
           } else {
             await submitPaddleCheckout(page)
-            // 제출 후 Paddle txn 상태 폴링
-            const yearlyTxnStatus = await pollPaddleTxnBilled(data.paddleTxnId, 30_000)
-            if (!yearlyTxnStatus) {
-              console.log('\n' + '━'.repeat(64))
-              console.log('  🔔 베라 조작 필요 (연간 결제):')
-              console.log('     자동화 후 Paddle 미처리 — 브라우저에서 카드 입력을 완료해주세요.')
-              console.log(`     카드 번호: ${CARD_SUCCESS_NUM}  만료일: 12/28  CVV: 100`)
-              console.log('  완료 후 Enter를 누르세요...')
-              console.log('━'.repeat(64))
-              await new Promise(resolve => {
-                process.stdin.once('data', resolve)
-                process.stdin.resume()
-              })
-            } else {
-              console.log(`     [YEARLY]  Paddle txn status: ${yearlyTxnStatus}`)
-            }
           }
+          // 자동화 성공 여부와 무관하게 txn billed 폴링 (최대 3분)
+          const yearlyTxnStatus = await pollPaddleTxnBilled(data.paddleTxnId, 180_000)
+          if (yearlyTxnStatus) console.log(`     [YEARLY]  Paddle txn status: ${yearlyTxnStatus}`)
 
           // 웹훅 대기
           console.log('     [YEARLY]  Firebase 폴링...')
@@ -842,13 +801,10 @@ header('[FAIL]  결제 실패 카드 — transaction.payment_failed 확인')
           if (!fillR.ok) {
             console.log('\n' + '━'.repeat(64))
             console.log('  🔔 베라 조작 필요 (결제 실패 테스트):')
-            console.log(`     실패 카드: ${CARD_FAIL_NUM}  만료: 12/28  CVV: 100`)
-            console.log('  결제 완료(실패) 후 Enter를 누르세요...')
+            console.log(`     실패(거절) 카드: ${CARD_FAIL_NUM}  만료: 12/28  CVV: 100`)
+            console.log('     결제 시도 후 거절 확인 — 최대 60초 대기 후 자동 진행...')
             console.log('━'.repeat(64))
-            await new Promise(resolve => {
-              process.stdin.once('data', resolve)
-              process.stdin.resume()
-            })
+            await page.waitForTimeout(60_000)
           } else {
             await submitPaddleCheckout(page)
             await page.waitForTimeout(10_000)
