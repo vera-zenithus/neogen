@@ -150,13 +150,26 @@ export async function recalcPlanFromOrders(uid) {
 
 // verifySubscription 대체 — 플랫폼별 or 전체 체크
 // platform: 'web' | 'ios' | 'android' | undefined(전체)
+// 반환: { ok, expiresMs?, stateVersion, reason? }
+//   stateVersion: 세 플랫폼 중 가장 최신 updated_at.toMillis() — DO 이벤트 순서 보장용
+//   Firebase 서버 타임스탬프 기반 → Date.now() 단독 순서 판정 금지 (P0-1)
 export async function verifyEntitlement(uid, platform) {
     const snap = await db.collection('users').doc(uid).get();
-    if (!snap.exists) return { ok: false, reason: 'no_user' };
+    if (!snap.exists) return { ok: false, reason: 'no_user', stateVersion: Date.now() };
     const d = snap.data();
 
     const fields = {web:'web_entitlement',ios:'ios_entitlement',android:'android_entitlement'};
-    if (platform && !Object.hasOwn(fields,platform)) return {ok:false,reason:'invalid_platform'};
+    if (platform && !Object.hasOwn(fields,platform)) return {ok:false,reason:'invalid_platform',stateVersion:Date.now()};
     const expiresMs = platform ? activeExpiry(d[fields[platform]]) : resolveEntitlement(d).expiresMs;
-    return expiresMs ? {ok:true,expiresMs} : {ok:false,reason:'no_active_entitlement'};
+
+    // 세 플랫폼의 updated_at 중 최댓값 — Firebase 서버 타임스탬프 (ms)
+    const stateVersion = Math.max(
+        d.web_entitlement?.updated_at?.toMillis?.() ?? 0,
+        d.ios_entitlement?.updated_at?.toMillis?.() ?? 0,
+        d.android_entitlement?.updated_at?.toMillis?.() ?? 0,
+    ) || Date.now(); // 엔타이틀먼트 없는 신규 사용자 폴백
+
+    return expiresMs
+        ? { ok: true, expiresMs, stateVersion }
+        : { ok: false, reason: 'no_active_entitlement', stateVersion };
 }

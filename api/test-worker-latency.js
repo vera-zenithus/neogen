@@ -10,6 +10,11 @@ export default async function handler(req, res) {
         return res.status(405).json({ error: 'method_not_allowed' })
     }
 
+    // P0-3: 운영 환경 차단 — E2E 전용 테스트 API
+    if (process.env.VERCEL_ENV === 'production') {
+        return res.status(403).json({ error: 'forbidden_in_production' })
+    }
+
     const secret = req.headers['x-internal-secret'] || ''
     const expectedSecret = process.env.INTERNAL_SECRET || ''
     // 미설정 또는 불일치 → 401 (secret 값 미노출)

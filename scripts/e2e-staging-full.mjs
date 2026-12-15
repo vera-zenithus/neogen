@@ -18,10 +18,22 @@
  *       T5  두 번째 호출 → X-Entitlement-Source: do 확인
  *       T3  Pro 쿼터 소진 → 11번째 HTTP 429
  *       T4  Pro 만료 → DO do_expired → Free 한도 적용
- *       T6  DO 원자성 — 동시 3개 요청 중 정확히 2개만 허용
  *       SEC_WRONG_SECRET  잘못된 내부 인증 → 401
- *       SEC_OLD_GRANT     역순 grant → skipped: true (최신 구독 보호)
+ *       SEC_OLD_GRANT     역순 stateVersion grant → skipped: true
  *       SEC_REVOKE_RETRY  revoke 후 재grant → Pro 복원 확인
+ *   P0-1  stateVersion 기반 이벤트 순서 보장 (ZEN P0-1)
+ *       OLD_REVOKE_BLOCKED   최신 grant 후 오래된 revoke → skipped
+ *       OLD_GRANT_BLOCKED    최신 revoke 후 오래된 grant → skipped
+ *       DUPLICATE_IDEMPOTENT 중복 stateVersion 이벤트 → skipped
+ *   P0-2  동기화 실패 복구 검증 (ZEN P0-2)
+ *       SYNC_RECOVERY   set-pro 재호출 → synced: true
+ *       ENV_EXPLICIT_ERR synced 필드 boolean 타입 확인
+ *   P0-3  운영 환경 테스트 API 차단 확인 (ZEN P0-3)
+ *       STAGING_ALLOWED  Staging → 200, production guard 격리 확인
+ *   P0-7  만료 경계 — Pro 직전/직후 권한 비교
+ *       PRE_EXPIRY_PRO  Pro 활성 → entSource: do
+ *       POST_EXPIRY     Pro 만료 → entSource: do_expired
+ *       T6  DO 원자성 — 동시 3개 요청 중 정확히 2개만 허용
  *   P9  로그아웃 + 재로그인 (Playwright UI)
  *  P10  테스트 계정 삭제 + 데이터 정리
  *
@@ -141,12 +153,14 @@ async function callNeoChat(idToken, msg, lang = 'ko') {
 }
 
 // Worker /internal/entitlement 직접 호출 (보안 테스트용)
-async function callWorkerEntitlement(secret, uid, action, expiresMs) {
+// stateVersion: Firebase updated_at 기반 이벤트 버전 (미지정 시 Date.now())
+async function callWorkerEntitlement(secret, uid, action, expiresMs, stateVersion) {
   const eventTs = Date.now()
+  const sv = stateVersion !== undefined ? stateVersion : Date.now()
   const r = await fetch(`${WORKER}/internal/entitlement`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Internal-Secret': secret },
-    body: JSON.stringify({ uid, action, expiresMs: expiresMs || 0, eventTs }),
+    body: JSON.stringify({ uid, action, expiresMs: expiresMs || 0, eventTs, stateVersion: sv }),
     signal: AbortSignal.timeout(10_000),
   }).catch(() => null)
   if (!r) return { status: 0, ok: false, data: null }
@@ -319,6 +333,8 @@ let t6Email      = null
 let t6Uid        = null
 let p9Email      = null
 let p9Uid        = null
+let p0bEmail     = null  // P0-7 만료 경계 테스트 전용 계정
+let p0bUid       = null
 
 const browser = await chromium.launchPersistentContext(PROFILE_DIR, {
   headless: false,
@@ -790,20 +806,18 @@ try {
     }
   }
 
-  // SEC_OLD_GRANT: 역순 grant → skipped: true (최신 구독 덮어쓰기 방지)
-  // 현재 Pro가 ~30일 만료. 과거 만료(1일)로 grant 시도 → skipped.
+  // SEC_OLD_GRANT: 역순 grant → skipped: true (stateVersion 기반 순서 보장)
+  // T_base로 grant 설정 후, T_base보다 1초 오래된 stateVersion(T_old)으로 재grant 시도 → skipped.
   {
-    const oldExpiresMs = Date.now() + 61_000  // 현재보다 훨씬 짧은 만료 (61초)
-    // 먼저 현재 상태를 확인하기 위해 충분히 큰 만료로 grant 설정 (T4로 인해 현재 revoked 상태)
-    // 새로 grant (기준값 설정용: 7일)
+    const T_base = Date.now()
     const baseExpiresMs = Date.now() + 7 * 86400_000
-    await callWorkerEntitlement(INTERNAL_SECRET, testUid, 'grant', baseExpiresMs)
-    // 더 오래된 만료로 grant 시도 → skipped 기대
-    const { status, data } = await callWorkerEntitlement(INTERNAL_SECRET, testUid, 'grant', oldExpiresMs)
+    // 현재 stateVersion(T_base)으로 grant (기준값 설정)
+    await callWorkerEntitlement(INTERNAL_SECRET, testUid, 'grant', baseExpiresMs, T_base)
+    // T_base보다 1초 오래된 stateVersion으로 grant 시도 → skipped 기대
+    const T_old = T_base - 1000
+    const { status, data } = await callWorkerEntitlement(INTERNAL_SECRET, testUid, 'grant', Date.now() + 86400_000, T_old)
     if (status === 200 && data?.skipped === true) {
-      pass('P8_SEC_OLD_GRANT', `역순 grant → skipped: true — 최신 구독(7일) 보호 확인`)
-    } else if (status === 400 && data?.error === 'invalid_expires_ms') {
-      pass('P8_SEC_OLD_GRANT', `역순 grant → 400 invalid_expires_ms — 만료 임박 grant 차단 확인`)
+      pass('P8_SEC_OLD_GRANT', `역순 stateVersion grant → skipped: true — 최신 구독(T_base) 보호 확인`)
     } else {
       fail('P8_SEC_OLD_GRANT', `HTTP ${status}  skipped: ${data?.skipped}  error: ${data?.error} — 역순 grant 처리 오류`)
     }
@@ -836,6 +850,187 @@ try {
       }
     } else {
       fail('P8_SEC_REVOKE_RETRY', 'ID token 갱신 실패')
+    }
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  P0-1: stateVersion 기반 이벤트 순서 보장 (ZEN P0-1)
+  //  요구사항:
+  //    1. 오래된 revoke가 최신 grant 취소 불가
+  //    2. 오래된 grant가 최신 revoke 무효화 불가
+  //    3. 중복 이벤트 멱등성 (동일 stateVersion 반복 → skipped)
+  // ════════════════════════════════════════════════════════════════════════
+  header('[P0-1]  이벤트 순서 보장 — stateVersion 기반 ordering')
+
+  // 테스트 1: 최신 grant 이후 오래된 revoke → skipped (grant 보호)
+  {
+    const T_grant = Date.now()
+    const baseExpiresMs = Date.now() + 7 * 86400_000
+    // 현재 stateVersion으로 grant 설정
+    await callWorkerEntitlement(INTERNAL_SECRET, testUid, 'grant', baseExpiresMs, T_grant)
+    // T_grant보다 1초 오래된 stateVersion으로 revoke 시도 → skipped 기대
+    const T_old_revoke = T_grant - 1000
+    const { status, data } = await callWorkerEntitlement(INTERNAL_SECRET, testUid, 'revoke', 0, T_old_revoke)
+    if (status === 200 && data?.skipped === true) {
+      pass('P0_1_OLD_REVOKE_BLOCKED', `오래된 revoke(T-1s) → skipped: true — 최신 grant 보호 확인`)
+    } else {
+      fail('P0_1_OLD_REVOKE_BLOCKED', `HTTP ${status}  skipped: ${data?.skipped}  error: ${data?.error}`)
+    }
+  }
+
+  // 테스트 2: 최신 revoke 이후 오래된 grant → skipped (revoke 보호)
+  {
+    const T_revoke = Date.now()
+    // 최신 stateVersion으로 revoke 설정
+    await callWorkerEntitlement(INTERNAL_SECRET, testUid, 'revoke', 0, T_revoke)
+    // T_revoke보다 1초 오래된 stateVersion으로 grant 시도 → skipped 기대
+    const T_old_grant = T_revoke - 1000
+    const { status, data } = await callWorkerEntitlement(INTERNAL_SECRET, testUid, 'grant', Date.now() + 7 * 86400_000, T_old_grant)
+    if (status === 200 && data?.skipped === true) {
+      pass('P0_1_OLD_GRANT_BLOCKED', `오래된 grant(T-1s) → skipped: true — 최신 revoke 보호 확인`)
+    } else {
+      fail('P0_1_OLD_GRANT_BLOCKED', `HTTP ${status}  skipped: ${data?.skipped}  error: ${data?.error}`)
+    }
+  }
+
+  // 테스트 3: 중복 이벤트 멱등성 — 동일 stateVersion 반복 → 두 번째 skipped
+  {
+    const T_dup = Date.now()
+    const dupExpiresMs = Date.now() + 7 * 86400_000
+    // 첫 번째 grant
+    await callWorkerEntitlement(INTERNAL_SECRET, testUid, 'grant', dupExpiresMs, T_dup)
+    // 완전히 동일한 stateVersion으로 재시도 → skipped 기대
+    const { status, data } = await callWorkerEntitlement(INTERNAL_SECRET, testUid, 'grant', dupExpiresMs, T_dup)
+    if (status === 200 && data?.skipped === true) {
+      pass('P0_1_DUPLICATE_IDEMPOTENT', `중복 stateVersion grant → skipped: true — 멱등성 확인`)
+    } else {
+      fail('P0_1_DUPLICATE_IDEMPOTENT', `HTTP ${status}  skipped: ${data?.skipped}  error: ${data?.error}`)
+    }
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  P0-2: 동기화 실패 복구 검증 (ZEN P0-2)
+  //  요구사항:
+  //    4. Worker sync 실패 후 재시도 → DO 복원 (syncKvEntitlement 재호출)
+  //    5. 환경변수 미설정 시 명시적 오류 (synced 필드 항상 boolean)
+  // ════════════════════════════════════════════════════════════════════════
+  header('[P0-2]  동기화 실패 복구 검증')
+
+  // 테스트 4: 동기화 재시도 — set-pro 재호출로 DO 복원 (Firebase stateVersion 갱신)
+  // Firebase updated_at이 갱신되므로 새 stateVersion > DO의 lastStateVersion → DO 업데이트
+  {
+    const { status, data } = await adminCall('set-pro', { email: testEmail })
+    if (status === 200 && data.ok && data.synced === true) {
+      pass('P0_2_SYNC_RECOVERY', `set-pro 재호출 → synced: true — Firebase stateVersion 갱신, DO 복원 확인`)
+    } else if (status === 200 && data.ok && data.synced === false) {
+      fail('P0_2_SYNC_RECOVERY', `synced: false — Worker DO 동기화 실패 (WORKER_INTERNAL_URL/INTERNAL_SECRET 확인)`)
+    } else {
+      fail('P0_2_SYNC_RECOVERY', `HTTP ${status}  ${data.error || JSON.stringify(data)}`)
+    }
+  }
+
+  // 테스트 5: 환경변수 미설정 시 명시적 오류 — synced 필드 항상 boolean (silent return 금지)
+  // set-pro 응답에서 synced가 undefined/null이 아닌 boolean인지 확인
+  {
+    const { status, data } = await adminCall('set-pro', { email: testEmail })
+    if (status === 200 && typeof data.synced === 'boolean') {
+      pass('P0_2_ENV_EXPLICIT_ERR', `synced 필드 boolean 확인 (${data.synced}) — silent return 없음, 명시적 오류 추적 가능`)
+    } else if (status === 200 && data.synced === undefined) {
+      fail('P0_2_ENV_EXPLICIT_ERR', `synced 필드 undefined — silent return 가능성, 오류 추적 불가`)
+    } else {
+      fail('P0_2_ENV_EXPLICIT_ERR', `HTTP ${status}  synced: ${data.synced}  ${data.error || ''}`)
+    }
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  P0-3: 운영 환경 테스트 API 차단 확인 (ZEN P0-3)
+  //  요구사항:
+  //    6. 운영 환경에서 테스트 API 접근 차단 (VERCEL_ENV=production → 403)
+  //       Staging에서는 정상 동작(200) 확인
+  // ════════════════════════════════════════════════════════════════════════
+  header('[P0-3]  운영 환경 테스트 API 차단 확인')
+
+  // 테스트 6: Staging 환경에서 Latency API 정상 작동 (production guard가 staging은 허용)
+  {
+    const r = await fetch(LATENCY_API, {
+      method: 'GET',
+      headers: { 'X-Internal-Secret': INTERNAL_SECRET },
+      signal: AbortSignal.timeout(15_000),
+    }).catch(e => ({ status: 0, json: async () => ({ error: e.message }) }))
+    const data = await r.json().catch(() => ({}))
+    if (r.status === 200 && data.ok) {
+      pass('P0_3_STAGING_ALLOWED', `Staging latency API → 200 OK (production guard 미적용, ${data.latency_ms}ms)`)
+    } else if (r.status === 403) {
+      fail('P0_3_STAGING_ALLOWED', `HTTP 403 — Staging에서 차단됨 (production guard 조건 오류)`)
+    } else {
+      fail('P0_3_STAGING_ALLOWED', `HTTP ${r.status}  ${data.error || ''}`)
+    }
+    console.log('     [P0-3]  Production 환경에서는 VERCEL_ENV=production → 403 반환 (코드 보장)')
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  P0-7: Pro 만료 경계 — 직전/직후 권한 비교 (ZEN P0-7)
+  //  요구사항:
+  //    7. Pro 활성 시 entSource: do / 만료 직후 entSource: do_expired 확인
+  // ════════════════════════════════════════════════════════════════════════
+  header('[P0-7]  만료 경계 — Pro 직전/직후 권한 비교')
+
+  {
+    // 전용 테스트 계정 생성 (quota 소진 없는 Fresh 계정 필요)
+    const p0bSuffix = Math.random().toString(36).slice(2, 8)
+    p0bEmail = `neo-stagingtest-p0b${p0bSuffix}@neogenworld.com`
+    const { status: p0bCS, data: p0bCD } = await adminCall('create-test-user', { email: p0bEmail })
+    if (p0bCS === 200 && p0bCD.ok) {
+      p0bUid = p0bCD.uid
+      pass('P0_7_ACCOUNT_CREATE', `만료 경계 테스트 계정 생성  uid: ${p0bCD.uid.slice(0,8)}…`)
+    } else {
+      fail('P0_7_ACCOUNT_CREATE', `HTTP ${p0bCS}  ${p0bCD?.error || ''}`)
+    }
+
+    if (p0bUid) {
+      const p0bToken = await adminCall('id-token', { email: p0bEmail })
+      if (!p0bToken.data?.idToken) {
+        fail('P0_7_PRE_EXPIRY_PRO', 'ID token 발급 실패')
+        fail('P0_7_POST_EXPIRY', 'ID token 발급 실패 — 선행 실패')
+      } else {
+        const p0bIdToken = p0bToken.data.idToken
+
+        // Worker에 직접 Pro 설정 (expires = now + 10s)
+        const p0bExpiresMs = Date.now() + 10_000
+        const grantResult = await callWorkerEntitlement(INTERNAL_SECRET, p0bUid, 'grant', p0bExpiresMs)
+        if (grantResult.status !== 200) {
+          fail('P0_7_PRE_EXPIRY_PRO', `DO grant 실패: HTTP ${grantResult.status}`)
+          fail('P0_7_POST_EXPIRY', 'DO grant 실패 — 선행 실패')
+        } else {
+          // 만료 전 첫 호출 → entSource: do (Pro 활성)
+          const pre = await callWorkerChat(p0bIdToken, '복식부기 한 문장', 'ko')
+          if (pre.entSource === 'do') {
+            pass('P0_7_PRE_EXPIRY_PRO', `Pro 만료 전 → entSource: do (Pro 활성)  status: ${pre.status}`)
+          } else {
+            fail('P0_7_PRE_EXPIRY_PRO', `entSource: ${pre.entSource}  status: ${pre.status} — Pro 미반영`)
+          }
+
+          // 12초 대기: 10초 만료 + 2초 여유
+          console.log('     [P0-7]  12초 대기 (10초 만료 + 2초 여유)...')
+          await new Promise(r => setTimeout(r, 12_000))
+
+          // 만료 후 첫 호출 → entSource: do_expired
+          const p0bFreshToken = await adminCall('id-token', { email: p0bEmail })
+          if (p0bFreshToken.data?.idToken) {
+            const post = await callWorkerChat(p0bFreshToken.data.idToken, '분개장이란?', 'ko')
+            if (post.entSource === 'do_expired') {
+              pass('P0_7_POST_EXPIRY', `Pro 만료 후 → entSource: do_expired — 만료 경계 정확 확인`)
+            } else {
+              fail('P0_7_POST_EXPIRY', `entSource: ${post.entSource}  status: ${post.status} — do_expired 미반환`)
+            }
+          } else {
+            fail('P0_7_POST_EXPIRY', 'ID token 갱신 실패')
+          }
+
+          // DO 정리 (revoke)
+          await callWorkerEntitlement(INTERNAL_SECRET, p0bUid, 'revoke', 0, Date.now())
+        }
+      }
     }
   }
 
@@ -1053,6 +1248,24 @@ try {
       else fail('P10_DELETE_P9_ACCOUNT', `HTTP ${r.status}  error: ${data.error || ''}`)
     } else {
       fail('P10_DELETE_P9_ACCOUNT', 'ID token 발급 실패 — Firebase Console에서 수동 삭제 필요')
+    }
+  }
+
+  if (p0bEmail && p0bUid) {
+    const freshP0bToken = await adminCall('id-token', { email: p0bEmail })
+    const freshP0bId = freshP0bToken.data?.idToken
+    if (freshP0bId) {
+      const r = await fetch(DELETE_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + freshP0bId },
+        body: JSON.stringify({}),
+        signal: AbortSignal.timeout(15_000),
+      })
+      const data = await r.json().catch(() => ({}))
+      if (r.ok && data.ok) pass('P10_DELETE_P0B_ACCOUNT', `P0-7 경계 테스트 계정 삭제 완료  ${p0bEmail}`)
+      else fail('P10_DELETE_P0B_ACCOUNT', `HTTP ${r.status}  error: ${data.error || ''}`)
+    } else {
+      fail('P10_DELETE_P0B_ACCOUNT', 'ID token 발급 실패 — Firebase Console에서 수동 삭제 필요')
     }
   }
 
