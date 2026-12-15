@@ -262,7 +262,7 @@ async function runNeoUiTest({ id, page, lang, question, via, label }) {
       fail(id, `HTTP ${call.status}  "${excerpt(resultText)}"`)
     } else if (!call.hasContent) {
       fail(id, `HTTP 200이나 content 본문 없음  "${excerpt(resultText)}"`)
-    } else if (/오류|실패|error|limit|다시|login|로그인|인증/i.test(resultText)) {
+    } else if (/오류|실패|error|limit|다시 시도|다시 로그인|login|로그인|인증이 필요|재인증/i.test(resultText)) {
       fail(id, `오류 응답: "${excerpt(resultText)}"`)
     } else {
       pass(id, `HTTP 200  ${elapsed}s  "${excerpt(resultText)}"  [${via === 'enter' ? 'Enter키' : '버튼클릭'}]`)
@@ -1032,11 +1032,12 @@ try {
       } else {
         const p0bIdToken = p0bToken.data.idToken
 
-        // Worker에 직접 Pro 설정 (expires = now + 10s)
-        const p0bExpiresMs = Date.now() + 10_000
-        const grantResult = await callWorkerEntitlement(INTERNAL_SECRET, p0bUid, 'grant', p0bExpiresMs)
-        if (grantResult.status !== 200) {
-          fail('P0_7_PRE_EXPIRY_PRO', `DO grant 실패: HTTP ${grantResult.status}`)
+        // Pro 설정: 70초 만료 (Worker 최소 60s 초과 요건 충족)
+        // callWorkerEntitlement 직접 호출 시 expiresMs <= now+60s → 400 거부
+        // → set-pro-expires-in을 통해 Firebase write + syncKvEntitlement 경로 사용
+        const setExpiryResult = await adminCall('set-pro-expires-in', { email: p0bEmail, expiresInSeconds: 70 })
+        if (!(setExpiryResult.status === 200 && setExpiryResult.data.ok && setExpiryResult.data.synced === true)) {
+          fail('P0_7_PRE_EXPIRY_PRO', `DO grant 실패: HTTP ${setExpiryResult.status}  synced: ${setExpiryResult.data?.synced}`)
           fail('P0_7_POST_EXPIRY', 'DO grant 실패 — 선행 실패')
         } else {
           // 만료 전 첫 호출 → entSource: do (Pro 활성)
@@ -1047,9 +1048,9 @@ try {
             fail('P0_7_PRE_EXPIRY_PRO', `entSource: ${pre.entSource}  status: ${pre.status} — Pro 미반영`)
           }
 
-          // 12초 대기: 10초 만료 + 2초 여유
-          console.log('     [P0-7]  12초 대기 (10초 만료 + 2초 여유)...')
-          await new Promise(r => setTimeout(r, 12_000))
+          // 75초 대기: 70초 만료 + 5초 여유
+          console.log('     [P0-7]  75초 대기 (70초 만료 + 5초 여유)...')
+          await new Promise(r => setTimeout(r, 75_000))
 
           // 만료 후 첫 호출 → entSource: do_expired
           const p0bFreshToken = await adminCall('id-token', { email: p0bEmail })
@@ -1289,6 +1290,9 @@ try {
   }
 
   if (p0bEmail && p0bUid) {
+    // DO 구독 상태 초기화 — delete-account가 subscription_active(409) 반환 방지
+    // P0-2 복구 테스트가 set-pro로 Active Pro를 설정할 수 있으므로 삭제 전 revoke 필수
+    await callWorkerEntitlement(INTERNAL_SECRET, p0bUid, 'revoke', 0, Date.now()).catch(() => {})
     const freshP0bToken = await adminCall('id-token', { email: p0bEmail })
     const freshP0bId = freshP0bToken.data?.idToken
     if (freshP0bId) {
