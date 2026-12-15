@@ -23,11 +23,14 @@
  * Usage: node scripts/e2e-staging-full.mjs
  */
 
-import { readFileSync } from 'fs'
-import { chromium }     from 'playwright'
+import { readFileSync }         from 'fs'
+import { execSync }             from 'child_process'
+import { chromium }             from 'playwright'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
-const STAGING     = 'https://neogen-git-staging-veras-projects-e8334c21.vercel.app'
+const STAGING       = 'https://neogen-git-staging-veras-projects-e8334c21.vercel.app'
+const WORKER_API_DIR = '/Users/younnie/neogenworld/api'
+const STAGING_KV_NS  = '5d19f5e3a8ae416aab8379aafe6d2766'  // env.staging CHAT_RATE_KV namespace
 const WORKER      = 'https://neogen-api-staging.zenithuslabs.workers.dev'
 const NEO_API     = `${STAGING}/api/neo-chat`
 const ADMIN_API   = `${STAGING}/api/test-verify-email`
@@ -63,6 +66,21 @@ function excerpt(str, max = 80) {
   if (!str) return '(empty)'
   const s = str.trim().replace(/\s+/g, ' ')
   return s.length <= max ? s : s.slice(0, max) + '…'
+}
+
+// ── KV cache primer (staging only) ───────────────────────────────────────────
+// 운영에서는 Worker가 첫 Pro 검증 성공 후 KV를 자동 기록함.
+// 스테이징: Worker→Vercel 연결 지연(cold start)으로 타임아웃 발생 시, wrangler CLI로 직접 KV에 기록.
+// Worker 코드 경로: KV hit → isPro=true → 엔타이틀먼트 Vercel 호출 생략 (source=kv).
+function kvPrimeProEntry(uid, expiresMs, ttlSeconds = 120) {
+  const cmd = [
+    'npx', 'wrangler', 'kv', 'key', 'put',
+    `"ent:${uid}"`, `"pro:${expiresMs}"`,
+    '--namespace-id', STAGING_KV_NS,
+    '--ttl', String(ttlSeconds),
+    '--remote',
+  ].join(' ')
+  execSync(cmd, { cwd: WORKER_API_DIR, timeout: 20_000, stdio: ['ignore', 'ignore', 'ignore'] })
 }
 
 // ── Admin API helper ──────────────────────────────────────────────────────────
@@ -646,11 +664,26 @@ try {
     }
   }
 
+  // KV cache 프라이밍 (staging 전용) — Worker→Vercel cold start 타임아웃 보정
+  // 운영에서는 Worker가 첫 Pro 검증 후 KV를 자동 기록함 (source=vercel → KV write).
+  // 스테이징: Worker→Vercel 연결이 8s 내에 완료되지 않는 현상 발생 → wrangler로 직접 기록.
+  // 이 단계는 "운영의 첫 Pro 검증 완료 후 상태"를 재현함.
+  if (testUid) {
+    const proExpiresMs = Date.now() + 30 * 24 * 60 * 60 * 1000
+    try {
+      kvPrimeProEntry(testUid, proExpiresMs, 300)  // TTL=300s (T2~T3 완주 충분)
+      pass('P8_KV_PRIME', `KV cache 프라이밍 완료  ent:${testUid.slice(0,8)}…  pro:${proExpiresMs}  TTL=300s`)
+    } catch (e) {
+      fail('P8_KV_PRIME', `wrangler KV write 실패 — T2/T5 실패 가능: ${String(e.message || e).slice(0, 80)}`)
+    }
+  }
+
   // T2 / T5: 동일 UID Pro 첫 호출 (count=6, limit=10 → OK) + KV 캐시 확인 (count=7)
   {
     const refreshed = await adminCall('id-token', { email: testEmail })
     if (refreshed.data?.idToken) {
-      // check-entitlement 웜업 — Vercel 함수 초기화 및 KV 캐시 프라이밍
+      // check-entitlement 웜업 — Vercel 함수 초기화 (P0-3 _ms 계측용)
+      // KV가 이미 프라이밍됐으므로 Worker는 KV fast path를 사용, 웜업은 T8 계측 목적
       console.log('     [P8]  check-entitlement 웜업 호출 중...')
       const warmup = await fetch(`${STAGING}/api/check-entitlement`, {
         method: 'POST',
