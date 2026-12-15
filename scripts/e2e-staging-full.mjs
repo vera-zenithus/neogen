@@ -676,6 +676,10 @@ try {
     } catch (e) {
       fail('P8_KV_PRIME', `wrangler KV write 실패 — T2/T5 실패 가능: ${String(e.message || e).slice(0, 80)}`)
     }
+    // Cloudflare KV 전파 대기 — 쓰기→엣지 전파 최대 ~60s, 통상 10s 이내
+    // T2(워커 KV read)가 쓰기 직후 미전파 엣지에서 실행되면 source=timeout → DO 카운트 미증가 → T3 카운트 오차 발생
+    console.log('     [P8]  KV 전파 대기 12초 (Cloudflare 글로벌 전파)...')
+    await new Promise(r => setTimeout(r, 12_000))
   }
 
   // T2 / T5: 동일 UID Pro 첫 호출 (count=6, limit=10 → OK) + KV 캐시 확인 (count=7)
