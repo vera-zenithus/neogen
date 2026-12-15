@@ -248,7 +248,7 @@ let yearlyEmail  = null, yearlyUid  = null
 let monthlySubId = null
 let monthlyTxnId = null
 
-const browser = await chromium.launch({ headless: false })
+const browser = await chromium.launch({ headless: false, args: ['--window-size=1440,900'] })
 
 try {
 
@@ -343,6 +343,7 @@ if (monthlyIdToken) {
 let checkoutCompleted = false
 if (checkoutTxnId && monthlyIdToken) {
   const page = await browser.newPage()
+  await page.setViewportSize({ width: 1440, height: 900 })
   page.on('console', m => { if (m.text().includes('[Neo AI]') || m.text().includes('[payment]')) console.log('     [BROWSER]', m.text()) })
 
   try {
@@ -393,7 +394,6 @@ if (checkoutTxnId && monthlyIdToken) {
         transactionId: txnId,
         settings: {
           displayMode: 'overlay',
-          variant: 'one-page',
           successUrl: location.origin + '/app/payment-success.html?source=paddle&e2e=1',
           theme: 'dark',
         },
@@ -704,7 +704,7 @@ header('[YEARLY]  연간 Pro 결제')
             if (!window.Paddle) throw new Error('Paddle JS not loaded')
             await Paddle.Checkout.open({
               transactionId: txnId,
-              settings: { displayMode: 'overlay', variant: 'one-page',
+              settings: { displayMode: 'overlay',
                 successUrl: location.origin + '/app/payment-success.html?source=paddle&plan=yearly&e2e=1',
                 theme: 'dark' },
             })
@@ -789,7 +789,7 @@ header('[FAIL]  결제 실패 카드 — transaction.payment_failed 확인')
             while (!window.Paddle && a++ < 30) await new Promise(r => setTimeout(r, 500))
             if (window.Paddle) await Paddle.Checkout.open({
               transactionId: txnId,
-              settings: { displayMode: 'overlay', variant: 'one-page',
+              settings: { displayMode: 'overlay',
                 successUrl: location.origin + '/app/payment-success.html?source=paddle&e2e=fail',
                 theme: 'dark' },
             })
