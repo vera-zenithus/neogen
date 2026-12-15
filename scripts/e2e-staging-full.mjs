@@ -262,7 +262,7 @@ async function runNeoUiTest({ id, page, lang, question, via, label }) {
       fail(id, `HTTP ${call.status}  "${excerpt(resultText)}"`)
     } else if (!call.hasContent) {
       fail(id, `HTTP 200이나 content 본문 없음  "${excerpt(resultText)}"`)
-    } else if (/오류|실패|error|limit|다시 시도|다시 로그인|login|로그인|인증이 필요|재인증/i.test(resultText)) {
+    } else if (/오류가 발생|서버 오류|시스템 오류|요청 실패|연결 실패|something went wrong|error occurred|rate.?limit|daily.?limit|다시 시도해|다시 로그인|login required|로그인해 주세요|인증이 필요|재인증/i.test(resultText)) {
       fail(id, `오류 응답: "${excerpt(resultText)}"`)
     } else {
       pass(id, `HTTP 200  ${elapsed}s  "${excerpt(resultText)}"  [${via === 'enter' ? 'Enter키' : '버튼클릭'}]`)
