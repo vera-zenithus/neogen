@@ -55,7 +55,7 @@ const getEnv = (k) => {
   return line.slice(k.length + 1).trim().replace(/^"|"$/g, '')
 }
 const INTERNAL_SECRET   = getEnv('INTERNAL_SECRET')
-const PADDLE_API_KEY    = getEnv('PADDLE_API_KEY_2')  // Sandbox API 키 — Paddle txn 상태 직접 조회용
+// Paddle API 키는 Vercel staging 환경에만 존재 → adminCall('paddle-txn-exists') 경유 조회
 
 // ── Result tracking ────────────────────────────────────────────────────────
 const results = []
@@ -131,21 +131,23 @@ async function pollFirebasePro(email, timeoutMs = WEBHOOK_TIMEOUT_MS) {
   return null
 }
 
-// ── Paddle Sandbox transaction 상태 직접 조회 ─────────────────────────────
-// CHK_CHECKOUT_COMPLETE 판정: payment-success URL 도달 OR Paddle API completed 확인
-// 모의 웹훅 금지 원칙에 따라 Paddle Sandbox API를 통한 실제 거래 상태 검증 사용
+// ── Paddle Sandbox transaction 상태 조회 (Vercel 서버 경유) ──────────────
+// Paddle API 키는 Vercel 서버에만 있으므로 adminCall('paddle-txn-exists') 경유
+// 반환: { txnStatus: 'ready'|'billed'|'completed'|null }
 async function checkPaddleTxnStatus(txnId) {
-  if (!PADDLE_API_KEY) return { status: 0, error: 'api_key_missing' }
-  try {
-    const r = await fetch(`https://sandbox-api.paddle.com/transactions/${txnId}`, {
-      headers: { 'Authorization': `Bearer ${PADDLE_API_KEY}` },
-      signal: AbortSignal.timeout(10_000),
-    })
-    const data = await r.json().catch(() => ({}))
-    return { status: r.status, ok: r.ok, txnStatus: data?.data?.status || null }
-  } catch (e) {
-    return { status: 0, error: e.message }
+  const r = await adminCall('paddle-txn-exists', { txnId })
+  return { status: r.status, ok: r.ok, txnStatus: r.data?.status || null }
+}
+
+// ── Paddle txn 상태 폴링 (billed 또는 completed 대기) ────────────────────
+async function pollPaddleTxnBilled(txnId, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const r = await checkPaddleTxnStatus(txnId)
+    if (r.txnStatus === 'billed' || r.txnStatus === 'completed') return r.txnStatus
+    await new Promise(res => setTimeout(res, 3_000))
   }
+  return null
 }
 
 // ── Paddle Sandbox iframe 카드 입력 자동화 ────────────────────────────────
@@ -427,9 +429,28 @@ if (checkoutTxnId && monthlyIdToken) {
       // 자동화 성공 — 제출
       const submitted = await submitPaddleCheckout(page)
       if (submitted) {
-        console.log('     [CHK]  카드 제출 완료 — 결제 처리 대기...')
+        console.log('     [CHK]  카드 제출 완료 — Paddle 처리 대기 (최대 30초)...')
       }
-      await successPromise
+      // 제출 후 Paddle txn 상태 폴링 (billed/completed 대기)
+      const txnStatus = await pollPaddleTxnBilled(checkoutTxnId, 30_000)
+      if (txnStatus) {
+        console.log(`     [CHK]  Paddle txn status: ${txnStatus} — 결제 처리 완료`)
+      } else {
+        // 자동화 성공처럼 보였지만 Paddle이 미처리 → 베라에게 수동 완료 요청
+        console.log('\n' + '━'.repeat(64))
+        console.log('  🔔 베라 조작 필요:')
+        console.log('     카드 입력 자동화 후 Paddle이 미처리 상태입니다.')
+        console.log('     브라우저 창에서 카드 입력을 직접 확인하고 결제를 완료해주세요.')
+        console.log(`     카드 번호: ${CARD_SUCCESS_NUM}  만료일: 12/28  CVV: 100`)
+        console.log(`     이름: Neo Test  우편번호: 10001`)
+        console.log('  완료 후 Enter를 누르세요...')
+        console.log('━'.repeat(64))
+        await new Promise(resolve => {
+          process.stdin.once('data', resolve)
+          process.stdin.resume()
+          successPromise.then(resolve)
+        })
+      }
     }
 
     // CHK_CHECKOUT_COMPLETE 판정 기준 (베라 ZEN 원칙):
@@ -729,6 +750,22 @@ header('[YEARLY]  연간 Pro 결제')
             })
           } else {
             await submitPaddleCheckout(page)
+            // 제출 후 Paddle txn 상태 폴링
+            const yearlyTxnStatus = await pollPaddleTxnBilled(data.paddleTxnId, 30_000)
+            if (!yearlyTxnStatus) {
+              console.log('\n' + '━'.repeat(64))
+              console.log('  🔔 베라 조작 필요 (연간 결제):')
+              console.log('     자동화 후 Paddle 미처리 — 브라우저에서 카드 입력을 완료해주세요.')
+              console.log(`     카드 번호: ${CARD_SUCCESS_NUM}  만료일: 12/28  CVV: 100`)
+              console.log('  완료 후 Enter를 누르세요...')
+              console.log('━'.repeat(64))
+              await new Promise(resolve => {
+                process.stdin.once('data', resolve)
+                process.stdin.resume()
+              })
+            } else {
+              console.log(`     [YEARLY]  Paddle txn status: ${yearlyTxnStatus}`)
+            }
           }
 
           // 웹훅 대기
