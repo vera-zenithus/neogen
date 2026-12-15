@@ -359,50 +359,45 @@ if (checkoutTxnId && monthlyIdToken) {
 
   try {
     if (checkoutUrl) {
-      // Paddle Checkout 전체 페이지 직접 열기 (overlay 없음)
-      console.log('     [CHK]  Paddle Checkout 페이지 로드 중...')
+      // checkout_url (앱 URL + _ptxn) 열기 → 앱이 Paddle overlay 자동 실행
+      console.log('     [CHK]  checkout_url 로드 중...')
       await page.goto(checkoutUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 })
-      await page.waitForTimeout(4_000)
+      // Paddle overlay 로드 대기 (앱이 _ptxn 감지 후 Checkout.open 호출)
+      await page.waitForTimeout(8_000)
 
-      // 카드 입력 자동화 (직접 페이지 — iframe 없음)
-      const cardFieldSelectors = [
-        'input[autocomplete="cc-number"]',
-        'input[name="number"]',
-        '[data-testid="card-number"]',
-        'input[placeholder*="Card"]',
-        'input[placeholder*="card"]',
-        'input[placeholder*="1234"]',
-      ]
-      let fillOk = false
-      for (const sel of cardFieldSelectors) {
-        try {
-          // 직접 페이지 또는 iframe 내부 시도
-          const el = page.locator(sel).first()
-          await el.waitFor({ timeout: 5_000 })
-          await el.fill(CARD_SUCCESS_NUM.replace(/\s/g, ''))
-          const expEl = page.locator('input[autocomplete="cc-exp"],input[name="expiry"],input[placeholder*="MM"]').first()
-          await expEl.fill('1228')
-          const cvvEl = page.locator('input[autocomplete="cc-csc"],input[name="cvv"],input[placeholder*="CVV"],input[placeholder*="CVC"]').first()
-          await cvvEl.fill(CARD_CVV)
-          // 이름
-          const nameEl = page.locator('input[autocomplete="cc-name"],input[name="name"],input[placeholder*="Name"]').first()
-          await nameEl.fill(CARD_NAME).catch(() => {})
-          fillOk = true
-          break
-        } catch { /* try next */ }
-      }
+      // Paddle overlay iframe을 화면 중앙으로 CSS 강제 이동
+      // (기본 위치 오른쪽 하단 위젯 → 중앙 오버레이로 재배치)
+      await page.evaluate(() => {
+        const paddleEls = document.querySelectorAll(
+          'iframe[src*="paddle"], [class*="paddle-frame"], [class*="paddle-checkout"], ' +
+          '[id*="paddle"], div[style*="z-index"][style*="fixed"]'
+        )
+        paddleEls.forEach(el => {
+          el.style.setProperty('position', 'fixed', 'important')
+          el.style.setProperty('top', '5vh', 'important')
+          el.style.setProperty('left', '50%', 'important')
+          el.style.setProperty('transform', 'translateX(-50%)', 'important')
+          el.style.setProperty('bottom', 'auto', 'important')
+          el.style.setProperty('right', 'auto', 'important')
+          el.style.setProperty('width', '520px', 'important')
+          el.style.setProperty('height', '90vh', 'important')
+          el.style.setProperty('z-index', '99999', 'important')
+        })
+      }).catch(() => {})
+      await page.waitForTimeout(1_000)
+
+      // 카드 입력 자동화 — iframe 내부 시도
+      const fillResult = await fillPaddleCheckout(page, CARD_SUCCESS_NUM)
+      console.log('     [CHK]  카드 자동화:', JSON.stringify(fillResult))
+      let fillOk = fillResult.ok
 
       if (fillOk) {
-        // 제출 버튼 클릭
-        const submitSels = ['button[type="submit"]','button:has-text("Pay")','button:has-text("구매")','button:has-text("결제")']
-        for (const sel of submitSels) {
-          try { await page.locator(sel).click({ timeout: 5_000 }); break } catch {}
-        }
-        console.log('     [CHK]  카드 자동 입력 + 제출 완료')
+        const submitted = await submitPaddleCheckout(page)
+        if (submitted) console.log('     [CHK]  카드 제출 완료')
       } else {
         console.log('\n' + '━'.repeat(64))
         console.log('  🔔 베라 조작 필요:')
-        console.log('     브라우저 창에 Paddle 결제 페이지가 열렸습니다.')
+        console.log('     브라우저 창 Paddle 결제창에 카드를 입력하고 결제를 완료해주세요.')
         console.log(`     카드 번호: ${CARD_SUCCESS_NUM}  만료일: 12/28  CVV: ${CARD_CVV}`)
         console.log('     결제 완료 시 자동으로 계속 진행됩니다 (최대 3분 대기)...')
         console.log('━'.repeat(64))
@@ -689,23 +684,23 @@ header('[YEARLY]  연간 Pro 결제')
         try {
           await page.setViewportSize({ width: 1440, height: 900 })
           if (yearlyCheckoutUrl) {
-            console.log('     [YEARLY]  Paddle checkout URL 직접 열기...')
+            console.log('     [YEARLY]  checkout_url 로드 (overlay 중앙 이동)...')
             await page.goto(yearlyCheckoutUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 })
-            await page.waitForTimeout(4_000)
-            // 카드 입력 자동화
-            let fillOk = false
-            const cardSels = ['input[autocomplete="cc-number"]','input[name="number"]','[data-testid="card-number"]']
-            for (const sel of cardSels) {
-              try {
-                await page.locator(sel).first().waitFor({ timeout: 5_000 })
-                await page.locator(sel).first().fill(CARD_SUCCESS_NUM.replace(/\s/g,''))
-                await page.locator('input[autocomplete="cc-exp"],input[name="expiry"]').first().fill('1228').catch(() => {})
-                await page.locator('input[autocomplete="cc-csc"],input[name="cvv"]').first().fill(CARD_CVV).catch(() => {})
-                await page.locator('button[type="submit"],button:has-text("Pay"),button:has-text("결제")').first().click({ timeout: 5_000 }).catch(() => {})
-                fillOk = true; break
-              } catch {}
-            }
-            if (!fillOk) {
+            await page.waitForTimeout(8_000)
+            await page.evaluate(() => {
+              document.querySelectorAll('iframe[src*="paddle"],[class*="paddle-frame"],[class*="paddle-checkout"],[id*="paddle"]').forEach(el => {
+                el.style.setProperty('position','fixed','important'); el.style.setProperty('top','5vh','important')
+                el.style.setProperty('left','50%','important'); el.style.setProperty('transform','translateX(-50%)','important')
+                el.style.setProperty('bottom','auto','important'); el.style.setProperty('right','auto','important')
+                el.style.setProperty('width','520px','important'); el.style.setProperty('height','90vh','important')
+                el.style.setProperty('z-index','99999','important')
+              })
+            }).catch(() => {})
+            await page.waitForTimeout(1_000)
+            const fillR2 = await fillPaddleCheckout(page, CARD_SUCCESS_NUM)
+            if (fillR2.ok) {
+              await submitPaddleCheckout(page)
+            } else {
               console.log('\n' + '━'.repeat(64))
               console.log('  🔔 베라 조작 필요 (연간 결제):')
               console.log(`     카드 번호: ${CARD_SUCCESS_NUM}  만료일: 12/28  CVV: ${CARD_CVV}`)
