@@ -381,12 +381,17 @@ export default async function handler(req, res) {
                 plan_expires_at: admin.firestore.Timestamp.fromDate(expires),
                 web_entitlement: { status: 'active', plan: 'pro', expires_at: admin.firestore.Timestamp.fromDate(expires), payment_provider: 'test', updated_at: admin.firestore.FieldValue.serverTimestamp() },
             }, { merge: true });
-            // Firestore 반영 후 KV에도 동기화 (Worker가 KV만 읽으므로 반드시 필요)
-            const kvConfigured = !!(process.env.CF_API_TOKEN && process.env.CF_KV_NAMESPACE_ID && process.env.CF_ACCOUNT_ID);
-            if (kvConfigured) {
-                await syncKvEntitlement(uid).catch(e => console.error('[set-pro] KV sync failed:', e.message));
+            // Firestore 반영 후 Worker DO에도 동기화 (Worker가 DO에서 구독 상태 읽음)
+            let synced = false;
+            if (!!(process.env.WORKER_INTERNAL_URL && process.env.INTERNAL_SECRET)) {
+                try {
+                    await syncKvEntitlement(uid);
+                    synced = true;
+                } catch (e) {
+                    console.error('[set-pro] Worker sync failed:', e.message);
+                }
             }
-            return res.status(200).json({ ok: true, uid, action: 'set-pro', expires: expires.toISOString(), kv_synced: kvConfigured });
+            return res.status(200).json({ ok: true, uid, action: 'set-pro', expires: expires.toISOString(), synced });
         }
         // set-pro-expires-in: Pro 설정 with custom expiry (T4 — Pro 만료 시나리오 테스트용)
         if (action === 'set-pro-expires-in') {
@@ -400,12 +405,17 @@ export default async function handler(req, res) {
                 plan_expires_at: admin.firestore.Timestamp.fromDate(expires),
                 web_entitlement: { status: 'active', plan: 'pro', expires_at: admin.firestore.Timestamp.fromDate(expires), payment_provider: 'test', updated_at: admin.firestore.FieldValue.serverTimestamp() },
             }, { merge: true });
-            // KV에도 동기화 (Worker가 KV의 in-value 만료 시각을 직접 확인)
-            const kvConfigured = !!(process.env.CF_API_TOKEN && process.env.CF_KV_NAMESPACE_ID && process.env.CF_ACCOUNT_ID);
-            if (kvConfigured) {
-                await syncKvEntitlement(uid).catch(e => console.error('[set-pro-expires-in] KV sync failed:', e.message));
+            // Worker DO에도 동기화 (만료 시각 포함)
+            let synced = false;
+            if (!!(process.env.WORKER_INTERNAL_URL && process.env.INTERNAL_SECRET)) {
+                try {
+                    await syncKvEntitlement(uid);
+                    synced = true;
+                } catch (e) {
+                    console.error('[set-pro-expires-in] Worker sync failed:', e.message);
+                }
             }
-            return res.status(200).json({ ok: true, uid, action: 'set-pro-expires-in', expires: expires.toISOString(), expiresInSeconds, kv_synced: kvConfigured });
+            return res.status(200).json({ ok: true, uid, action: 'set-pro-expires-in', expires: expires.toISOString(), expiresInSeconds, synced });
         }
         if (action === 'custom-token') {
             const customToken = await adminAuth.createCustomToken(uid);

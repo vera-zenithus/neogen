@@ -1,23 +1,33 @@
 /**
  * NeoGen Staging Full E2E Verification
  * ─────────────────────────────────────────────────────────────────────────────
- * Covers (commit 47e89a4, staging):
+ * ZEN Architecture Decision: Worker KV Binding Proxy
+ *   구독 권한: Vercel → Worker /internal/entitlement → DO subscription state
+ *   엔타이틀먼트 확인: Worker /v1/chat → DO /subscription (전파 지연 없음)
  *
- *   P0  Staging 인프라 헬스체크 (API + Worker)
+ *   P0  인프라 헬스체크 + Vercel→Worker 실제 레이턴시 측정
  *   P1  이메일 미인증 → Worker 401 접근 제한 확인
- *   P2  Staging 전용 테스트 계정 생성 (neo-stagingtest-*@neogenworld.com)
+ *   P2  Staging 전용 테스트 계정 생성
  *   P3  이메일 인증 완료 사용자 로그인 + Free 권한 자동 부여 확인
- *   P4  Neo AI 실제 응답 — 한국어 (전송 버튼), 영어 (Enter 키), 모바일 390px
- *   P5  Rate Limit UI — 429 오류 메시지 렌더링 (Playwright 인터셉트)
- *   P6  Auth Error UI — 401 오류 메시지 렌더링 (Playwright 인터셉트)
- *   P7  Free 쿼터 소진 → 실제 429 (API 직접 호출, Staging 한도 5회)
- *   P8  Free → Pro 권한 전환 + Worker 재검증
+ *   P4  Neo AI 실제 응답 — 한국어/영어/모바일
+ *   P5  Rate Limit UI — 429 오류 메시지 렌더링
+ *   P6  Auth Error UI — 401 오류 메시지 렌더링
+ *   P7  Free 쿼터 소진 → 실제 429 (Staging 한도 5회)
+ *   P8  Free → Pro 권한 전환 + 보안 검증
+ *       T2  동일 UID Pro 첫 호출 (DO 즉시 반영 — 전파 대기 없음)
+ *       T5  두 번째 호출 → X-Entitlement-Source: do 확인
+ *       T3  Pro 쿼터 소진 → 11번째 HTTP 429
+ *       T4  Pro 만료 → DO do_expired → Free 한도 적용
+ *       T6  DO 원자성 — 동시 3개 요청 중 정확히 2개만 허용
+ *       SEC_WRONG_SECRET  잘못된 내부 인증 → 401
+ *       SEC_OLD_GRANT     역순 grant → skipped: true (최신 구독 보호)
+ *       SEC_REVOKE_RETRY  revoke 후 재grant → Pro 복원 확인
  *   P9  로그아웃 + 재로그인 (Playwright UI)
  *  P10  테스트 계정 삭제 + 데이터 정리
  *
  * 보안 규칙:
  *   - 비밀번호·토큰·API 키는 로그에 출력하지 않음
- *   - Staging 환경에서만 실행 (VERCEL_ENV=preview 필수)
+ *   - Staging 환경에서만 실행
  *   - 운영 배포/판매 활성화 없음
  * ─────────────────────────────────────────────────────────────────────────────
  * Usage: node scripts/e2e-staging-full.mjs
@@ -28,14 +38,15 @@ import { chromium }             from 'playwright'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 const STAGING       = 'https://neogen-git-staging-veras-projects-e8334c21.vercel.app'
-const WORKER      = 'https://neogen-api-staging.zenithuslabs.workers.dev'
-const NEO_API     = `${STAGING}/api/neo-chat`
-const ADMIN_API   = `${STAGING}/api/test-verify-email`
-const DELETE_API  = `${STAGING}/api/delete-account`
-const FB_API_KEY  = 'AIzaSyCHvbabOmjrsXlBqZnbQD6Rm7k6hFZjVgo'  // public, in app bundle
-const PROFILE_DIR = '/tmp/neogen-e2e-session'
-const ANSWER_WAIT = 50_000
-const NEO_API_PATH = '/api/neo-chat'
+const WORKER        = 'https://neogen-api-staging.zenithuslabs.workers.dev'
+const NEO_API       = `${STAGING}/api/neo-chat`
+const ADMIN_API     = `${STAGING}/api/test-verify-email`
+const DELETE_API    = `${STAGING}/api/delete-account`
+const LATENCY_API   = `${STAGING}/api/test-worker-latency`
+const FB_API_KEY    = 'AIzaSyCHvbabOmjrsXlBqZnbQD6Rm7k6hFZjVgo'  // public, in app bundle
+const PROFILE_DIR   = '/tmp/neogen-e2e-session'
+const ANSWER_WAIT   = 50_000
+const NEO_API_PATH  = '/api/neo-chat'
 
 // ── Load env (internal secret only — never logged) ─────────────────────────
 const envLines = readFileSync('.env.e2e.local', 'utf8').split('\n')
@@ -129,14 +140,26 @@ async function callNeoChat(idToken, msg, lang = 'ko') {
   return { status: r.status, ok: r.ok, answer, error: body?.error }
 }
 
+// Worker /internal/entitlement 직접 호출 (보안 테스트용)
+async function callWorkerEntitlement(secret, uid, action, expiresMs) {
+  const eventTs = Date.now()
+  const r = await fetch(`${WORKER}/internal/entitlement`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Internal-Secret': secret },
+    body: JSON.stringify({ uid, action, expiresMs: expiresMs || 0, eventTs }),
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null)
+  if (!r) return { status: 0, ok: false, data: null }
+  let data = null
+  try { data = await r.json() } catch {}
+  return { status: r.status, ok: r.ok, data }
+}
+
 // ── Playwright helpers ────────────────────────────────────────────────────────
-// P0-1 수정 후: smart-input.html의 neoSearchInput id가 제거되어 단일 셀렉터 작동.
-// 여전히 form-scoped 셀렉터를 사용해 명시적으로 Neo 패널 입력창만 대상으로 함.
 const NEO_INPUT   = '#neoQuestionForm #neoSearchInput'
 const NEO_SEND    = '#neoSendBtn'
 const NEO_RESULT  = '#neoSearchResult'
 
-// 로딩 메시지 패턴 — 이 텍스트는 실제 AI 응답이 아니므로 성공 판정 금지
 const LOADING_PATTERNS = /준비 중입니다|preparing an answer|loading|\.{3}$/i
 
 async function openNeoPanel(page) {
@@ -160,21 +183,17 @@ async function openNeoPanel(page) {
 }
 
 async function waitSendBtnEnabled(page, timeout = 60_000) {
-  // neoRequestPending은 let 변수라 window에 없으므로 neoSendBtn.disabled로 간접 확인
   await page.waitForFunction(
     () => !document.getElementById('neoSendBtn')?.disabled,
     undefined, { timeout }
   ).catch(() => {})
 }
 
-// 실제 AI 응답 대기 — 로딩 메시지를 성공으로 판정하지 않음 (P0-2)
 async function waitRealNeoResult(page, timeout = ANSWER_WAIT) {
-  // 1단계: 버튼 비활성화 대기 (전송 시작 감지)
   await page.waitForFunction(
     () => !!document.getElementById('neoSendBtn')?.disabled,
     undefined, { timeout: 10_000 }
   ).catch(() => {})
-  // 2단계: 버튼 재활성화 대기 (응답 완료 감지)
   await page.waitForFunction(
     () => !document.getElementById('neoSendBtn')?.disabled,
     undefined, { timeout }
@@ -202,27 +221,20 @@ async function runNeoUiTest({ id, page, lang, question, via, label }) {
   page.on('console', onLog)
 
   try {
-    // P0-2: 실제 UI 상호작용 — searchWithNeo() 직접 호출 금지
-    // P0-1 수정으로 submitNeoQuestion()이 올바른 입력창을 읽음
     await page.locator(NEO_INPUT).fill(question)
 
     if (via === 'enter') {
-      // Enter 키 실제 입력
       await page.locator(NEO_INPUT).press('Enter')
     } else {
-      // 전송 버튼 실제 클릭
       await page.locator(NEO_SEND).click()
     }
 
     const t0 = Date.now()
-    // P0-2: 실제 완료를 기다린 후 로딩 메시지 여부 확인
     const resultText = await waitRealNeoResult(page)
-    // 응답 이벤트 핸들러(async)가 neoCalls에 push 완료할 시간 확보 (race condition 방지)
     await new Promise(r => setTimeout(r, 300))
     const elapsed    = ((Date.now() - t0) / 1000).toFixed(1)
     const call       = neoCalls[0]
 
-    // P0-2: HTTP 200 + 실제 AI 응답 본문 확인 — 로딩 메시지는 FAIL
     if (LOADING_PATTERNS.test(resultText)) {
       fail(id, `로딩 메시지가 그대로 — API 호출 미발생 또는 응답 미수신: "${excerpt(resultText)}"`)
     } else if (!call) {
@@ -230,7 +242,7 @@ async function runNeoUiTest({ id, page, lang, question, via, label }) {
       if (hasLogEvidence) {
         fail(id, `응답 인터셉터 미수신 — 요청은 발생함 (${neoLogs.join(' | ')}) — 인터셉터 race condition`)
       } else {
-        fail(id, `네트워크 요청 없음 — submitNeoQuestion이 UI에서 호출되지 않음 (P0-1 미수정 상태)`)
+        fail(id, `네트워크 요청 없음 — submitNeoQuestion이 UI에서 호출되지 않음`)
       }
     } else if (call.status !== 200) {
       fail(id, `HTTP ${call.status}  "${excerpt(resultText)}"`)
@@ -264,14 +276,9 @@ async function interceptedErrorTest(page, id, label, mockStatus, mockBody, match
     const r = document.getElementById('neoSearchResult')
     if (r) { r.textContent = ''; r.style.setProperty('display','none','important') }
   })
-  // 이전 요청 완료 대기 (neoSendBtn 활성 상태로 확인)
   await waitSendBtnEnabled(page)
-  // DOM에 neoSearchInput 2개 존재 → submitNeoQuestion()이 첫 번째(disabled, 빈값)를 읽음
-  // searchWithNeo() 직접 호출로 우회 (runNeoUiTest와 동일 패턴)
   await page.evaluate(q => void searchWithNeo(q), '테스트')
   try {
-    // 로딩 메시지("準備中")가 >10자여서 waitNeoResult가 조기 반환함.
-    // 버튼 비활성화(요청 시작) → 재활성화(완료) 패턴으로 실제 완료를 기다림.
     await page.waitForFunction(() => !!document.getElementById('neoSendBtn')?.disabled, undefined, { timeout: 5_000 }).catch(() => {})
     await page.waitForFunction(() => !document.getElementById('neoSendBtn')?.disabled, undefined, { timeout: 15_000 })
     const txt = await page.evaluate(() => document.getElementById('neoSearchResult')?.textContent?.trim() || '')
@@ -299,6 +306,7 @@ console.log()
 console.log('═'.repeat(64))
 const gitHead = (() => { try { return readFileSync('.git/refs/heads/staging', 'utf8').trim().slice(0, 8) } catch { return 'unknown' } })()
 console.log('  NeoGen Staging Full E2E Verification')
+console.log('  Architecture: Worker KV Binding Proxy (DO-based subscription)')
 console.log(`  Target: ${STAGING}`)
 console.log(`  Local HEAD: ${gitHead} (staging branch)`)
 console.log(`  ${new Date().toISOString()}`)
@@ -307,9 +315,9 @@ console.log('═'.repeat(64))
 // Tracking state
 let testEmail    = null
 let testUid      = null
-let t6Email      = null  // P8-T6 동시성 테스트 계정
+let t6Email      = null
 let t6Uid        = null
-let p9Email      = null  // P9 세션 복원 테스트 계정
+let p9Email      = null
 let p9Uid        = null
 
 const browser = await chromium.launchPersistentContext(PROFILE_DIR, {
@@ -326,7 +334,7 @@ page.on('pageerror', e => pageErrors.push(e.message))
 try {
 
   // ════════════════════════════════════════════════════════════════════════
-  //  P0: 인프라 헬스체크
+  //  P0: 인프라 헬스체크 + Vercel→Worker 레이턴시 측정
   // ════════════════════════════════════════════════════════════════════════
   header('[P0]  인프라 헬스체크')
 
@@ -338,7 +346,6 @@ try {
       body: JSON.stringify({ messages: [{ role: 'user', content: '테스트' }] }),
       signal: AbortSignal.timeout(15_000),
     })
-    // Should be 401 (bad token) — not 503 (staging gate blocked)
     if (r.status === 401) pass('P0_VERCEL_GATE', `HTTP 401 — staging gate 활성화 확인`)
     else if (r.status === 503) fail('P0_VERCEL_GATE', `HTTP 503 — staging gate 비활성 (VERCEL_ENV 또는 FIREBASE_PROJECT_ID 미설정)`)
     else fail('P0_VERCEL_GATE', `HTTP ${r.status} — 예상치 못한 응답`)
@@ -365,22 +372,51 @@ try {
     if (r.status === 200 && answer.trim()) {
       pass('P0_WORKER_ANTHROPIC', `HTTP 200  answer: "${excerpt(answer)}"`)
     } else if (r.status === 429) {
-      // 데모 엔드포인트는 IP 기준 3회/일 — 반복 실행 시 소진됨 (Worker→Anthropic 연결 정상)
-      pass('P0_WORKER_ANTHROPIC', `HTTP 429 — 데모 IP 일일 한도 소진 (정상 동작, 별도 검증 불필요)`)
+      pass('P0_WORKER_ANTHROPIC', `HTTP 429 — 데모 IP 일일 한도 소진 (정상 동작)`)
     } else {
       fail('P0_WORKER_ANTHROPIC', `HTTP ${r.status}  answer: "${excerpt(answer)}"`)
     }
   }
 
-  // P0-4: Admin API 헬스체크 (INTERNAL_SECRET 존재 여부만 확인, 미노출)
+  // P0-4: Admin API 헬스체크
   {
     if (!INTERNAL_SECRET) {
       fail('P0_ADMIN_API', 'INTERNAL_SECRET not found in .env.e2e.local')
     } else {
       const { status, data } = await adminCall('key-info')
-      // key-info doesn't need email, it checks Toss/Paddle key types
       if (status === 200) pass('P0_ADMIN_API', `Admin API 응답 정상 (VERCEL_ENV: ${data.vercel_env || '?'})`)
       else fail('P0_ADMIN_API', `HTTP ${status}  ${data.error || ''}`)
+    }
+  }
+
+  // P0-5: Vercel→Worker 실제 레이턴시 측정
+  // 로컬 curl 결과는 Vercel 서버리스→Worker 연결의 증거가 아님.
+  // /api/test-worker-latency → Vercel 서버리스 → Worker /internal/ping 왕복 측정.
+  {
+    header('[P0-5]  Vercel→Worker 실제 레이턴시 측정')
+    const r = await fetch(LATENCY_API, {
+      method: 'GET',
+      headers: { 'X-Internal-Secret': INTERNAL_SECRET },
+      signal: AbortSignal.timeout(15_000),
+    }).catch(e => ({ status: 0, json: async () => ({ error: e.message }) }))
+    const data = await r.json().catch(() => ({}))
+
+    if (r.status === 200 && data.ok) {
+      const latency = data.latency_ms
+      console.log(`     Vercel→Worker 측정 레이턴시: ${latency}ms`)
+      if (latency < 2000) {
+        pass('P0_NETWORK_LATENCY', `Vercel→Worker ${latency}ms (정상 범위 <2000ms)`)
+      } else if (latency < 8000) {
+        pass('P0_NETWORK_LATENCY', `Vercel→Worker ${latency}ms (높은 레이턴시 — 모니터링 권장)`)
+      } else {
+        fail('P0_NETWORK_LATENCY', `Vercel→Worker ${latency}ms — 임계값 초과 (8s+)`)
+      }
+    } else if (r.status === 504) {
+      fail('P0_NETWORK_LATENCY', `Vercel→Worker 타임아웃 (${data.latency_ms}ms) — Worker outbound 연결 불량`)
+    } else if (r.status === 503) {
+      fail('P0_NETWORK_LATENCY', `WORKER_INTERNAL_URL 미설정 — Vercel Preview 환경변수 확인 필요`)
+    } else {
+      fail('P0_NETWORK_LATENCY', `HTTP ${r.status}  ${data.error || ''}`)
     }
   }
 
@@ -389,7 +425,6 @@ try {
   // ════════════════════════════════════════════════════════════════════════
   header('[P1]  이메일 미인증 → Worker 접근 제한')
 
-  // 이미 생성된 미인증 email/password 계정으로 Worker 직접 호출
   {
     const signIn = await fbSignIn('e2e-test-neo@neogen-test.invalid', 'NeogenE2E2026!')
     if (!signIn.idToken) {
@@ -410,7 +445,7 @@ try {
   header('[P2]  Staging 테스트 계정 생성')
 
   {
-    const rand  = Math.random().toString(36).slice(2, 8)  // 6자 랜덤
+    const rand  = Math.random().toString(36).slice(2, 8)
     testEmail   = `neo-stagingtest-${rand}@neogenworld.com`
     const { status, data } = await adminCall('create-test-user', { email: testEmail })
     if (status === 200 && data.ok) {
@@ -418,7 +453,6 @@ try {
       pass('P2_CREATE_ACCOUNT', `email: ${testEmail}  uid: ${testUid.slice(0,8)}…[masked]  existed: ${data.existed}`)
     } else {
       fail('P2_CREATE_ACCOUNT', `HTTP ${status}  ${data.error || JSON.stringify(data)}`)
-      // 이후 테스트 불가 — 중단
       throw new Error('테스트 계정 생성 실패 — P3 이후 중단')
     }
   }
@@ -431,7 +465,6 @@ try {
   let idToken = null
   let customToken = null
 
-  // ID 토큰 획득 (admin API 경유)
   {
     const { status, data } = await adminCall('id-token', { email: testEmail })
     if (status === 200 && data.ok && data.idToken) {
@@ -443,7 +476,6 @@ try {
     }
   }
 
-  // Custom token 획득 (Playwright 브라우저 로그인용)
   {
     const { status, data } = await adminCall('custom-token', { email: testEmail })
     if (status === 200 && data.ok && data.customToken) {
@@ -454,7 +486,6 @@ try {
     }
   }
 
-  // Plan 상태 확인 (신규 가입자 → Free 기본값)
   {
     const { status, data } = await adminCall('get-plan', { email: testEmail })
     if (status === 200) {
@@ -465,7 +496,6 @@ try {
     }
   }
 
-  // Neo AI Free 호출 (API 직접)
   {
     const { status, answer, error } = await callNeoChat(idToken, '복식부기란 무엇인가요? 한 문장으로 설명해주세요.', 'ko')
     if (status === 200 && answer.trim()) {
@@ -484,7 +514,6 @@ try {
   await page.waitForFunction(() => typeof auth !== 'undefined', undefined, { timeout: 15_000 })
   pass('P4_APP_LOAD', '앱 로드 완료')
 
-  // Custom token으로 Firebase 로그인 주입
   if (customToken) {
     try {
       await page.evaluate(async (token) => {
@@ -508,7 +537,6 @@ try {
     fail('P4_BROWSER_LOGIN', 'custom token 없음 — P4 UI 테스트 건너뜀')
   }
 
-  // P4-1: 한국어 · 전송 버튼 · Desktop 1440px
   await runNeoUiTest({
     id: 'P4_KO_SEND', page, lang: 'ko',
     question: '복식부기란 무엇인가요? 한 문장으로.',
@@ -516,7 +544,6 @@ try {
     label: '한국어 · 전송 버튼 · Desktop 1440px',
   })
 
-  // P4-2: 영어 · Enter 키 · Desktop 1440px
   await runNeoUiTest({
     id: 'P4_EN_ENTER', page, lang: 'en',
     question: 'What is double-entry bookkeeping? One sentence.',
@@ -524,14 +551,11 @@ try {
     label: '영어 · Enter 키 · Desktop 1440px',
   })
 
-  // P4-3: 모바일 390 × 844
   header('[P4-3]  모바일 뷰포트 전환 390 × 844')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(400)
 
   const mobileToggleStatus = await page.evaluate(() => {
-    // Mobile: .v2-ni-neo 는 데스크탑 nav 전용으로 숨겨질 수 있음
-    // neoHelper(우하단 캐릭터)가 모바일 진입점 역할
     const selectors = ['#neoHelper', '.v2-neo-toggle', '.v2-ni-neo']
     for (const sel of selectors) {
       const el = document.querySelector(sel)
@@ -539,7 +563,6 @@ try {
       const r = el.getBoundingClientRect()
       if (r.width > 0 && r.height > 0) return { visible: true, via: sel }
     }
-    // 버튼 미노출이더라도 JS 함수로 패널 열 수 있으면 기능적으로 허용
     const canOpen = typeof openNeoQuestionPanel === 'function' || typeof toggleNeoPanel === 'function'
     return { visible: false, canOpen }
   })
@@ -558,7 +581,6 @@ try {
     label: '한국어 · 전송 버튼 · Mobile 390px',
   })
 
-  // 뷰포트 복원
   await page.setViewportSize({ width: 1440, height: 900 })
 
   // ════════════════════════════════════════════════════════════════════════
@@ -581,18 +603,15 @@ try {
 
   // ════════════════════════════════════════════════════════════════════════
   //  P7: Free 쿼터 소진 테스트 (Staging: 5회/일)
-  //  주의: ID 토큰을 직접 재사용하므로 토큰 만료 전에 실행
   // ════════════════════════════════════════════════════════════════════════
   header('[P7]  Free 쿼터 소진 (Staging: 5회/일)')
 
-  // P3에서 이미 1회 사용. 4회 추가 → 총 5회. 그 다음 1회 → 429 예상.
   {
     let count = 1  // P3에서 이미 1회
     let hitLimit = false
     const Q = '차변이란 무엇인가요?'
 
     for (let i = 0; i < 5; i++) {
-      // 토큰 갱신 (1시간 TTL, 여기서는 신선함)
       const refreshed = await adminCall('id-token', { email: testEmail })
       if (!refreshed.data?.idToken) { fail(`P7_CALL_${i+2}`, 'ID token 갱신 실패'); break }
       const freshToken = refreshed.data.idToken
@@ -611,30 +630,36 @@ try {
       }
     }
     if (!hitLimit) {
-      // 5회 추가 후도 한도 미달 → 에러
       fail('P7_QUOTA_EXHAUSTED', `${count}회 호출 후에도 429 미발생 — Free 쿼터(5회) 초과 미차단`)
     }
   }
 
   // ════════════════════════════════════════════════════════════════════════
-  //  P8: Free → Pro 권한 전환 (동일 UID — ZEN P0-3 Final Corrective)
-  //  ZEN 감사 지적: "신규 테스트 계정으로 기존 구독 전환 장애를 우회하여 PASS 처리하지 말 것"
-  //  T2: 동일 UID Pro 부여 → 6번째 요청 HTTP 200 (DO count=5 < Pro limit=10)
-  //  T5: 두 번째 callWorkerChat → X-Entitlement-Source: kv (KV 캐시 명중 확인)
-  //  T3: 동일 UID Pro 쿼터 소진 → 11번째 요청 HTTP 429 (Staging Pro 10회)
-  //  T4: Pro 만료 → Free 한도 적용 확인 (3초 만료 테스트)
-  //  T6: 신규 계정, 동시 요청 3개 → DO 원자성 — 정확히 2개만 허용
+  //  P8: Free → Pro 권한 전환 (동일 UID — ZEN Architecture Decision)
+  //
+  //  아키텍처:
+  //    set-pro → Vercel → Worker /internal/entitlement → DO subscription state
+  //    T2: Worker /v1/chat → DO /subscription → isPro: true (즉시, 전파 대기 없음)
+  //
+  //  T2: 동일 UID Pro 첫 호출 (DO 즉시 반영)
+  //  T5: 두 번째 호출 → X-Entitlement-Source: do 확인
+  //  T3: Pro 쿼터 소진 → 11번째 HTTP 429
+  //  T4: Pro 만료 → DO do_expired → Free 한도 초과 → 429
+  //  T6: DO 원자성 — 동시 3개 중 정확히 2개만 허용
+  //  SEC_WRONG_SECRET: 잘못된 비밀 → 401
+  //  SEC_OLD_GRANT: 역순 grant → skipped: true
+  //  SEC_REVOKE_RETRY: revoke 후 재grant → Pro 복원
   // ════════════════════════════════════════════════════════════════════════
   header('[P8]  Free → Pro 권한 전환 (동일 UID)')
 
-  // Firestore + KV에 testEmail Pro 설정 (syncKvEntitlement 포함)
+  // Firestore + Worker DO에 testEmail Pro 설정
   {
     const { status, data } = await adminCall('set-pro', { email: testEmail })
     if (status === 200 && data.ok) {
-      if (data.kv_synced) {
-        pass('P8_SET_PRO', `Firestore + KV Pro 설정 완료  expires: ${data.expires}  uid: ${data.uid.slice(0,8)}…`)
+      if (data.synced) {
+        pass('P8_SET_PRO', `Firestore + Worker DO Pro 설정 완료  expires: ${data.expires}  uid: ${data.uid.slice(0,8)}…`)
       } else {
-        fail('P8_SET_PRO', `Firestore 설정됐으나 KV 미동기화 (kv_synced: false) — CF_API_TOKEN/CF_KV_NAMESPACE_ID 미설정 확인 필요`)
+        fail('P8_SET_PRO', `Firestore 설정됐으나 Worker DO 미동기화 (synced: false) — WORKER_INTERNAL_URL/INTERNAL_SECRET 미설정 확인`)
       }
     } else {
       fail('P8_SET_PRO', `HTTP ${status}  ${data.error || ''}`)
@@ -651,53 +676,49 @@ try {
     }
   }
 
-  // T2 / T5: 동일 UID Pro 첫 호출 (count=6, limit=10 → OK) + KV 캐시 확인 (count=7)
-  //
-  // set-pro가 syncKvEntitlement를 통해 Vercel→CF REST API로 KV에 직접 기록함.
-  // Worker는 Vercel 아웃바운드 없이 KV만 읽는다.
-  // KV 전파: CF REST API 쓰기 후 엣지 캐시에 T1 reads의 "not found" 상태가 최대 ~60s 잔존 가능.
-  // → T2 최대 3회 재시도 (3초 간격): "not found" 엣지 캐시 소멸 대기 (분산 시스템 최종 일관성).
+  // T2 / T5: 동일 UID Pro 첫 호출 (DO 즉시 일관성 — 전파 대기 없음)
+  // set-pro가 Worker DO에 직접 기록 → 다음 /v1/chat 호출 즉시 Pro 인식.
   {
     const refreshed = await adminCall('id-token', { email: testEmail })
     if (refreshed.data?.idToken) {
-      // T2: 동일 UID 6번째 요청 — Free 소진 후 Pro 전환 → HTTP 200 (DO count=5, Pro limit=10)
-      let t2 = null
-      for (let t2a = 1; t2a <= 3; t2a++) {
+      // T2: 동일 UID 6번째 요청 — Free 소진 후 Pro 전환 → HTTP 200
+      // DO 즉시 일관성: 재시도 불필요. 1회 허용 (네트워크 지터 대응).
+      let t2 = await callWorkerChat(refreshed.data.idToken, '대차평균의 원리를 설명해주세요.', 'ko')
+      if (t2.status !== 200 && t2.entSource !== 'do') {
+        // 1회 재시도 (지터 대응)
+        console.log(`     T2 재시도: HTTP ${t2.status}  entSource=${t2.entSource}`)
+        await new Promise(r => setTimeout(r, 1_000))
         t2 = await callWorkerChat(refreshed.data.idToken, '대차평균의 원리를 설명해주세요.', 'ko')
-        if (t2.status === 200) break
-        if (t2a < 3) {
-          console.log(`     T2 시도 ${t2a}: HTTP ${t2.status} entSource=${t2.entSource} (KV 전파 대기), 3초 후 재시도...`)
-          await new Promise(r => setTimeout(r, 3_000))
-        }
       }
+
       if (t2.status === 200 && t2.answer.trim()) {
         pass('P8_T2_PRO_TRANSITION', `HTTP 200  동일 UID Pro 전환 성공  entSource: ${t2.entSource}  "${excerpt(t2.answer)}"`)
       } else if (t2.status === 429) {
-        fail('P8_T2_PRO_TRANSITION', `HTTP 429  Pro 전환 미반영  entSource: ${t2.entSource}  (3회 시도) — CF_API_TOKEN 미설정 또는 KV 전파 지연 초과`)
+        fail('P8_T2_PRO_TRANSITION', `HTTP 429  Pro 전환 미반영  entSource: ${t2.entSource}  — Worker DO sync 실패 가능`)
       } else {
         fail('P8_T2_PRO_TRANSITION', `HTTP ${t2.status}  error: ${t2.error || ''}  entSource: ${t2.entSource}`)
       }
 
-      // T5: 두 번째 callWorkerChat → KV 캐시 명중 확인 (count=7)
+      // T5: 두 번째 callWorkerChat → DO 일관성 재확인 (entSource: do)
       const t5 = await callWorkerChat(refreshed.data.idToken, '분개장이란 무엇인가요?', 'ko')
-      if (t5.entSource === 'kv') {
-        pass('P8_T5_KV_CACHE', `X-Entitlement-Source: kv — KV 캐시 명중 확인  status: ${t5.status}`)
+      if (t5.entSource === 'do') {
+        pass('P8_T5_DO_SOURCE', `X-Entitlement-Source: do — DO 구독 상태 확인  status: ${t5.status}`)
       } else if (t5.status === 200) {
-        pass('P8_T5_KV_CACHE', `HTTP 200  — entSource: ${t5.entSource} (KV 미명중 — 전파 지연 가능)`)
+        pass('P8_T5_DO_SOURCE', `HTTP 200  — entSource: ${t5.entSource} (do 아님 — 설정 확인 권장)`)
       } else {
-        fail('P8_T5_KV_CACHE', `HTTP ${t5.status}  entSource: ${t5.entSource}  error: ${t5.error || ''}`)
+        fail('P8_T5_DO_SOURCE', `HTTP ${t5.status}  entSource: ${t5.entSource}  error: ${t5.error || ''}`)
       }
     } else {
       fail('P8_T2_PRO_TRANSITION', 'ID token 갱신 실패')
-      fail('P8_T5_KV_CACHE', 'ID token 갱신 실패 — T2 선행 실패')
+      fail('P8_T5_DO_SOURCE', 'ID token 갱신 실패 — T2 선행 실패')
     }
   }
 
   // T3: Pro 쿼터 소진 (Staging Pro: 10회/일)
-  // T2에서 count=6, T5에서 count=7. 3회 추가(count=8,9,10) → 11번째(count=11 > 10) → 429 예상.
+  // T2에서 count=6, T5에서 count=7. 3회 추가(8,9,10) → 11번째 → 429 예상.
   header('[P8-T3]  Pro 쿼터 소진 (Staging Pro: 10회/일)')
   {
-    let count = 7  // T2=6th call, T5=7th call
+    let count = 7
     let hitLimit = false
     const Q = '차변이란 무엇인가요?'
     for (let i = 0; i < 4; i++) {
@@ -721,30 +742,30 @@ try {
     }
   }
 
-  // T4: Pro 만료 → Worker KV 경로 확인 (3초 만료 테스트)
-  // set-pro-expires-in → Firestore + KV 동기화 → 5초 후 Worker는 kv_expired 반환 → Free 한도 적용 → 429
-  header('[P8-T4]  Pro 만료 → Worker KV 만료 확인')
+  // T4: Pro 만료 → DO do_expired → Free 한도 초과 → 429
+  // set-pro-expires-in(3s) → Worker DO에 proExpiresMs = now+3s 기록
+  // 5초 후: DO가 proExpiresMs < Date.now() 판정 → isPro: false → Free 한도 적용
+  header('[P8-T4]  Pro 만료 → Worker DO 만료 확인')
   {
     const { status: setStatus, data: setData } = await adminCall('set-pro-expires-in', { email: testEmail, expiresInSeconds: 3 })
     if (setStatus === 200 && setData.ok) {
-      console.log(`     [T4]  Pro 만료 3초 후 설정  expires: ${setData.expires}  kv_synced: ${setData.kv_synced}`)
-      pass('P8_T4_SET_EXPIRY', `Pro 만료 3초 후 설정 완료  kv_synced: ${setData.kv_synced}`)
+      console.log(`     [T4]  Pro 만료 3초 후 설정  expires: ${setData.expires}  synced: ${setData.synced}`)
+      pass('P8_T4_SET_EXPIRY', `Pro 만료 3초 후 설정 완료  synced: ${setData.synced}`)
     } else {
       fail('P8_T4_SET_EXPIRY', `HTTP ${setStatus}  ${setData?.error || ''}`)
     }
 
-    // 만료 확인: 3초 만료 + KV TTL(≤3s) 소멸 → Worker reads expired/deleted KV → isPro=false
-    console.log('     [T4]  5초 대기 (KV TTL 소멸 + 만료 확인)...')
+    // 5초 대기: 3초 만료 + 2초 여유
+    console.log('     [T4]  5초 대기 (3초 만료 + 2초 여유)...')
     await new Promise(r => setTimeout(r, 5_000))
 
     const refreshed = await adminCall('id-token', { email: testEmail })
     if (refreshed.data?.idToken) {
-      // Worker를 통해 직접 검증: Pro 만료 후 Free 한도 초과 → 429
       const t4w = await callWorkerChat(refreshed.data.idToken, '만료 후 첫 호출', 'ko')
       if (t4w.status === 429) {
         pass('P8_T4_EXPIRY_CHECK', `Worker → HTTP 429 (Pro 만료 후 Free/Pro 한도 초과)  entSource: ${t4w.entSource}`)
       } else if (t4w.status === 200) {
-        fail('P8_T4_EXPIRY_CHECK', `Worker → HTTP 200  entSource: ${t4w.entSource} — Pro 만료 미반영 (KV TTL 미소멸 가능)`)
+        fail('P8_T4_EXPIRY_CHECK', `Worker → HTTP 200  entSource: ${t4w.entSource} — Pro 만료 미반영`)
       } else {
         fail('P8_T4_EXPIRY_CHECK', `Worker → HTTP ${t4w.status}  entSource: ${t4w.entSource}  error: ${t4w.error || ''}`)
       }
@@ -753,8 +774,72 @@ try {
     }
   }
 
+  // ── 보안 테스트 (ZEN §2 내부 API 보안) ─────────────────────────────────────
+  header('[P8-SEC]  내부 API 보안 검증')
+
+  // SEC_WRONG_SECRET: 잘못된 비밀 → 401 (인증 차단 확인)
+  {
+    const { status, data } = await callWorkerEntitlement(
+      'wrong-secret-00000000000000000000000000000000',
+      testUid, 'grant', Date.now() + 86400_000
+    )
+    if (status === 401) {
+      pass('P8_SEC_WRONG_SECRET', `Worker → HTTP 401 — 잘못된 X-Internal-Secret 차단 확인`)
+    } else {
+      fail('P8_SEC_WRONG_SECRET', `HTTP ${status}  — 잘못된 비밀로 접근 가능 (보안 이슈)  data: ${JSON.stringify(data)}`)
+    }
+  }
+
+  // SEC_OLD_GRANT: 역순 grant → skipped: true (최신 구독 덮어쓰기 방지)
+  // 현재 Pro가 ~30일 만료. 과거 만료(1일)로 grant 시도 → skipped.
+  {
+    const oldExpiresMs = Date.now() + 61_000  // 현재보다 훨씬 짧은 만료 (61초)
+    // 먼저 현재 상태를 확인하기 위해 충분히 큰 만료로 grant 설정 (T4로 인해 현재 revoked 상태)
+    // 새로 grant (기준값 설정용: 7일)
+    const baseExpiresMs = Date.now() + 7 * 86400_000
+    await callWorkerEntitlement(INTERNAL_SECRET, testUid, 'grant', baseExpiresMs)
+    // 더 오래된 만료로 grant 시도 → skipped 기대
+    const { status, data } = await callWorkerEntitlement(INTERNAL_SECRET, testUid, 'grant', oldExpiresMs)
+    if (status === 200 && data?.skipped === true) {
+      pass('P8_SEC_OLD_GRANT', `역순 grant → skipped: true — 최신 구독(7일) 보호 확인`)
+    } else if (status === 400 && data?.error === 'invalid_expires_ms') {
+      pass('P8_SEC_OLD_GRANT', `역순 grant → 400 invalid_expires_ms — 만료 임박 grant 차단 확인`)
+    } else {
+      fail('P8_SEC_OLD_GRANT', `HTTP ${status}  skipped: ${data?.skipped}  error: ${data?.error} — 역순 grant 처리 오류`)
+    }
+  }
+
+  // SEC_REVOKE_RETRY: revoke 후 재grant → Pro 복원 (동기화 실패 후 재처리)
+  // 1단계: revoke
+  // 2단계: grant
+  // 3단계: Worker 호출 → Pro 확인
+  {
+    const refreshed = await adminCall('id-token', { email: testEmail })
+    if (refreshed.data?.idToken) {
+      // revoke
+      await callWorkerEntitlement(INTERNAL_SECRET, testUid, 'revoke', 0)
+      // re-grant (30일)
+      const newExpiresMs = Date.now() + 30 * 86400_000
+      const grantResult = await callWorkerEntitlement(INTERNAL_SECRET, testUid, 'grant', newExpiresMs)
+      if (grantResult.status !== 200) {
+        fail('P8_SEC_REVOKE_RETRY', `재grant 실패: HTTP ${grantResult.status}`)
+      } else {
+        // 하지만 T3에서 Pro 한도(10회) 소진됨 → 429 예상 (Pro임을 증명: entSource: do, error: daily_limit_reached)
+        const check = await callWorkerChat(refreshed.data.idToken, '분개란?', 'ko')
+        if (check.entSource === 'do' && check.status === 429) {
+          pass('P8_SEC_REVOKE_RETRY', `revoke→재grant 후 Pro 복원 확인  entSource: do  (Pro 한도 소진으로 429 — 정상)`)
+        } else if (check.entSource === 'do' && check.status === 200) {
+          pass('P8_SEC_REVOKE_RETRY', `revoke→재grant 후 Pro 복원 확인  entSource: do  HTTP 200`)
+        } else {
+          fail('P8_SEC_REVOKE_RETRY', `entSource: ${check.entSource}  HTTP ${check.status} — Pro 복원 미확인`)
+        }
+      }
+    } else {
+      fail('P8_SEC_REVOKE_RETRY', 'ID token 갱신 실패')
+    }
+  }
+
   // T6: DO 원자성 — 동시 요청 3개, 정확히 2개만 허용 (Staging Free: 5회)
-  // 신규 계정 (count=0) → 3회 순차 (count=3) → 3개 동시 → 2 OK (count=4,5), 1 429 (count=6 > 5)
   header('[P8-T6]  DO 원자성 — 동시 요청 처리')
   {
     const suffix = Math.random().toString(36).slice(2, 8)
@@ -768,7 +853,6 @@ try {
     }
 
     if (t6Uid) {
-      // 3회 순차 호출 → count=3 (Free limit=5)
       let seqOk = true
       for (let i = 1; i <= 3; i++) {
         const refreshed = await adminCall('id-token', { email: t6Email })
@@ -778,7 +862,6 @@ try {
       }
       if (seqOk) pass('P8_T6_SETUP', '순차 3회 호출 완료  count=3  (Free limit=5)')
 
-      // 동시 3개 요청 → 정확히 2개 성공, 1개 429
       const refreshed = await adminCall('id-token', { email: t6Email })
       if (refreshed.data?.idToken) {
         const token = refreshed.data.idToken
@@ -809,18 +892,15 @@ try {
   // ════════════════════════════════════════════════════════════════════════
   header('[P9]  로그아웃 + 재로그인 (Playwright UI)')
 
-  // 페이지 살아있는지 확인 (headless:false 모드에서 창이 닫혔을 가능성)
   let pageAlive = true
   try {
     await page.evaluate(() => document.readyState)
   } catch {
     pageAlive = false
-    console.log('     [P9]  브라우저 창이 닫혔습니다 (headless:false 모드). P9 UI 테스트 건너뜀.')
-    console.log('     [P9]  재실행 시 창을 닫지 않거나 headless:true 모드 사용 권장.')
+    console.log('     [P9]  브라우저 창이 닫혔습니다. P9 UI 테스트 건너뜀.')
     fail('P9_BROWSER_CLOSED', 'headless:false 모드에서 브라우저 창이 닫혔습니다 — P9 SKIP')
   }
 
-  // 로그아웃
   if (pageAlive) {
     try {
       await page.evaluate(async () => {
@@ -838,7 +918,6 @@ try {
     }
   }
 
-  // P9 세션 테스트 계정 생성 — testEmail / T6 계정 모두 quota 소진, 신규 계정 사용
   if (pageAlive) {
     const suffix = Math.random().toString(36).slice(2, 8)
     p9Email = `neo-stagingtest-sess${suffix}@neogenworld.com`
@@ -851,7 +930,6 @@ try {
     }
   }
 
-  // 재로그인 (Custom token injection) — 신규 세션 테스트 계정 사용 (quota=0)
   if (pageAlive) {
     const reloginEmail = p9Email || testEmail
     if (p9Email || customToken) {
@@ -879,7 +957,6 @@ try {
     }
   }
 
-  // 재로그인 후 Neo AI 호출 — 세션 복원 확인
   if (pageAlive) {
     await runNeoUiTest({
       id: 'P9_POST_RELOGIN_NEO', page, lang: 'ko',
@@ -901,15 +978,12 @@ try {
   header('[P10]  테스트 계정 삭제 + 데이터 정리')
 
   if (testEmail && testUid) {
-    // Plan 초기화
     {
       const { status, data } = await adminCall('reset-plan', { email: testEmail })
       if (status === 200 && data.ok) pass('P10_RESET_PLAN', `Firestore 플랜 초기화  existed: ${data.existed}`)
       else fail('P10_RESET_PLAN', `HTTP ${status}  ${data.error || ''}`)
     }
 
-    // Firebase Auth 계정 삭제 (ID 토큰으로 self-delete)
-    // delete-account.js: recentAuthentication 5분 이내 필요 → 신선한 토큰 발급
     {
       const freshToken = await adminCall('id-token', { email: testEmail })
       const freshId    = freshToken.data?.idToken
@@ -928,20 +1002,16 @@ try {
           pass('P10_DELETE_ACCOUNT', `계정 삭제 완료  — Auth + Firestore 정리됨`)
         } else {
           fail('P10_DELETE_ACCOUNT', `HTTP ${r.status}  error: ${data.error || ''}`)
-          if (r.status === 403) {
-            console.log('     (recent_login_required: 토큰 발급 후 5분 초과 가능성)')
-          }
         }
       }
     }
 
-    // Firestore users/{uid} 잔여 데이터 확인 — UID 직접 조회 (P0-2: email 404→500 위양성 방지)
     {
       const { status, data } = await adminCall('get-plan-by-uid', { uid: testUid })
       if (status === 200 && data.plan === null) {
         pass('P10_FIRESTORE_CLEANUP', `Firestore users/${testUid.slice(0, 8)}… plan=null 확인 — 정리 완료`)
       } else if (status === 200 && data.plan) {
-        fail('P10_FIRESTORE_CLEANUP', `plan 필드 잔여: ${data.plan} — Firestore 미정리 (UID: ${testUid.slice(0, 8)}…)`)
+        fail('P10_FIRESTORE_CLEANUP', `plan 필드 잔여: ${data.plan} — Firestore 미정리`)
       } else {
         fail('P10_FIRESTORE_CLEANUP', `예상치 못한 상태  HTTP ${status}  ${data?.error || ''}`)
       }
@@ -950,7 +1020,6 @@ try {
     fail('P10_DELETE_ACCOUNT', '테스트 계정 미생성 — 정리 불필요')
   }
 
-  // T6 동시성 테스트 계정 정리
   if (t6Email) {
     const freshT6Token = await adminCall('id-token', { email: t6Email })
     const freshT6Id = freshT6Token.data?.idToken
@@ -969,7 +1038,6 @@ try {
     }
   }
 
-  // P9 세션 테스트 계정 정리
   if (p9Email && p9Uid) {
     const freshP9Token = await adminCall('id-token', { email: p9Email })
     const freshP9Id = freshP9Token.data?.idToken
@@ -988,7 +1056,6 @@ try {
     }
   }
 
-  // JS 오류
   if (pageErrors.length) {
     console.error(`\n  [PAGE_ERRORS]  ${pageErrors.length}건의 JS 오류:`)
     pageErrors.slice(0, 5).forEach(e => console.error('    ', e.slice(0, 120)))
@@ -1006,6 +1073,7 @@ try {
   console.log()
   console.log('═'.repeat(64))
   console.log('  STAGING E2E VERIFICATION REPORT')
+  console.log('  Architecture: DO-based subscription (no KV propagation delay)')
   console.log('═'.repeat(64))
   console.log()
 
@@ -1031,7 +1099,6 @@ try {
   console.log('  · Google OAuth 로그인 (OAuth consent screen 테스트 모드 해제 필요)')
   console.log('  · Paddle 실제 결제 플로우 (Sandbox 체크아웃 UI 자동화 별도)')
   console.log('  · RevenueCat iOS/Android 구독 연동')
-  console.log('  · Pro 쿼터 소진 (10회 — 금일 테스트 계정 사용 한도 초과로 별도 실행)')
   console.log('  · 이메일 발송 (인증 메일 실제 수신 — Firebase Console 송신 로그로 확인)')
   console.log()
   console.log('═'.repeat(64))

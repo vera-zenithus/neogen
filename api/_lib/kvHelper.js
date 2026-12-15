@@ -1,62 +1,68 @@
-// === NeoGen: Cloudflare KV REST API 헬퍼 ===
-// 결제 완료/웹훅 후 Worker가 구독 상태를 KV에서 읽을 수 있도록 엔타이틀먼트를 기록한다.
+// === NeoGen: Worker Internal API — 구독 권한 동기화 ===
+// 결제/웹훅 완료 후 Vercel이 Staging Worker의 내부 API를 호출하여
+// DO(Durable Object)에 구독 상태를 기록한다.
 //
-// KV 스키마 (Worker checkEntitlement와 반드시 일치):
-//   key:   ent:{uid}
-//   value: "pro:{expiresMs}"  — Pro 활성 구독만 기록
-//   TTL:   120초 (ENT_CACHE_TTL_S) — Worker와 동일
+// 아키텍처:
+//   Vercel API → POST Worker /internal/entitlement → DO subscription state
+//   Worker /v1/chat → GET DO /subscription → isPro 확인 (전파 지연 없음)
 //
-// Free 사용자 및 만료된 구독: 키 삭제 (값 "free" 기록 없음)
+// DO 격리: Staging Worker는 Staging DO에만, Production Worker는 Production DO에만 접근.
+// Worker KV Binding 경유 → Namespace 임의 지정 불가.
 //
 // 필요 Vercel 환경변수:
-//   CF_ACCOUNT_ID       — Cloudflare 계정 ID
-//   CF_KV_NAMESPACE_ID  — CHAT_RATE_KV 네임스페이스 ID (wrangler.toml의 id와 동일)
-//   CF_API_TOKEN        — Workers KV Edit 권한 API 토큰
+//   WORKER_INTERNAL_URL  — Worker URL (예: https://neogen-api-staging.zenithuslabs.workers.dev)
+//   INTERNAL_SECRET      — 내부 인증 비밀 (Worker INTERNAL_SECRET과 동일)
+//
+// 기존 구독 이벤트 호출자 (인터페이스 유지):
+//   toss.js          → writeKvPlan(uid, 'pro', expiresAt)
+//   paddle-webhook.js → syncKvEntitlement(uid)
+//   admin-orders.js  → writeKvPlan(uid, 'pro', expiresAt)
+//   test-verify-email.js → syncKvEntitlement(uid)
 
-const ENT_CACHE_TTL_S = 120  // Worker checkEntitlement ENT_CACHE_TTL_S와 동일
-
-function kvBaseUrl() {
-    const { CF_ACCOUNT_ID, CF_KV_NAMESPACE_ID } = process.env
-    return `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/storage/kv/namespaces/${CF_KV_NAMESPACE_ID}/values`
+function workerEnvOk() {
+    return !!(process.env.WORKER_INTERNAL_URL && process.env.INTERNAL_SECRET)
 }
 
-function kvEnvOk() {
-    return !!(process.env.CF_ACCOUNT_ID && process.env.CF_KV_NAMESPACE_ID && process.env.CF_API_TOKEN)
+// Worker /internal/entitlement 호출 (인증 포함)
+// action: 'grant' — Pro 권한 부여 (expiresMs 필수)
+// action: 'revoke' — Pro 권한 회수 (expiresMs=0)
+async function callWorkerEntitlement(uid, action, expiresMs) {
+    const eventTs = Date.now()
+    const body = { uid, action, expiresMs: expiresMs || 0, eventTs }
+    const response = await fetch(`${process.env.WORKER_INTERNAL_URL}/internal/entitlement`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-Internal-Secret': process.env.INTERNAL_SECRET,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(10_000),
+    })
+    if (!response.ok) {
+        const text = await response.text().catch(() => '')
+        throw new Error(`Worker entitlement call failed: ${response.status} ${text.slice(0, 80)}`)
+    }
+    return response.json()
 }
 
-// KV에 ent:{uid} = "pro:{expiresMs}" 기록 (ENT_CACHE_TTL_S TTL)
-// plan: 'pro' — expiresAt: Date 객체 or ms 숫자
-// plan !== 'pro' — 키 삭제
+// Pro KV 엔트리 기록 (grant) 또는 삭제 (revoke)
+// plan: 'pro' → grant, plan !== 'pro' → revoke
 export async function writeKvPlan(uid, plan, expiresAt) {
-    if (!kvEnvOk()) return
+    if (!workerEnvOk()) return
     if (plan !== 'pro') return deleteKvEntitlement(uid)
 
     const expiresMs = expiresAt instanceof Date ? expiresAt.getTime() : Number(expiresAt)
     const remaining = Math.floor((expiresMs - Date.now()) / 1000)
-    // 만료 60초 미만 — 기존 Pro 권한 연장 불필요, 키 삭제
+    // 만료 60초 미만 — 의미 없는 grant, revoke로 처리
     if (!Number.isFinite(remaining) || remaining < 60) return deleteKvEntitlement(uid)
 
-    const ttl = Math.min(ENT_CACHE_TTL_S, remaining)
-    const url = `${kvBaseUrl()}/${encodeURIComponent('ent:' + uid)}?expiration_ttl=${ttl}`
-    const response = await fetch(url, {
-        method: 'PUT',
-        headers: {
-            Authorization: `Bearer ${process.env.CF_API_TOKEN}`,
-            'Content-Type': 'text/plain',
-        },
-        body: `pro:${expiresMs}`,
-    })
-    if (!response.ok) throw new Error('KV write failed: ' + response.status)
+    await callWorkerEntitlement(uid, 'grant', expiresMs)
 }
 
-// ent:{uid} 키 삭제 (만료/취소 — Free 사용자는 KV에 기록하지 않음)
+// Pro 권한 회수 (만료/취소/환불)
 export async function deleteKvEntitlement(uid) {
-    if (!kvEnvOk()) return
-    const response = await fetch(
-        `${kvBaseUrl()}/${encodeURIComponent('ent:' + uid)}`,
-        { method: 'DELETE', headers: { Authorization: `Bearer ${process.env.CF_API_TOKEN}` } },
-    )
-    if (!response.ok && response.status !== 404) throw new Error('KV delete failed: ' + response.status)
+    if (!workerEnvOk()) return
+    await callWorkerEntitlement(uid, 'revoke', 0)
 }
 
 export async function clearKvPlan(uid) {
@@ -67,7 +73,7 @@ export async function invalidateKvPlan(uid) {
     return deleteKvEntitlement(uid)
 }
 
-// 구독 이벤트(결제/웹훅) 후 호출: Firestore에서 최신 상태를 읽어 KV에 반영
+// 구독 이벤트(결제/웹훅) 후 호출: Firestore에서 최신 상태를 읽어 Worker DO에 반영
 export async function syncKvEntitlement(uid) {
     const { verifyEntitlement } = await import('./entitlement.js')
     const result = await verifyEntitlement(uid)
