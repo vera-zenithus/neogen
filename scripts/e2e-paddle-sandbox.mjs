@@ -17,7 +17,7 @@
  * 판정 원칙:
  *   - 실제 Paddle Sandbox Checkout 사용 (모의 웹훅 금지)
  *   - 관리자 set-pro 호출을 결제 성공으로 간주하지 않음
- *   - 테스트 카드만 사용, 실제 청구 없음
+ *   - 테스트 카드만 사용, 실제 청구 없음 (성공: 4242 4242 4242 4242 / 거절: 4000 0000 0000 0002)
  *   - Production 배포 / 판매 활성화 금지
  *
  * Usage: node scripts/e2e-paddle-sandbox.mjs
@@ -35,9 +35,10 @@ const DELETE_API  = `${STAGING}/api/delete-account`
 const CHECKOUT_API = `${STAGING}/api/paddle-checkout-prepare`
 
 // Paddle Sandbox 테스트 카드 (실제 청구 없음)
-const CARD_SUCCESS_NUM  = '4000 0000 0000 0002'
-const CARD_FAIL_NUM     = '4000 0000 0000 0010'  // insufficient_funds
-const CARD_EXPIRY       = '01 / 2026'
+// 출처: https://developer.paddle.com/sdks/sandbox/
+const CARD_SUCCESS_NUM  = '4242 4242 4242 4242'  // 성공 카드
+const CARD_FAIL_NUM     = '4000 0000 0000 0002'  // 거절 카드 (declined)
+const CARD_EXPIRY       = '12 / 2028'
 const CARD_CVV          = '100'
 const CARD_NAME         = 'Neo Test'
 const CARD_ZIP          = '10001'
@@ -53,7 +54,8 @@ const getEnv = (k) => {
   if (!line) return ''
   return line.slice(k.length + 1).trim().replace(/^"|"$/g, '')
 }
-const INTERNAL_SECRET = getEnv('INTERNAL_SECRET')
+const INTERNAL_SECRET   = getEnv('INTERNAL_SECRET')
+const PADDLE_API_KEY    = getEnv('PADDLE_API_KEY_2')  // Sandbox API 키 — Paddle txn 상태 직접 조회용
 
 // ── Result tracking ────────────────────────────────────────────────────────
 const results = []
@@ -127,6 +129,23 @@ async function pollFirebasePro(email, timeoutMs = WEBHOOK_TIMEOUT_MS) {
     await new Promise(res => setTimeout(res, WEBHOOK_POLL_MS))
   }
   return null
+}
+
+// ── Paddle Sandbox transaction 상태 직접 조회 ─────────────────────────────
+// CHK_CHECKOUT_COMPLETE 판정: payment-success URL 도달 OR Paddle API completed 확인
+// 모의 웹훅 금지 원칙에 따라 Paddle Sandbox API를 통한 실제 거래 상태 검증 사용
+async function checkPaddleTxnStatus(txnId) {
+  if (!PADDLE_API_KEY) return { status: 0, error: 'api_key_missing' }
+  try {
+    const r = await fetch(`https://sandbox-api.paddle.com/transactions/${txnId}`, {
+      headers: { 'Authorization': `Bearer ${PADDLE_API_KEY}` },
+      signal: AbortSignal.timeout(10_000),
+    })
+    const data = await r.json().catch(() => ({}))
+    return { status: r.status, ok: r.ok, txnStatus: data?.data?.status || null }
+  } catch (e) {
+    return { status: 0, error: e.message }
+  }
 }
 
 // ── Paddle Sandbox iframe 카드 입력 자동화 ────────────────────────────────
@@ -392,7 +411,7 @@ if (checkoutTxnId && monthlyIdToken) {
       console.log('  🔔 베라 조작 필요 (최소한):')
       console.log(`     Paddle Checkout overlay에서 아래 테스트 카드를 입력하고 결제를 완료해주세요.`)
       console.log(`     카드 번호: ${CARD_SUCCESS_NUM}`)
-      console.log(`     만료일: 01/26  CVV: 100`)
+      console.log(`     만료일: 12/28  CVV: 100`)
       console.log(`     이름: Neo Test  우편번호: 10001`)
       console.log('  브라우저 창을 확인하고 완료되면 Enter를 누르세요...')
       console.log('━'.repeat(64))
@@ -413,16 +432,24 @@ if (checkoutTxnId && monthlyIdToken) {
       await successPromise
     }
 
-    // payment-success URL 도달 확인
+    // CHK_CHECKOUT_COMPLETE 판정 기준 (베라 ZEN 원칙):
+    // - payment-success URL 도달 OR
+    // - Paddle Sandbox API /transactions/{txnId} → status=completed
+    // 위 두 조건 중 하나라도 충족해야 PASS. 미도달 시 FAIL (fallback PASS 금지)
     const finalUrl = page.url()
     if (finalUrl.includes('payment-success')) {
       checkoutCompleted = true
-      pass('CHK_CHECKOUT_COMPLETE', `Paddle Checkout 완료 — ${finalUrl.split('?')[0]}`)
+      pass('CHK_CHECKOUT_COMPLETE', `payment-success URL 도달 — Paddle checkout.completed 확인  URL: ${finalUrl.split('?')[0]}`)
     } else {
-      // 완료 URL이 없어도 웹훅 수신 여부로 판단
-      console.log(`     [CHK]  현재 URL: ${finalUrl} (payment-success 미도달 — 웹훅으로 검증 계속)`)
-      pass('CHK_CHECKOUT_COMPLETE', `Checkout UI 완료 (URL: ${excerpt(finalUrl, 50)})`)
-      checkoutCompleted = true
+      // payment-success 미도달 — Paddle API로 txnId 상태 직접 확인
+      console.log(`     [CHK]  현재 URL: ${finalUrl} — Paddle API로 transaction 상태 확인 중...`)
+      const txnCheck = await checkPaddleTxnStatus(checkoutTxnId)
+      if (txnCheck.txnStatus === 'completed') {
+        checkoutCompleted = true
+        pass('CHK_CHECKOUT_COMPLETE', `Paddle API transaction.status=completed 확인  txnId: ${checkoutTxnId}`)
+      } else {
+        fail('CHK_CHECKOUT_COMPLETE', `payment-success 미도달 + Paddle txn status=${txnCheck.txnStatus || 'unknown'}  (카드 입력 미완료 또는 결제 거절)`)
+      }
     }
   } catch (e) {
     fail('CHK_CHECKOUT_COMPLETE', e.message.slice(0, 120))
@@ -693,7 +720,7 @@ header('[YEARLY]  연간 Pro 결제')
             console.log('\n' + '━'.repeat(64))
             console.log('  🔔 베라 조작 필요 (연간 결제):')
             console.log(`     카드 번호: ${CARD_SUCCESS_NUM}`)
-            console.log(`     만료일: 01/26  CVV: 100`)
+            console.log(`     만료일: 12/28  CVV: 100`)
             console.log('  브라우저에서 결제를 완료하고 Enter를 누르세요...')
             console.log('━'.repeat(64))
             await new Promise(resolve => {
@@ -778,7 +805,7 @@ header('[FAIL]  결제 실패 카드 — transaction.payment_failed 확인')
           if (!fillR.ok) {
             console.log('\n' + '━'.repeat(64))
             console.log('  🔔 베라 조작 필요 (결제 실패 테스트):')
-            console.log(`     실패 카드: ${CARD_FAIL_NUM}  만료: 01/26  CVV: 100`)
+            console.log(`     실패 카드: ${CARD_FAIL_NUM}  만료: 12/28  CVV: 100`)
             console.log('  결제 완료(실패) 후 Enter를 누르세요...')
             console.log('━'.repeat(64))
             await new Promise(resolve => {
