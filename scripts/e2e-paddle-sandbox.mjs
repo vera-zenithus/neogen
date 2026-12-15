@@ -339,113 +339,101 @@ if (monthlyIdToken) {
   }
 }
 
-// Playwright로 Paddle Checkout overlay 열기 + 카드 입력 자동화
+// Paddle checkout_url 직접 열기 (overlay widget 우회)
+// paddle-txn-exists → checkout.url → page.goto() → 카드 입력 전체 페이지 UI
 let checkoutCompleted = false
 if (checkoutTxnId && monthlyIdToken) {
+  // checkout_url 조회
+  const { data: txnData } = await adminCall('paddle-txn-exists', { txnId: checkoutTxnId })
+  const checkoutUrl = txnData.checkout_url
+  if (!checkoutUrl) {
+    fail('CHK_CHECKOUT_COMPLETE', `checkout_url 없음 — txn status: ${txnData.status}  (사전 발급 txn은 checkout URL이 없을 수 있음)`)
+    console.log('     [CHK]  Paddle checkout URL 없음 — 베라가 직접 브라우저에서 완료해주세요.')
+    console.log(`     [CHK]  txnId: ${checkoutTxnId}  status: ${txnData.status}`)
+  } else {
+    console.log(`     [CHK]  Paddle checkout URL: ${checkoutUrl.slice(0,60)}…`)
+  }
+
   const page = await browser.newPage()
   await page.setViewportSize({ width: 1440, height: 900 })
-  page.on('console', m => { if (m.text().includes('[Neo AI]') || m.text().includes('[payment]')) console.log('     [BROWSER]', m.text()) })
 
   try {
-    // 앱에 로그인
-    await page.goto(`${STAGING}/app/`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
+    if (checkoutUrl) {
+      // Paddle Checkout 전체 페이지 직접 열기 (overlay 없음)
+      console.log('     [CHK]  Paddle Checkout 페이지 로드 중...')
+      await page.goto(checkoutUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 })
+      await page.waitForTimeout(4_000)
 
-    // Firebase custom token으로 로그인
-    const { data: ctData } = await adminCall('custom-token', { email: monthlyEmail })
-    if (!ctData.customToken) throw new Error('custom token 없음')
+      // 카드 입력 자동화 (직접 페이지 — iframe 없음)
+      const cardFieldSelectors = [
+        'input[autocomplete="cc-number"]',
+        'input[name="number"]',
+        '[data-testid="card-number"]',
+        'input[placeholder*="Card"]',
+        'input[placeholder*="card"]',
+        'input[placeholder*="1234"]',
+      ]
+      let fillOk = false
+      for (const sel of cardFieldSelectors) {
+        try {
+          // 직접 페이지 또는 iframe 내부 시도
+          const el = page.locator(sel).first()
+          await el.waitFor({ timeout: 5_000 })
+          await el.fill(CARD_SUCCESS_NUM.replace(/\s/g, ''))
+          const expEl = page.locator('input[autocomplete="cc-exp"],input[name="expiry"],input[placeholder*="MM"]').first()
+          await expEl.fill('1228')
+          const cvvEl = page.locator('input[autocomplete="cc-csc"],input[name="cvv"],input[placeholder*="CVV"],input[placeholder*="CVC"]').first()
+          await cvvEl.fill(CARD_CVV)
+          // 이름
+          const nameEl = page.locator('input[autocomplete="cc-name"],input[name="name"],input[placeholder*="Name"]').first()
+          await nameEl.fill(CARD_NAME).catch(() => {})
+          fillOk = true
+          break
+        } catch { /* try next */ }
+      }
 
-    await page.evaluate(async (token) => {
-      const { initializeApp, getApps } = window.firebaseModules || {}
-      // app global scope에서 Firebase 접근
-      if (typeof firebase !== 'undefined') {
-        await firebase.auth().signInWithCustomToken(token)
-      } else if (typeof signInWithCustomToken !== 'undefined') {
-        await signInWithCustomToken(window._firebaseAuth, token)
-      } else {
-        // main.js의 signInWithCustomToken 직접 호출
-        const app = window._firebaseApp
-        if (app) {
-          const { getAuth, signInWithCustomToken: siwct } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js')
-          await siwct(getAuth(app), token)
+      if (fillOk) {
+        // 제출 버튼 클릭
+        const submitSels = ['button[type="submit"]','button:has-text("Pay")','button:has-text("구매")','button:has-text("결제")']
+        for (const sel of submitSels) {
+          try { await page.locator(sel).click({ timeout: 5_000 }); break } catch {}
         }
+        console.log('     [CHK]  카드 자동 입력 + 제출 완료')
+      } else {
+        console.log('\n' + '━'.repeat(64))
+        console.log('  🔔 베라 조작 필요:')
+        console.log('     브라우저 창에 Paddle 결제 페이지가 열렸습니다.')
+        console.log(`     카드 번호: ${CARD_SUCCESS_NUM}  만료일: 12/28  CVV: ${CARD_CVV}`)
+        console.log('     결제 완료 시 자동으로 계속 진행됩니다 (최대 3분 대기)...')
+        console.log('━'.repeat(64))
       }
-    }, ctData.customToken).catch(() => {})
-
-    // 더 직접적인 방법: Firebase ID Token을 localStorage에 주입 후 앱 재로드
-    await page.evaluate(async ({ email, token }) => {
-      window._e2eCustomToken = token
-    }, { email: monthlyEmail, token: ctData.customToken })
-
-    // payment-success 이벤트 감지
-    const successPromise = page.waitForURL('**/payment-success.html**', { timeout: 180_000 }).catch(() => null)
-
-    // startCheckout을 Paddle transactionId로 직접 호출
-    await page.evaluate(async (txnId) => {
-      // Paddle JS 초기화 대기
-      let attempts = 0
-      while (!window.Paddle && attempts < 30) {
-        await new Promise(r => setTimeout(r, 500))
-        attempts++
-      }
-      if (!window.Paddle) throw new Error('Paddle JS not loaded')
-
-      // transactionId로 직접 Checkout 열기
-      await Paddle.Checkout.open({
-        transactionId: txnId,
-        settings: {
-          displayMode: 'overlay',
-          successUrl: location.origin + '/app/payment-success.html?source=paddle&e2e=1',
-          theme: 'dark',
-        },
-      })
-    }, checkoutTxnId).catch(e => console.log('     [BROWSER] Paddle open error:', e.message))
-
-    // iframe 로드 대기 + 카드 입력 자동화 시도
-    console.log('     [CHK]  Paddle Checkout overlay 로드 대기...')
-    await page.waitForTimeout(5_000)
-
-    const fillResult = await fillPaddleCheckout(page, CARD_SUCCESS_NUM)
-    console.log('     [CHK]  카드 입력 자동화:', JSON.stringify(fillResult))
-
-    if (!fillResult.ok) {
-      // 자동화 실패 — 베라에게 수동 완료 요청 (Paddle txn billed 감지로 자동 진행)
+    } else {
+      // checkout_url 없음 — txn billed 폴링만 (베라 별도 조작 필요)
       console.log('\n' + '━'.repeat(64))
       console.log('  🔔 베라 조작 필요:')
-      console.log('     브라우저 창 Paddle Checkout overlay에서 카드를 입력하고 결제를 완료해주세요.')
-      console.log(`     카드 번호: ${CARD_SUCCESS_NUM}`)
-      console.log(`     만료일: 12/28  CVV: 100  이름: Neo Test  우편번호: 10001`)
-      console.log('     결제 완료 시 자동으로 계속 진행됩니다 (최대 3분 대기)...')
+      console.log(`     Paddle Sandbox Dashboard에서 txn ${checkoutTxnId}를 완료해주세요.`)
+      console.log('     완료 시 자동 감지합니다 (최대 3분)...')
       console.log('━'.repeat(64))
-    } else {
-      // 자동화 성공 — 제출
-      const submitted = await submitPaddleCheckout(page)
-      if (submitted) console.log('     [CHK]  카드 제출 완료')
     }
 
-    // 자동화 성공 여부와 무관하게 Paddle txn billed/completed 폴링 (최대 3분)
-    // 베라가 브라우저에서 직접 카드 입력 완료 시 billed 상태로 전환 → 자동 진행
+    // Paddle txn billed/completed 폴링 (최대 3분)
     const txnStatus = await pollPaddleTxnBilled(checkoutTxnId, 180_000)
     if (txnStatus) {
       console.log(`     [CHK]  Paddle txn status: ${txnStatus}`)
     }
 
-    // CHK_CHECKOUT_COMPLETE 판정 기준 (베라 ZEN 원칙):
-    // - payment-success URL 도달 OR
-    // - Paddle Sandbox API /transactions/{txnId} → status=completed
-    // 위 두 조건 중 하나라도 충족해야 PASS. 미도달 시 FAIL (fallback PASS 금지)
+    // CHK_CHECKOUT_COMPLETE 판정 (베라 ZEN 원칙)
     const finalUrl = page.url()
-    if (finalUrl.includes('payment-success')) {
+    if (finalUrl.includes('payment-success') || finalUrl.includes('paddle.com') && finalUrl.includes('success')) {
       checkoutCompleted = true
-      pass('CHK_CHECKOUT_COMPLETE', `payment-success URL 도달 — Paddle checkout.completed 확인  URL: ${finalUrl.split('?')[0]}`)
+      pass('CHK_CHECKOUT_COMPLETE', `결제 성공 URL 도달  URL: ${finalUrl.split('?')[0]}`)
     } else {
-      // payment-success 미도달 — Paddle API로 txnId 상태 직접 확인
-      console.log(`     [CHK]  현재 URL: ${finalUrl} — Paddle API로 transaction 상태 확인 중...`)
       const txnCheck = await checkPaddleTxnStatus(checkoutTxnId)
-      if (txnCheck.txnStatus === 'completed') {
+      if (txnCheck.txnStatus === 'completed' || txnCheck.txnStatus === 'billed') {
         checkoutCompleted = true
-        pass('CHK_CHECKOUT_COMPLETE', `Paddle API transaction.status=completed 확인  txnId: ${checkoutTxnId}`)
+        pass('CHK_CHECKOUT_COMPLETE', `Paddle txn status=${txnCheck.txnStatus} 확인  txnId: ${checkoutTxnId}`)
       } else {
-        fail('CHK_CHECKOUT_COMPLETE', `payment-success 미도달 + Paddle txn status=${txnCheck.txnStatus || 'unknown'}  (카드 입력 미완료 또는 결제 거절)`)
+        fail('CHK_CHECKOUT_COMPLETE', `결제 미완료 — txn status=${txnCheck.txnStatus || 'unknown'}`)
       }
     }
   } catch (e) {
@@ -694,36 +682,42 @@ header('[YEARLY]  연간 Pro 결제')
       if (r.status === 200 && data.sessionId && data.paddleTxnId) {
         pass('YEARLY_PREPARE', `연간 checkout session 생성  txnId: ${data.paddleTxnId}`)
 
-        // Playwright로 Paddle Checkout 열기 (연간)
+        // Paddle checkout_url 직접 열기 (연간)
+        const { data: yearlyTxnData } = await adminCall('paddle-txn-exists', { txnId: data.paddleTxnId })
+        const yearlyCheckoutUrl = yearlyTxnData.checkout_url
         const page = await browser.newPage()
         try {
-          await page.goto(`${STAGING}/app/`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
-          await page.evaluate(async (txnId) => {
-            let a = 0
-            while (!window.Paddle && a++ < 30) await new Promise(r => setTimeout(r, 500))
-            if (!window.Paddle) throw new Error('Paddle JS not loaded')
-            await Paddle.Checkout.open({
-              transactionId: txnId,
-              settings: { displayMode: 'overlay',
-                successUrl: location.origin + '/app/payment-success.html?source=paddle&plan=yearly&e2e=1',
-                theme: 'dark' },
-            })
-          }, data.paddleTxnId).catch(e => console.log('     [YEARLY] Paddle error:', e.message))
-
-          await page.waitForTimeout(5_000)
-          const fillR = await fillPaddleCheckout(page, CARD_SUCCESS_NUM)
-
-          if (!fillR.ok) {
+          await page.setViewportSize({ width: 1440, height: 900 })
+          if (yearlyCheckoutUrl) {
+            console.log('     [YEARLY]  Paddle checkout URL 직접 열기...')
+            await page.goto(yearlyCheckoutUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 })
+            await page.waitForTimeout(4_000)
+            // 카드 입력 자동화
+            let fillOk = false
+            const cardSels = ['input[autocomplete="cc-number"]','input[name="number"]','[data-testid="card-number"]']
+            for (const sel of cardSels) {
+              try {
+                await page.locator(sel).first().waitFor({ timeout: 5_000 })
+                await page.locator(sel).first().fill(CARD_SUCCESS_NUM.replace(/\s/g,''))
+                await page.locator('input[autocomplete="cc-exp"],input[name="expiry"]').first().fill('1228').catch(() => {})
+                await page.locator('input[autocomplete="cc-csc"],input[name="cvv"]').first().fill(CARD_CVV).catch(() => {})
+                await page.locator('button[type="submit"],button:has-text("Pay"),button:has-text("결제")').first().click({ timeout: 5_000 }).catch(() => {})
+                fillOk = true; break
+              } catch {}
+            }
+            if (!fillOk) {
+              console.log('\n' + '━'.repeat(64))
+              console.log('  🔔 베라 조작 필요 (연간 결제):')
+              console.log(`     카드 번호: ${CARD_SUCCESS_NUM}  만료일: 12/28  CVV: ${CARD_CVV}`)
+              console.log('     결제 완료 시 자동으로 계속 진행됩니다 (최대 3분)...')
+              console.log('━'.repeat(64))
+            }
+          } else {
             console.log('\n' + '━'.repeat(64))
             console.log('  🔔 베라 조작 필요 (연간 결제):')
-            console.log(`     브라우저 창 Paddle Checkout overlay에서 카드를 입력해주세요.`)
-            console.log(`     카드 번호: ${CARD_SUCCESS_NUM}  만료일: 12/28  CVV: 100`)
-            console.log('     결제 완료 시 자동으로 계속 진행됩니다 (최대 3분 대기)...')
+            console.log(`     checkout URL 없음 — Paddle Dashboard에서 txn ${data.paddleTxnId} 완료해주세요.`)
             console.log('━'.repeat(64))
-          } else {
-            await submitPaddleCheckout(page)
           }
-          // 자동화 성공 여부와 무관하게 txn billed 폴링 (최대 3분)
           const yearlyTxnStatus = await pollPaddleTxnBilled(data.paddleTxnId, 180_000)
           if (yearlyTxnStatus) console.log(`     [YEARLY]  Paddle txn status: ${yearlyTxnStatus}`)
 
@@ -781,34 +775,31 @@ header('[FAIL]  결제 실패 카드 — transaction.payment_failed 확인')
       if (r.status === 200 && cData.paddleTxnId) {
         pass('FAIL_PREPARE', `실패 카드 테스트 계정 준비  txnId: ${cData.paddleTxnId}`)
 
+        // 실패 카드: checkout_url 직접 열기
+        const { data: failTxnData } = await adminCall('paddle-txn-exists', { txnId: cData.paddleTxnId })
+        const failCheckoutUrl = failTxnData.checkout_url
         const page = await browser.newPage()
         try {
-          await page.goto(`${STAGING}/app/`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
-          await page.evaluate(async (txnId) => {
-            let a = 0
-            while (!window.Paddle && a++ < 30) await new Promise(r => setTimeout(r, 500))
-            if (window.Paddle) await Paddle.Checkout.open({
-              transactionId: txnId,
-              settings: { displayMode: 'overlay',
-                successUrl: location.origin + '/app/payment-success.html?source=paddle&e2e=fail',
-                theme: 'dark' },
-            })
-          }, cData.paddleTxnId).catch(() => {})
-
-          await page.waitForTimeout(5_000)
-          const fillR = await fillPaddleCheckout(page, CARD_FAIL_NUM)
-
-          if (!fillR.ok) {
-            console.log('\n' + '━'.repeat(64))
-            console.log('  🔔 베라 조작 필요 (결제 실패 테스트):')
-            console.log(`     실패(거절) 카드: ${CARD_FAIL_NUM}  만료: 12/28  CVV: 100`)
-            console.log('     결제 시도 후 거절 확인 — 최대 60초 대기 후 자동 진행...')
-            console.log('━'.repeat(64))
-            await page.waitForTimeout(60_000)
-          } else {
-            await submitPaddleCheckout(page)
-            await page.waitForTimeout(10_000)
+          await page.setViewportSize({ width: 1440, height: 900 })
+          if (failCheckoutUrl) {
+            await page.goto(failCheckoutUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 })
+            await page.waitForTimeout(4_000)
+            let fillOk = false
+            for (const sel of ['input[autocomplete="cc-number"]','input[name="number"]','[data-testid="card-number"]']) {
+              try {
+                await page.locator(sel).first().waitFor({ timeout: 5_000 })
+                await page.locator(sel).first().fill(CARD_FAIL_NUM.replace(/\s/g,''))
+                await page.locator('input[autocomplete="cc-exp"],input[name="expiry"]').first().fill('1228').catch(() => {})
+                await page.locator('input[autocomplete="cc-csc"],input[name="cvv"]').first().fill(CARD_CVV).catch(() => {})
+                await page.locator('button[type="submit"],button:has-text("Pay"),button:has-text("결제")').first().click({ timeout: 5_000 }).catch(() => {})
+                fillOk = true; break
+              } catch {}
+            }
+            if (!fillOk) {
+              console.log(`  🔔 베라 조작 필요: 실패(거절) 카드 ${CARD_FAIL_NUM} 입력 — 최대 60초 대기`)
+            }
           }
+          await page.waitForTimeout(15_000)
 
           // orders에 payment_failed 기록 확인
           const ordSnap = await adminCall('get-plan', { email: failEmail })

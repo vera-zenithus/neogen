@@ -255,6 +255,7 @@ export default async function handler(req, res) {
             return res.status(200).json({
                 ok: true, exists: true, txnId: qtxn,
                 status: txn?.status || null,
+                checkout_url: txn?.checkout?.url || null,
                 custom_data: customData,
                 session_id_match: sessionIdMatch,
                 price_id: txn?.items?.[0]?.price?.id || null,
