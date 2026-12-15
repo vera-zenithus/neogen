@@ -10,7 +10,8 @@ export default async function handler(req, res) {
         return res.status(405).json({ error: 'method_not_allowed' })
     }
 
-    // P0-3: 운영 환경 차단 — E2E 전용 테스트 API
+    // P0-3: E2E 전용 테스트 API 환경 격리
+    // production 환경 차단 (VERCEL_ENV: 'production' | 'preview' | 'development')
     if (process.env.VERCEL_ENV === 'production') {
         return res.status(403).json({ error: 'forbidden_in_production' })
     }
@@ -45,7 +46,11 @@ export default async function handler(req, res) {
         }
 
         const data = await response.json()
-        return res.status(200).json({ ok: true, latency_ms, worker_ts: data.ts })
+        // P0-3: 테스트 Firebase 프로젝트 강제 검증 — 운영 Worker 연결 차단
+        if (data.projectId && data.projectId !== 'neogen-bb343-test') {
+            return res.status(403).json({ error: 'forbidden_non_test_firebase', projectId: data.projectId })
+        }
+        return res.status(200).json({ ok: true, latency_ms, worker_ts: data.ts, projectId: data.projectId || '' })
     } catch (e) {
         const latency_ms = Date.now() - start
         return res.status(504).json({

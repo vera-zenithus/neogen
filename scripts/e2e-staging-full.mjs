@@ -26,7 +26,7 @@
  *       OLD_GRANT_BLOCKED    최신 revoke 후 오래된 grant → skipped
  *       DUPLICATE_IDEMPOTENT 중복 stateVersion 이벤트 → skipped
  *   P0-2  동기화 실패 복구 검증 (ZEN P0-2)
- *       SYNC_RECOVERY   set-pro 재호출 → synced: true
+ *       SYNC_RECOVERY   force-revoke 후 set-pro 재호출 → Worker chat entSource: do 확인
  *       ENV_EXPLICIT_ERR synced 필드 boolean 타입 확인
  *   P0-3  운영 환경 테스트 API 차단 확인 (ZEN P0-3)
  *       STAGING_ALLOWED  Staging → 200, production guard 격리 확인
@@ -854,6 +854,22 @@ try {
   }
 
   // ════════════════════════════════════════════════════════════════════════
+  //  P0-7 전용 계정 사전 생성 (P0-2 복구 테스트에서 Worker chat 확인에 사용)
+  //  — 이 계정은 quota 소진 없이 P0-2, P0-7 모두에서 사용된다
+  // ════════════════════════════════════════════════════════════════════════
+  {
+    const p0bSuffix = Math.random().toString(36).slice(2, 8)
+    p0bEmail = `neo-stagingtest-p0b${p0bSuffix}@neogenworld.com`
+    const { status: p0bCS, data: p0bCD } = await adminCall('create-test-user', { email: p0bEmail })
+    if (p0bCS === 200 && p0bCD.ok) {
+      p0bUid = p0bCD.uid
+      pass('P0_7_ACCOUNT_CREATE', `만료 경계 / 복구 테스트 계정 생성  uid: ${p0bCD.uid.slice(0,8)}…`)
+    } else {
+      fail('P0_7_ACCOUNT_CREATE', `HTTP ${p0bCS}  ${p0bCD?.error || ''}`)
+    }
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
   //  P0-1: stateVersion 기반 이벤트 순서 보장 (ZEN P0-1)
   //  요구사항:
   //    1. 오래된 revoke가 최신 grant 취소 불가
@@ -916,16 +932,47 @@ try {
   // ════════════════════════════════════════════════════════════════════════
   header('[P0-2]  동기화 실패 복구 검증')
 
-  // 테스트 4: 동기화 재시도 — set-pro 재호출로 DO 복원 (Firebase stateVersion 갱신)
-  // Firebase updated_at이 갱신되므로 새 stateVersion > DO의 lastStateVersion → DO 업데이트
+  // 테스트 4: 동기화 실패 시뮬레이션 → set-pro 재호출로 DO 복원
+  // 베라 요건: synced:true만으로 복구 판정 금지 — Worker chat으로 실제 DO 상태 검증
+  //
+  // 시뮬레이션 흐름:
+  //   1. set-pro → Firebase updated_at=T1, DO grant(stateVersion=T1)
+  //   2. Force revoke DO (stateVersion=T_revoke > T1) ← 웹훅 처리 중 DO sync 실패 재현
+  //   3. set-pro 재호출 → Firebase updated_at=T2 > T_revoke → DO grant 복원
+  //   4. Worker chat → entSource: do 직접 확인 (synced:true 단독 판정 금지)
   {
-    const { status, data } = await adminCall('set-pro', { email: testEmail })
-    if (status === 200 && data.ok && data.synced === true) {
-      pass('P0_2_SYNC_RECOVERY', `set-pro 재호출 → synced: true — Firebase stateVersion 갱신, DO 복원 확인`)
-    } else if (status === 200 && data.ok && data.synced === false) {
-      fail('P0_2_SYNC_RECOVERY', `synced: false — Worker DO 동기화 실패 (WORKER_INTERNAL_URL/INTERNAL_SECRET 확인)`)
+    if (!p0bUid) {
+      fail('P0_2_SYNC_RECOVERY', 'p0bUid 없음 — P0_7_ACCOUNT_CREATE 선행 실패')
     } else {
-      fail('P0_2_SYNC_RECOVERY', `HTTP ${status}  ${data.error || JSON.stringify(data)}`)
+      // 1단계: set-pro → Firebase Pro + DO sync
+      const step1 = await adminCall('set-pro', { email: p0bEmail })
+      if (!(step1.status === 200 && step1.data.ok && step1.data.synced === true)) {
+        fail('P0_2_SYNC_RECOVERY', `step1 set-pro 실패  HTTP ${step1.status}  synced: ${step1.data?.synced}`)
+      } else {
+        // 2단계: DO를 직접 revoke (Paddle 웹훅 중 DO sync 실패 재현)
+        // T_revoke = Date.now() > T1(Firebase serverTimestamp) → DO ordering 통과
+        const T_revoke = Date.now()
+        await callWorkerEntitlement(INTERNAL_SECRET, p0bUid, 'revoke', 0, T_revoke)
+
+        // 3단계: set-pro 재호출 → 새 Firebase write → updated_at=T2 > T_revoke → DO 복원
+        const step3 = await adminCall('set-pro', { email: p0bEmail })
+        if (!(step3.status === 200 && step3.data.ok && step3.data.synced === true)) {
+          fail('P0_2_SYNC_RECOVERY', `step3 복구 set-pro 실패  HTTP ${step3.status}  synced: ${step3.data?.synced}`)
+        } else {
+          // 4단계: Worker chat으로 실제 DO 상태 검증 — entSource: do 필수
+          const p0bTokenRes = await adminCall('id-token', { email: p0bEmail })
+          if (!p0bTokenRes.data?.idToken) {
+            fail('P0_2_SYNC_RECOVERY', 'ID token 발급 실패')
+          } else {
+            const chat = await callWorkerChat(p0bTokenRes.data.idToken, '복식부기란?', 'ko')
+            if (chat.entSource === 'do') {
+              pass('P0_2_SYNC_RECOVERY', `DO sync 복구 완료 — force-revoke 후 set-pro 재호출 → Worker chat entSource: do 확인`)
+            } else {
+              fail('P0_2_SYNC_RECOVERY', `entSource: ${chat.entSource}  status: ${chat.status} — synced:true였으나 Worker chat에서 Pro 미확인`)
+            }
+          }
+        }
+      }
     }
   }
 
@@ -976,17 +1023,7 @@ try {
   header('[P0-7]  만료 경계 — Pro 직전/직후 권한 비교')
 
   {
-    // 전용 테스트 계정 생성 (quota 소진 없는 Fresh 계정 필요)
-    const p0bSuffix = Math.random().toString(36).slice(2, 8)
-    p0bEmail = `neo-stagingtest-p0b${p0bSuffix}@neogenworld.com`
-    const { status: p0bCS, data: p0bCD } = await adminCall('create-test-user', { email: p0bEmail })
-    if (p0bCS === 200 && p0bCD.ok) {
-      p0bUid = p0bCD.uid
-      pass('P0_7_ACCOUNT_CREATE', `만료 경계 테스트 계정 생성  uid: ${p0bCD.uid.slice(0,8)}…`)
-    } else {
-      fail('P0_7_ACCOUNT_CREATE', `HTTP ${p0bCS}  ${p0bCD?.error || ''}`)
-    }
-
+    // p0bEmail/p0bUid는 P0-7/P0-2 공용 계정 (P0-1 이전에 사전 생성됨)
     if (p0bUid) {
       const p0bToken = await adminCall('id-token', { email: p0bEmail })
       if (!p0bToken.data?.idToken) {

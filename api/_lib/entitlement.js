@@ -163,11 +163,15 @@ export async function verifyEntitlement(uid, platform) {
     const expiresMs = platform ? activeExpiry(d[fields[platform]]) : resolveEntitlement(d).expiresMs;
 
     // 세 플랫폼의 updated_at 중 최댓값 — Firebase 서버 타임스탬프 (ms)
-    const stateVersion = Math.max(
+    // 동일 밀리초 충돌 안전성: grant 경로(result.ok=true)는 항상 Firebase timestamp를 사용.
+    // Date.now() 폴백은 result.ok=false(revoke 경로)에서만 발생하므로
+    // grant와 revoke가 같은 stateVersion을 공유하는 충돌이 현실적으로 불가능하다.
+    const maxUpdatedAt = Math.max(
         d.web_entitlement?.updated_at?.toMillis?.() ?? 0,
         d.ios_entitlement?.updated_at?.toMillis?.() ?? 0,
         d.android_entitlement?.updated_at?.toMillis?.() ?? 0,
-    ) || Date.now(); // 엔타이틀먼트 없는 신규 사용자 폴백
+    )
+    const stateVersion = maxUpdatedAt > 0 ? maxUpdatedAt : Date.now()
 
     return expiresMs
         ? { ok: true, expiresMs, stateVersion }

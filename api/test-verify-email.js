@@ -417,6 +417,18 @@ export default async function handler(req, res) {
             }
             return res.status(200).json({ ok: true, uid, action: 'set-pro-expires-in', expires: expires.toISOString(), expiresInSeconds, synced });
         }
+        // sync-entitlement: Firebase 현재 상태 → Worker DO 재동기화 (DO sync 실패 복구 경로)
+        // set-pro와 달리 Firebase write 없이 syncKvEntitlement만 호출 — 순수 재동기화
+        if (action === 'sync-entitlement') {
+            let synced = false;
+            try {
+                await syncKvEntitlement(uid);
+                synced = true;
+            } catch (e) {
+                console.error('[sync-entitlement] Worker sync failed:', e.message);
+            }
+            return res.status(200).json({ ok: true, uid, action: 'sync-entitlement', synced });
+        }
         if (action === 'custom-token') {
             const customToken = await adminAuth.createCustomToken(uid);
             return res.status(200).json({ ok: true, uid, customToken });

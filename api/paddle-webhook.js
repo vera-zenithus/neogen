@@ -243,7 +243,7 @@ async function handleApprovedFullRefund(uid, transactionId) {
             updated_at: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
     });
-    await syncKvEntitlement(uid).catch(e => console.warn('[paddle] KV sync failed:',e.message));
+    await syncKvEntitlement(uid).catch(e => console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message));
 }
 
 async function handleApprovedChargeback(uid) {
@@ -258,7 +258,7 @@ async function handleApprovedChargeback(uid) {
             updated_at: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
     });
-    await syncKvEntitlement(uid).catch(e => console.warn('[paddle] KV sync failed:',e.message));
+    await syncKvEntitlement(uid).catch(e => console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message));
 }
 
 // ── 메인 핸들러 ──────────────────────────────────────────────────
@@ -427,7 +427,7 @@ export default async function handler(req, res) {
                 });
             });
 
-            await syncKvEntitlement(uid).catch(e => console.warn('[paddle] KV sync failed:',e.message));
+            await syncKvEntitlement(uid).catch(e => console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message));
         }
 
         // ── subscription.activated ──
@@ -493,7 +493,7 @@ export default async function handler(req, res) {
                     }, { merge: true });
                 }
             });
-            await syncKvEntitlement(uid).catch(e => console.warn('[paddle] KV sync failed:',e.message));
+            await syncKvEntitlement(uid).catch(e => console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message));
         }
 
         // ── subscription.paused ──
@@ -524,7 +524,7 @@ export default async function handler(req, res) {
                     updated_at: admin.firestore.FieldValue.serverTimestamp(),
                 }, { merge: true });
             });
-            await syncKvEntitlement(uid).catch(e => console.warn('[paddle] KV sync failed:',e.message));
+            await syncKvEntitlement(uid).catch(e => console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message));
         }
 
         // ── subscription.resumed ──
@@ -568,7 +568,7 @@ export default async function handler(req, res) {
                     updated_at: admin.firestore.FieldValue.serverTimestamp(),
                 }, { merge: true });
             });
-            await syncKvEntitlement(uid).catch(e => console.warn('[paddle] KV sync failed:',e.message));
+            await syncKvEntitlement(uid).catch(e => console.error('[paddle] DO sync failed — resync: admin sync-entitlement action:', e.message));
         }
 
         // ── subscription.updated ──

@@ -66,9 +66,15 @@ export async function syncKvEntitlement(uid) {
     }
 
     const remaining = Math.floor((result.expiresMs - Date.now()) / 1000)
-    // 만료 60초 미만 — 의미 없는 grant, revoke로 처리
-    if (!Number.isFinite(remaining) || remaining < 60) {
+    if (!Number.isFinite(remaining) || remaining < 0) {
+        // 이미 만료됨 → revoke
         return callWorkerEntitlement(uid, 'revoke', 0, stateVersion)
+    }
+    if (remaining < 60) {
+        // 60초 미만 남음: grant 불가 (Worker expiresMs > now+60s 검증 → 400),
+        // 아직 유효하므로 revoke도 금지 — 조기 권한 회수 방지 (P0 아이템 1).
+        // DO가 proExpiresMs 도달 시 자연 만료 처리.
+        return
     }
 
     return callWorkerEntitlement(uid, 'grant', result.expiresMs, stateVersion)
