@@ -206,7 +206,6 @@ async function _startPaddleCheckout(plan) {
     // paddleTxnId가 없으면 session-only 폴백 (transaction:write 권한 미부여 환경).
     const checkoutSettings = {
         displayMode: 'overlay',
-        variant: 'one-page',
         successUrl: `${location.origin}/app/payment-success.html?source=paddle`,
         theme: 'dark',
         locale: (typeof i18n !== 'undefined' && i18n.currentLanguage === 'en') ? 'en' : 'ko',
