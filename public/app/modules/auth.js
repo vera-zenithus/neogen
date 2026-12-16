@@ -152,6 +152,10 @@ function onUserLoggedOut() {
     window.userPlan = 'free';
     window.userPlanExpiresAt = null;
     updateHeaderAuthState(false);
+    // 민감 클라이언트 캐시 초기화 (서버 데이터 삭제 아님)
+    const neoResult = document.getElementById('neoSearchResult');
+    if (neoResult) { neoResult.textContent = ''; neoResult.style.setProperty('display', 'none', 'important'); }
+    if (typeof neoContext !== 'undefined') neoContext.userActions = [];
 }
 
 // ── Google 로그인 ──────────────────────────────
@@ -216,10 +220,14 @@ async function signUpWithEmail() {
 // ── 로그아웃 ──────────────────────────────
 async function signOut() {
     if (!confirm(_t('auth.signout_confirm'))) return;
+    const lang = (typeof i18n !== 'undefined') ? i18n.currentLanguage : 'ko';
     try {
         await auth.signOut();
+        // onAuthStateChanged(null) → onUserLoggedOut() 가 호출되어 메모리/DOM 정리
+        window.location.href = '/?loggedout=1&lang=' + encodeURIComponent(lang);
     } catch (error) {
         console.error('로그아웃 오류:', error);
+        // 실패 시 성공 메시지 없음 — 사용자가 여전히 앱 안에 있음
     }
 }
 
