@@ -221,13 +221,18 @@ async function signUpWithEmail() {
 async function signOut() {
     if (!confirm(_t('auth.signout_confirm'))) return;
     const lang = (typeof i18n !== 'undefined') ? i18n.currentLanguage : 'ko';
+    const isEn = lang === 'en';
     try {
         await auth.signOut();
-        // onAuthStateChanged(null) → onUserLoggedOut() 가 호출되어 메모리/DOM 정리
-        window.location.href = '/?loggedout=1&lang=' + encodeURIComponent(lang);
+        // replace()로 앱 페이지를 히스토리에서 제거 — 뒤로가기로 돌아올 수 없음
+        window.location.replace('/?loggedout=1&lang=' + encodeURIComponent(lang));
     } catch (error) {
         console.error('로그아웃 오류:', error);
-        // 실패 시 성공 메시지 없음 — 사용자가 여전히 앱 안에 있음
+        // 실패 시 화면에 재시도 안내 표시
+        showNeoBubble(
+            isEn ? 'Sign-out failed. Please try again.' : '로그아웃에 실패했습니다. 다시 시도해 주세요.',
+            6000
+        );
     }
 }
 
@@ -485,6 +490,23 @@ function toggleAuthMode() {
         loginMode.style.display  = isSignup ? 'block' : 'none';
     }
 }
+
+// ── BFCache 복원 시 인증 재검증 ──────────────────────────────
+// 뒤로가기로 BFCache에서 복원된 경우 onAuthStateChanged가 재실행되지 않을 수 있음.
+// persisted=true 이면 DOM이 이전 로그인 상태로 복원될 수 있으므로 즉시 초기화 후 재검증.
+window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    // DOM 즉시 초기화 — 인증 확인 전 민감 데이터 노출 방지
+    onUserLoggedOut();
+    // Firebase auth.currentUser는 IndexedDB 기반으로 BFCache와 무관하게 최신 상태를 유지.
+    // 로그인 중이면 데이터를 재로드, 로그아웃 상태면 로그인 화면 표시.
+    const restored = typeof auth !== 'undefined' ? auth.currentUser : null;
+    if (restored) {
+        onUserLoggedIn(restored);
+    } else {
+        openLoginModal();
+    }
+});
 
 // ── 에러 메시지 (i18n) ──────────────────────────────
 function getAuthErrorMessage(code) {
