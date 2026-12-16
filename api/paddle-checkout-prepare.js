@@ -38,6 +38,18 @@ export default async function handler(req, res) {
     const user = await requireUser(req);
     if (!user) return res.status(401).json({ error: '로그인이 필요합니다.' });
 
+    // ── 테스트 모드 UID 격리 ──────────────────────────────
+    // PADDLE_TEST_MODE=true 가 설정된 경우에만 활성화 (판매 개시 전 제한적 Live 테스트용).
+    // 이 검사는 신규 체크아웃 세션 생성 경로에만 적용됨 — 웹훅 처리 미영향.
+    // fail-closed: 허용 UID 미설정·공백·불일치 시 모든 결제 차단.
+    if (process.env.PADDLE_TEST_MODE === 'true') {
+        const allowedUids = (process.env.PADDLE_TEST_UIDS || '')
+            .split(',').map(s => s.trim()).filter(Boolean);
+        if (!allowedUids.includes(user.uid)) {
+            return res.status(503).json({ error: 'sales_disabled' });
+        }
+    }
+
     const plan = req.body?.plan;
     if (plan !== 'pro_monthly' && plan !== 'pro_yearly') {
         return res.status(400).json({ error: '알 수 없는 요금제입니다.' });

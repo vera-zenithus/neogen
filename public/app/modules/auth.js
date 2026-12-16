@@ -258,6 +258,13 @@ async function deleteAccount() {
             };
             if(result.error==='deletion_pending' && ledgerEpoch===epoch) {
                 ledgerReady=false;resetLedgerMemory();updateAllPages();
+                const neoResult=document.getElementById('neoSearchResult');
+                if(neoResult){neoResult.textContent='';neoResult.style.setProperty('display','none','important');}
+                if(typeof neoContext!=='undefined') neoContext.userActions=[];
+                try{await auth.signOut();}catch(e){console.error('signOut on pending:',e);}
+                deletionInProgress=false;
+                window.location.replace('/account-deleted?status=pending&lang='+encodeURIComponent(en?'en':'ko'));
+                return;
             }
             alert(messages[result.error] || (en?'Account deletion could not be confirmed.':'계정 삭제 완료를 확인하지 못했습니다.'));
             return;
@@ -265,9 +272,13 @@ async function deleteAccount() {
         for(const key of ['snapshot','backup','pending']) localStorage.removeItem(ledgerStorageKey(key,'uid:'+user.uid));
         if(ledgerEpoch===epoch && auth.currentUser?.uid===user.uid) {
             ledgerReady=false;resetLedgerMemory();updateAllPages();
+            const neoResult=document.getElementById('neoSearchResult');
+            if(neoResult){neoResult.textContent='';neoResult.style.setProperty('display','none','important');}
+            if(typeof neoContext!=='undefined') neoContext.userActions=[];
             await auth.signOut();
         }
-        alert(en?'Account deleted.':'계정이 삭제되었습니다.');
+        deletionInProgress=false;
+        window.location.replace('/account-deleted?status=deleted&lang='+encodeURIComponent(en?'en':'ko'));
     } catch(e) {
         alert(en?'Account deletion could not be confirmed.':'계정 삭제 완료를 확인하지 못했습니다.');
     } finally {deletionInProgress=false;}

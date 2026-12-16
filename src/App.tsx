@@ -4,6 +4,7 @@ import Header from './components/Header'
 import Home from './components/Home'
 import About from './components/About'
 import Guide from './components/Guide'
+import AccountDeleted from './components/AccountDeleted'
 import Footer from './components/Footer'
 
 const App: React.FC = () => {
@@ -14,6 +15,7 @@ const App: React.FC = () => {
         <Route path="/" element={<Home />} />
         <Route path="/about" element={<About />} />
         <Route path="/guide" element={<Guide />} />
+        <Route path="/account-deleted" element={<AccountDeleted />} />
       </Routes>
       <Footer />
     </div>

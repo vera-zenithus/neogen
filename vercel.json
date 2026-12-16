@@ -67,6 +67,9 @@
     { "source": "/api/toss-create-order",    "destination": "/api/toss?action=create-order" },
     { "source": "/api/toss-confirm",         "destination": "/api/toss?action=confirm" },
     { "source": "/api/toss-webhook",         "destination": "/api/webhooks?source=toss" },
-    { "source": "/api/revenuecat-webhook",   "destination": "/api/webhooks?source=revenuecat" }
+    { "source": "/api/revenuecat-webhook",   "destination": "/api/webhooks?source=revenuecat" },
+    { "source": "/about",                    "destination": "/index.html" },
+    { "source": "/guide",                    "destination": "/index.html" },
+    { "source": "/account-deleted",          "destination": "/index.html" }
   ]
 }
