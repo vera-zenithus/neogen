@@ -384,10 +384,11 @@ export default async function handler(req, res) {
             const cr = await fetch(`${base}/notification-settings`, {
                 method: 'POST', headers: h,
                 body: JSON.stringify({
+                    type: 'url',
                     description: 'NeoGen Staging Webhook (rotated)',
                     destination: WEBHOOK_URL,
                     include_sensitive_fields: false,
-                    subscribed_events: EVENTS.map(name => ({ name })),
+                    subscribed_events: EVENTS,
                     active: true,
                 }),
             });
