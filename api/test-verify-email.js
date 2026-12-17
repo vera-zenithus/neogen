@@ -541,4 +541,51 @@ export default async function handler(req, res) {
     } catch (err) {
         return res.status(500).json({ error: err.message });
     }
+
+    // paddle-rotate-webhook: 기존 Sandbox webhook destination 삭제 후 재생성
+    // → 신규 endpoint_secret_key 반환 (Sandbox 환경만, INTERNAL_SECRET 보호)
+    if (action === 'paddle-rotate-webhook') {
+        const env = process.env.PADDLE_ENVIRONMENT || '';
+        if (env !== 'sandbox') return res.status(403).json({ error: 'sandbox_only' });
+        const apiKey = process.env.PADDLE_API_KEY_2 || '';
+        if (!apiKey) return res.status(503).json({ error: 'api_key_not_set' });
+        const base = 'https://sandbox-api.paddle.com';
+        const WEBHOOK_URL = 'https://neogen-git-staging-veras-projects-e8334c21.vercel.app/api/paddle-webhook';
+        const EVENTS = [
+            'transaction.completed', 'transaction.payment_failed',
+            'subscription.created', 'subscription.activated',
+            'subscription.updated', 'subscription.canceled',
+            'subscription.paused', 'subscription.resumed',
+        ];
+        try {
+            const h = { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
+            // 기존 destination 조회
+            const listR = await fetch(`${base}/notification-settings?per_page=20`, { headers: h });
+            const listD = await listR.json().catch(() => ({}));
+            const existing = (listD.data || []).filter(n => n.destination === WEBHOOK_URL);
+            // 기존 삭제
+            for (const n of existing) {
+                await fetch(`${base}/notification-settings/${n.id}`, { method: 'DELETE', headers: h }).catch(() => {});
+            }
+            // 신규 생성
+            const cr = await fetch(`${base}/notification-settings`, {
+                method: 'POST', headers: h,
+                body: JSON.stringify({
+                    description: 'NeoGen Staging Webhook (rotated)',
+                    destination: WEBHOOK_URL,
+                    include_sensitive_fields: false,
+                    subscribed_events: EVENTS.map(name => ({ name })),
+                    active: true,
+                }),
+            });
+            const cd = await cr.json().catch(() => ({}));
+            if (!cr.ok) return res.status(502).json({ error: 'create_failed', detail: cd.error });
+            const newSecret = cd.data?.endpoint_secret_key || null;
+            if (!newSecret) return res.status(502).json({ error: 'secret_not_returned' });
+            // 반환 (staging-only, INTERNAL_SECRET 보호됨)
+            return res.status(200).json({ ok: true, notif_id: cd.data?.id, secret: newSecret });
+        } catch (e) {
+            return res.status(500).json({ error: e.message });
+        }
+    }
 }
