@@ -37,7 +37,8 @@ export default async function handler(req, res) {
         report.user_error = e.message;
     }
 
-    // ── 2. orders — uid 기준 최근 5건 ──
+    // ── 2. orders — uid 기준 최근 5건 + 직접 doc 조회 폴백 ──
+    const { docIds } = req.body || {};
     try {
         const q = await db.collection('orders')
             .where('uid', '==', uid)
@@ -45,12 +46,26 @@ export default async function handler(req, res) {
             .limit(5)
             .get();
         report.orders = q.docs.map(d => ({
-            id: d.id,
-            ...d.data(),
+            id: d.id, ...d.data(),
             createdAt: d.data().createdAt?.toDate?.()?.toISOString() || null,
         }));
     } catch (e) {
-        report.orders_error = e.message;
+        report.orders_error = e.message.substring(0, 60);
+        // 인덱스 없을 경우: docIds 파라미터로 직접 조회
+        if (docIds && Array.isArray(docIds)) {
+            report.orders_direct = await Promise.all(docIds.map(async id => {
+                try {
+                    const snap = await db.collection('orders').doc(id).get();
+                    if (!snap.exists) return { id, found: false };
+                    const d = snap.data();
+                    return { id, uid: d.uid, provider: d.provider, plan: d.plan,
+                        status: d.status, paddle_transaction_id: d.paddle_transaction_id,
+                        paddle_subscription_id: d.paddle_subscription_id,
+                        amount: d.amount, currency_code: d.currency_code,
+                        createdAt: d.createdAt?.toDate?.()?.toISOString() || null };
+                } catch (e2) { return { id, error: e2.message }; }
+            }));
+        }
     }
 
     // ── 3. paddle_notification_log — 최근 10건 (event_type, status, do_synced) ──
