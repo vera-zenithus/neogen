@@ -16,13 +16,12 @@
     "test:browser": "node tests/browser-release.test.mjs"
   },
   "dependencies": {
-    "@stripe/stripe-js": "^2.4.0",
     "firebase-admin": "^14.6.0",
     "framer-motion": "^10.16.4",
     "lucide-react": "^0.263.1",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "react-router-dom": "^6.8.0"
+    "react-router-dom": "^6.30.6"
   },
   "overrides": {
     "jose": "^4.15.9"

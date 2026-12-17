@@ -207,7 +207,95 @@ async function handleRevenueCatWebhook(req, res, body) {
     if (!ev?.type || !ev?.id) return res.status(400).json({ error: 'bad payload' });
     if (ev.type === 'TEST') return res.status(200).json({ ok: true, test: true });
 
-    if (ev.type==='TRANSFER') return res.status(200).json({ok:true,skipped:'transfer_not_implemented'});
+    // ── TRANSFER: 구독 계정 이전 처리 ─────────────────────────────────────────
+    // 이전 소유자(transferred_from) 엔타이틀먼트 취소 + 신규 소유자(app_user_id) 엔타이틀먼트 부여.
+    // Web 엔타이틀먼트는 플랫폼 격리 정책에 따라 영향 없음. iOS/Android 전용.
+    if (ev.type === 'TRANSFER') {
+        // 이벤트 ID 형식 검증
+        if (!ev.id || !/^[A-Za-z0-9_-]{1,200}$/.test(String(ev.id))) {
+            return res.status(200).json({ ok: true, skipped: 'invalid_event_id' });
+        }
+        // 스토어 검증 (APP_STORE / PLAY_STORE만 허용)
+        if (!['APP_STORE', 'PLAY_STORE'].includes(ev.store)) {
+            return res.status(200).json({ ok: true, skipped: 'unsupported_store' });
+        }
+        // 환경 검증 (validateRcEvent와 동일 로직)
+        const rcExpected = process.env.REVENUECAT_EVENT_ENVIRONMENT || 'PRODUCTION';
+        if (ev.environment !== rcExpected ||
+            (rcExpected === 'SANDBOX' && process.env.VERCEL_ENV === 'production') ||
+            (rcExpected === 'PRODUCTION' && process.env.VERCEL_ENV === 'preview')) {
+            return res.status(200).json({ ok: true, skipped: 'environment_mismatch' });
+        }
+        // UID 검증: 익명 ID 거부, 슬래시/$ 불허
+        const isValidUid = u => typeof u === 'string' && u.length > 0 && u.length <= 128
+            && !u.includes('/') && !u.startsWith('$RCAnonymousID');
+        const toUid   = ev.app_user_id;
+        const fromArr = Array.isArray(ev.transferred_from) ? ev.transferred_from : [];
+        const fromUid = fromArr[0];
+        if (!isValidUid(toUid))   return res.status(200).json({ ok: true, skipped: 'invalid_to_uid' });
+        if (!isValidUid(fromUid)) return res.status(200).json({ ok: true, skipped: 'invalid_from_uid' });
+        if (toUid === fromUid)    return res.status(200).json({ ok: true, skipped: 'same_user' });
+
+        const provider   = ev.store === 'APP_STORE' ? 'app_store' : 'play_store';
+        const field      = ev.store === 'APP_STORE' ? 'ios_entitlement' : 'android_entitlement';
+        const expiresMs  = Number(ev.expiration_at_ms) || 0;
+        const logRef     = db.collection('orders').doc('RC-TRANSFER-' + String(ev.id));
+
+        try {
+            // 1. 이전 소유자 엔타이틀먼트 취소 (별도 tx — 멱등적으로 안전)
+            const fromRef = db.collection('users').doc(fromUid);
+            await db.runTransaction(async (tx) => {
+                const snap = await tx.get(fromRef);
+                if (!snap.exists || snap.data().deleted === true) return;
+                const d = snap.data();
+                const cur = d[field] || {};
+                // active 상태일 때만 취소 (이미 expired면 no-op)
+                if (!['active','trialing','cancel_scheduled','billing_issue','paused'].includes(cur.status)) return;
+                const patch = { ...cur, status: 'expired', updated_at: admin.firestore.FieldValue.serverTimestamp() };
+                tx.set(fromRef, { [field]: patch, ...computeAggregate({ ...d, [field]: patch }) }, { merge: true });
+            });
+            await syncKvEntitlement(fromUid).catch(e => console.warn('[revenuecat/transfer] from-uid KV sync failed:', e.message));
+
+            // 2. 신규 소유자 엔타이틀먼트 부여 + 이중 처리 방지 (원자적 tx)
+            if (expiresMs > Date.now()) {
+                const toRef = db.collection('users').doc(toUid);
+                await db.runTransaction(async (tx) => {
+                    const [logSnap, toSnap] = await Promise.all([tx.get(logRef), tx.get(toRef)]);
+                    if (logSnap.exists) return; // 중복 이벤트 무시
+                    if (toSnap.exists && toSnap.data().deleted === true) {
+                        tx.set(logRef, { type: 'TRANSFER', skipped: 'deleted_user',
+                            createdAt: admin.firestore.FieldValue.serverTimestamp() });
+                        return;
+                    }
+                    const d = toSnap.exists ? toSnap.data() : {};
+                    const patch = {
+                        ...(d[field] || {}), status: 'active', payment_provider: provider,
+                        expires_at: admin.firestore.Timestamp.fromMillis(expiresMs),
+                        updated_at: admin.firestore.FieldValue.serverTimestamp(),
+                    };
+                    tx.set(toRef, { [field]: patch, ...computeAggregate({ ...d, [field]: patch }) }, { merge: true });
+                    tx.set(logRef, {
+                        type: 'TRANSFER', from_uid: fromUid, to_uid: toUid,
+                        provider, field, environment: ev.environment || '',
+                        expiration_at_ms: expiresMs, status: 'rc_event',
+                        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+                    });
+                });
+                await syncKvEntitlement(toUid).catch(e => console.warn('[revenuecat/transfer] to-uid KV sync failed:', e.message));
+            } else {
+                // 이미 만료된 구독 이전 — 감사 로그만 기록
+                await logRef.set({
+                    type: 'TRANSFER', from_uid: fromUid, to_uid: toUid, provider,
+                    skipped: 'already_expired', expiration_at_ms: expiresMs || null,
+                    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+                }, { merge: true });
+            }
+            return res.status(200).json({ ok: true });
+        } catch (e) {
+            console.error('[webhooks/revenuecat/transfer]', e);
+            return res.status(500).json({ error: 'internal' });
+        }
+    }
     const invalid=validateRcEvent(ev);
     if(invalid) {
         if(invalid==='products_not_configured') return res.status(503).json({error:invalid});

@@ -236,7 +236,7 @@ async function handleApprovedFullRefund(uid, transactionId) {
         const lastOrderId   = currentData?.web_entitlement?.last_order_id;
         const refundOrderId = transactionId ? `PAD-${transactionId}` : null;
         if (refundOrderId && lastOrderId && refundOrderId !== lastOrderId) {
-            console.info('[paddle-webhook] past-period full refund, subscription preserved', uid, transactionId);
+            console.info('[paddle-webhook] past-period full refund, subscription preserved', uid.slice(0,8)+'***', transactionId);
             return;
         }
         expireAppEntitlementInTx(tx, userRef, { provider: 'web', currentData });
@@ -661,6 +661,11 @@ export default async function handler(req, res) {
                         doSynced = await handleApprovedFullRefund(uid, txnId);
                     } else if (action === 'chargeback') {
                         doSynced = await handleApprovedChargeback(uid);
+                    } else if (action === 'refund') {
+                        // 부분 환불 — 엔타이틀먼트 변경 없음, 수동 검토 필요
+                        await db.collection('orders').doc(`PAD-ADJ-${adjId}`)
+                            .set({ needsManualReview: true, reviewReason: 'partial_refund' }, { merge: true })
+                            .catch(() => {});
                     }
                 }
             }
