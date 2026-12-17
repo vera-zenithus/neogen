@@ -465,7 +465,7 @@ node tests/paddle-sandbox-ui-test.mjs
 | 3 | ~~M-02: RC TRANSFER 핸들러~~ | DONE ✓ |
 | 4 | ~~L-01: 부분환불 수동검토 플래그~~ | DONE ✓ |
 | 5 | ~~L-02: UID 로그 마스킹~~ | DONE ✓ |
-| 6 | Staging 전체 E2E 통과 | PASS ✓ (paddle-sandbox-ui-test 7/7) |
+| 6 | Staging 전체 E2E 통과 | PASS ✓ (st-focused-test 16/16, paddle-lifecycle-e2e 40/40, security-regression 5/5) |
 | 7 | Firestore Rules Emulator 29/29 | PASS ✓ |
 | 8 | Staging/Production 완전 격리 | PASS ✓ |
 | 9 | npm run build 회귀 없음 | PASS ✓ |
@@ -506,6 +506,15 @@ Phase 1 보완 작업이 모두 완료되었으며, 아키텍처적 보안 취�
 
 ---
 
+**Phase 2.1 최종 검증 결과** (2026-12-17):
+- st-focused-test: 16 PASS / 0 FAIL
+- paddle-lifecycle-e2e: 40 PASS / 0 FAIL / 0 BLOCKED (Customer Portal 실 Sandbox 검증 포함)
+- security-regression: 5 PASS / 0 FAIL
+- **종합: 61 PASS / 0 FAIL / 0 BLOCKED**
+
+---
+
 *감사 수행: Neo (Claude Sonnet 4.6) — 2026-12-17*
 *Phase 1 보완 완료: Neo — 2026-12-17*
+*Phase 2.1 최종 검증 완료: Neo — 2026-12-17*
 *검토 및 승인: 베라 (Vera)*

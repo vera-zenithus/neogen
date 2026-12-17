@@ -157,7 +157,7 @@ Sandbox 실제 E2E는 Paddle 대시보드 접근 필요 (베라 직접 수행). 
 
 **실행 환경**: Staging Vercel (`neogen-git-staging-veras-projects-e8334c21.vercel.app`) + Staging Worker
 **실행 일시**: 2026-12-17
-**결과**: **39 PASS / 0 FAIL / 1 BLOCKED**
+**결과**: **40 PASS / 0 FAIL / 0 BLOCKED**
 
 | Phase | 내용 | 결과 |
 |-------|------|------|
@@ -169,11 +169,15 @@ Sandbox 실제 E2E는 Paddle 대시보드 접근 필요 (베라 직접 수행). 
 | D. Adjustment | adjustment.created 200 처리 | ✅ 2/2 |
 | E. Edge Cases | payment_failed/no_uid/사용자간_오부여방지/activated | ✅ 4/4 |
 | F. 회귀 | Toss/RC/익명채팅/config 호환 | ✅ 5/5 |
-| G. Customer Portal | paddle_customer_id 필요 | ⚪ BLOCKED (가짜 ID — 실결제 후 검증 필요) |
+| G. Customer Portal | paddle_customer_id → portal URL 발급 | ✅ PASS (실제 Sandbox customer_id 검증) |
 
-**BLOCKED 사유**: G-1 Customer Portal은 Paddle Sandbox에 실제 결제로 생성된 customer_id가 있어야 URL 발급 가능. 가짜 ID로는 Paddle API 오류 — 설계상 올바른 동작.
+**G-1 Customer Portal 검증 결과** (2026-12-17 완료):
+- `paddle-portal-debug` 액션, `customer_id: ctm_01ma0x6j25gx52qzhnttj4xc2c` (Sandbox 실결제 생성)
+- Paddle Sandbox API → HTTP 201 → `portal_url` 발급 확인
+- 세션 ID: `cpls_01ma1fgaeyfzk6q15raafpzp1v`, 발급 시각: 2026-12-17T07:47:11Z
+- `subscriptions: []` — 해당 고객의 Sandbox 구독이 취소 상태이나 포털 URL 자체는 정상 발급됨
 
-**브라우저 실결제 E2E (Phase 2B)**: Paddle Sandbox에서 테스트 카드(4242 4242 4242 4242)로 직접 결제 후 별도 검증 가능.
+**결과: 40 PASS / 0 FAIL / 0 BLOCKED**
 
 ---
 
@@ -225,12 +229,15 @@ npx firebase-tools firestore:backups:restores:create \
 
 **Cloudflare 비용 알림**: $5 초과 알림 ✅ 대표자 완료 (2026-12-17)
 
-### 5.2 Anthropic API 비용 🔲 NOT TESTED (베라 직접 확인)
+### 5.2 Anthropic API 비용 ✅ 대표자 완료 (2026-12-17)
 
-**베라 확인 절차**:
-1. console.anthropic.com → Workspaces → Usage
-2. 현재 월 사용량 및 비용 확인
-3. Usage Limits → Spend Limit 설정 (예: $50/월 초과 시 알림)
+**설정 완료 내용**:
+| 범위 | 설정 | 상태 |
+|------|------|------|
+| 조직 월 지출 한도 | $20 | ✅ 완료 |
+| Default Workspace 지출 한도 | $10 | ✅ 완료 |
+| 이메일 알림 임계치 | $5 | ✅ 완료 |
+| 자동 충전 | OFF | ✅ 완료 |
 
 **현재 비용 최악 케이스 추산**:
 - 채팅: Free 30/일 × (Max 사용자수) × claude-haiku-5-5 단가
@@ -280,13 +287,14 @@ node tests/security-regression.mjs
 | Firestore 백업 | 일일 자동 백업 7일 보관 | ✅ 대표자 완료 | 2026-12-17 |
 | Firebase Blaze | Blaze 플랜 + 예산 알림 | ✅ 대표자 완료 | 2026-12-17 |
 | Cloudflare 알림 | $5 초과 알림 | ✅ 대표자 완료 | 2026-12-17 |
+| Anthropic 알림 | 조직 $20 / Workspace $10 / 이메일 $5 / 자동충전 OFF | ✅ 대표자 완료 | 2026-12-17 |
+| Customer Portal | Sandbox 실결제 customer_id → portal URL 발급 | ✅ PASS (ctm_01ma0x6j25gx52qzhnttj4xc2c → 201) | 2026-12-17 |
 
 ### 미수행 항목 (NOT TESTED) — 실제 미수행, PASS 처리 금지
 
 | ID | 항목 | 미수행 사유 |
 |----|------|------------|
-| Anthropic 알림 | AI 비용 임계치 설정 | console.anthropic.com 접근 필요 (베라 직접) |
-| Sandbox 브라우저 결제 | 실결제 Customer Portal 검증 | Paddle Sandbox 카드 결제 필요 (Phase 2B) |
+| Sandbox 브라우저 UI 결제 | Paddle Sandbox 실제 체크아웃 UI 플로우 | Paddle Sandbox 직접 결제 필요 (승인 시 별도 수행) |
 
 ### 미구현 기능 (UNIMPLEMENTED) — 별도 대표자 승인 필요
 
@@ -306,7 +314,7 @@ node tests/security-regression.mjs
 | ST-01~03, ST-14 Staging 검증 | ✅ 16 PASS (st-focused-test.mjs) |
 | Paddle Sandbox 웹훅 E2E | ✅ 39 PASS (paddle-lifecycle-e2e.mjs) |
 | Firestore 백업 + Firebase Blaze | ✅ 대표자 완료 |
-| Cloudflare / Firebase 비용 알림 | ✅ 대표자 완료 |
+| Cloudflare / Firebase / Anthropic 비용 알림 | ✅ 대표자 완료 |
 
 ## 운영 배포 준비 상태
 
