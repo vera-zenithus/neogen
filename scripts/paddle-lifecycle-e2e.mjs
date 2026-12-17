@@ -96,8 +96,16 @@ function signWebhook(rawBody) {
     return `ts=${ts};h1=${h1}`;
 }
 
+function evtId() { return `evt_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`; }
+
 async function sendWebhook(eventType, data) {
-    const rawBody = JSON.stringify({ event_type: eventType, data });
+    const rawBody = JSON.stringify({
+        event_type: eventType,
+        event_id: evtId(),
+        notification_id: evtId(),
+        occurred_at: new Date().toISOString(),
+        data,
+    });
     const r = await fetch(`${BASE}/api/paddle-webhook`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Paddle-Signature': signWebhook(rawBody) },
@@ -180,6 +188,7 @@ for (const u of TEST_USERS) {
         custom_data: { uid: user.uid, plan: u.plan },
         billing_period: { ends_at: new Date(Date.now() + 32 * 24 * 3600 * 1000).toISOString() },
         details: { totals: { total: u.plan === 'pro_yearly' ? '9900' : '1400' } },
+        items: [{ price: { id: u.priceId }, quantity: 1 }],
     });
 
     if (wh.status === 200 && wh.data?.ok) {
@@ -262,6 +271,7 @@ section('Phase B-4: 중복 Webhook 멱등성');
             custom_data: { uid: user.uid, plan: 'pro_monthly' },
             billing_period: { ends_at: new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString() }, // 더 긴 만료일
             details: { totals: { total: '1400' } },
+            items: [{ price: { id: MONTHLY_PRICE_ID }, quantity: 1 }],
         });
 
         if (wh2.status === 200) {
@@ -455,6 +465,7 @@ if (us[1]?.uid && us[2]?.uid) {
         custom_data: { uid: us[1].uid, plan: 'pro_monthly' }, // u1 uid
         billing_period: { ends_at: new Date(Date.now() + 32 * 24 * 3600 * 1000).toISOString() },
         details: { totals: { total: '1400' } },
+        items: [{ price: { id: MONTHLY_PRICE_ID }, quantity: 1 }],
     });
     await wait(1000);
     const after = (await helper('get-plan', { email: us[2].email })).data;
