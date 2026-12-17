@@ -19,7 +19,12 @@ body{
   border-radius:16px;padding:40px 32px;text-align:center;
   box-shadow:0 1px 3px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.04);
 }
-.logo{display:block;margin:0 auto 20px}
+.logo{display:block;margin:0 auto 20px;width:48px;height:48px;border-radius:10px}
+.sub-card{background:#F4F6F9;border:1px solid #E5E7EB;border-radius:12px;padding:12px 16px;margin-bottom:24px;text-align:left}
+.sub-row{display:flex;justify-content:space-between;align-items:center;padding:6px 0}
+.sub-row+.sub-row{border-top:1px solid #E5E7EB}
+.sub-label{font-size:12px;color:#6B7280}
+.sub-val{font-size:12px;font-weight:600;color:#111827}
 .badge{
   display:inline-flex;align-items:center;gap:6px;
   padding:4px 14px;border-radius:100px;
@@ -64,24 +69,14 @@ h1{font-size:22px;font-weight:800;margin:0 0 10px;line-height:1.3;color:#111827}
 <body>
 <main>
   <div class="card">
-    <svg class="logo" width="48" height="48" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="ng-grad" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#06b6d4"/>
-          <stop offset="100%" stop-color="#14b8a6"/>
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="8" fill="url(#ng-grad)"/>
-      <rect x="6" y="9" width="20" height="2.5" rx="1.25" fill="white"/>
-      <rect x="14.75" y="9" width="2.5" height="15" rx="1.25" fill="white"/>
-      <circle cx="25" cy="7" r="2.5" fill="white" fill-opacity="0.9"/>
-    </svg>
+    <img class="logo" src="neogen-logo.png" alt="NeoGen">
     <div class="badge" id="badge">
       <span id="badge-icon"></span>
       <span id="badge-text"></span>
     </div>
     <h1 id="title"></h1>
     <p class="body-txt" id="body-msg"></p>
+    <div class="sub-card" id="sub-card" style="display:none"></div>
     <div class="vbar" id="vbar" style="display:none">
       <div class="spinner"></div>
       <div class="vbar-txt" id="vbar-txt"></div>
@@ -114,7 +109,7 @@ var C={
   ko:{
     loading :['⏳','확인 중','gray','잠시만 기다려 주세요','잠시만 기다려 주세요.'],
     verifying:['🔍','인증 중','amber','결제를 인증하고 있어요','서버에서 결제 및 Pro 권한 활성화를 확인하고 있어요. 창을 닫지 마세요.'],
-    success :['✅','Pro 활성화','teal','NeoGen Pro가 활성화되었습니다.','이제 Pro 기능을 이용하실 수 있습니다.'],
+    success :['<svg width="13" height="13" viewBox="0 0 13 13" fill="none" style="vertical-align:-2px"><circle cx="6.5" cy="6.5" r="6" fill="#0E7490"/><path d="M3.5 6.8 5.4 8.7 9.5 4.2" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>','Pro 활성화','teal','NeoGen Pro가 활성화되었습니다.','이제 Pro 기능을 이용하실 수 있습니다.'],
     pending :['⏳','처리 중','amber','결제 확인에 시간이 걸리고 있어요','Webhook 처리가 지연되고 있어요. 잠시 후 재확인하거나 앱으로 이동하세요. 결제가 완료됐다면 1~2분 내 자동 적용될 수 있어요.'],
     failed  :['⚠️','결제 미완료','red','결제가 완료되지 않았어요','결제를 다시 시도해 주세요. 카드에서 금액이 빠져나갔다면 billing@neogenworld.com으로 문의해 주세요.'],
     no_login:['🔒','로그인 필요','gray','로그인이 필요해요','결제한 계정으로 로그인한 뒤 다시 이 페이지로 돌아와 주세요.'],
@@ -131,7 +126,7 @@ var C={
   en:{
     loading :['⏳','Loading','gray','Checking your payment…','Please wait a moment.'],
     verifying:['🔍','Verifying','amber','Verifying your payment','The server is confirming your payment and activating your Pro subscription. Please keep this page open.'],
-    success :['✅','Pro Activated','teal','NeoGen Pro Activated','Your NeoGen Pro subscription is now active. Start exploring your Pro features.'],
+    success :['<svg width="13" height="13" viewBox="0 0 13 13" fill="none" style="vertical-align:-2px"><circle cx="6.5" cy="6.5" r="6" fill="#0E7490"/><path d="M3.5 6.8 5.4 8.7 9.5 4.2" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>','Pro Activated','teal','NeoGen Pro Activated','Your NeoGen Pro subscription is now active. Start exploring your Pro features.'],
     pending :['⏳','Processing','amber','Confirmation is taking longer than expected','Webhook processing may be delayed. Try re-checking in a moment, or head to the app — Pro may apply automatically within 1–2 minutes.'],
     failed  :['⚠️','Not completed','red','Payment not completed','Please try again. If your card was charged, contact billing@neogenworld.com.'],
     no_login:['🔒','Login required','gray','Login required','Please log in with the account you used to pay, then return to this page.'],
@@ -153,11 +148,12 @@ function el(id){return document.getElementById(id);}
 
 function setState(key,bodyOverride){
   var s=t[key];
-  el('badge-icon').textContent=s[0];
+  el('badge-icon').innerHTML=s[0];
   el('badge-text').textContent=s[1];
   el('badge').className='badge '+s[2];
   el('title').textContent=s[3];
   el('body-msg').textContent=bodyOverride||s[4];
+  el('sub-card').style.display='none';
   el('vbar').style.display='none';
   el('actions').innerHTML='';
 }
@@ -176,6 +172,35 @@ function mkLink(text,cls,href){
   var a=document.createElement('a');
   a.className='btn btn-'+cls;a.textContent=text;a.href=href;
   el('actions').appendChild(a);return a;
+}
+
+// ── 구독 정보 카드 (Firestore entitlement 기반) ────────────
+var PLAN_NAMES={
+  ko:{pro_monthly:'NeoGen Pro 월간',pro_annual:'NeoGen Pro 연간'},
+  en:{pro_monthly:'NeoGen Pro Monthly',pro_annual:'NeoGen Pro Annual'}
+};
+var PLAN_CYCLES={
+  ko:{pro_monthly:'매월',pro_annual:'매년'},
+  en:{pro_monthly:'Monthly',pro_annual:'Annually'}
+};
+var SUB_LABELS={
+  ko:{plan:'플랜',cycle:'결제 주기',end:'이용 기간 종료일'},
+  en:{plan:'Plan',cycle:'Billing cycle',end:'Current period ends'}
+};
+function showSubCard(ent){
+  var plan=ent.plan||'';
+  var exDate=(ent.expires_at&&ent.expires_at.toDate)?ent.expires_at.toDate():null;
+  var pn=(PLAN_NAMES[lang]||PLAN_NAMES.en)[plan]||plan;
+  var cy=(PLAN_CYCLES[lang]||PLAN_CYCLES.en)[plan]||'—';
+  var ds=exDate
+    ?exDate.toLocaleDateString(lang==='ko'?'ko-KR':'en-US',{year:'numeric',month:'long',day:'numeric'})
+    :'—';
+  var lb=SUB_LABELS[lang]||SUB_LABELS.en;
+  el('sub-card').innerHTML=
+    '<div class="sub-row"><span class="sub-label">'+lb.plan+'</span><span class="sub-val">'+pn+'</span></div>'+
+    '<div class="sub-row"><span class="sub-label">'+lb.cycle+'</span><span class="sub-val">'+cy+'</span></div>'+
+    '<div class="sub-row"><span class="sub-label">'+lb.end+'</span><span class="sub-val">'+ds+'</span></div>';
+  el('sub-card').style.display='block';
 }
 
 // ── Paddle portal ─────────────────────────────────────────
@@ -219,6 +244,7 @@ function poll(user,attempt){
       var ent=snap.data()&&snap.data().web_entitlement;
       if(isProActive(ent)){
         setState('success');
+        showSubCard(ent);
         mkLink(t.startBtn,'primary','/app/');
         mkBtn(t.manageBtn,'secondary',function(){openPortal(user);});
       }else{
