@@ -157,17 +157,20 @@ export default async function handler(req, res) {
     // paddle-portal-debug: Paddle portal-sessions 직접 호출 — 오류 원인 확인용
     // 엔드포인트: POST /customers/{id}/portal-sessions (공식)
     if (action === 'paddle-portal-debug') {
-        const { uid: quid } = req.body || {};
-        if (!quid) return res.status(400).json({ error: 'uid_required' });
+        const { uid: quid, customer_id: overrideCustomerId } = req.body || {};
+        if (!quid && !overrideCustomerId) return res.status(400).json({ error: 'uid_or_customer_id_required' });
         const env = process.env.PADDLE_ENVIRONMENT || 'NOT_SET';
         const apiKey = env === 'sandbox'
             ? (process.env.PADDLE_API_KEY_2 || '')
             : (process.env.PADDLE_API_KEY || '');
         if (!apiKey) return res.status(503).json({ error: 'paddle_api_key_not_set' });
         const base = env === 'sandbox' ? 'https://sandbox-api.paddle.com' : 'https://api.paddle.com';
-        // Firestore에서 customer_id 조회
-        const snap = await db.collection('users').doc(quid).get().catch(() => null);
-        const customerId = snap?.exists ? snap.data()?.paddle_customer_id : null;
+        // customer_id: override > Firestore 조회
+        let customerId = overrideCustomerId || null;
+        if (!customerId && quid) {
+            const snap = await db.collection('users').doc(quid).get().catch(() => null);
+            customerId = snap?.exists ? snap.data()?.paddle_customer_id : null;
+        }
         if (!customerId) return res.status(404).json({ error: 'no_customer_id', uid: quid });
         try {
             const r = await fetch(`${base}/customers/${encodeURIComponent(customerId)}/portal-sessions`, {
