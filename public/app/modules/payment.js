@@ -194,7 +194,18 @@ async function _startPaddleCheckout(plan) {
     } catch (err) {
         // 준비 실패 → fail-closed (Toss/계좌이체 자동 폴백 금지)
         console.error('[payment] 체크아웃 세션 오류:', err);
-        showNeoBubble(i18n.t('pay.info_error'), 4000);
+        const errCode = err?.message || '';
+        let msg;
+        if (errCode === 'sales_disabled') {
+            msg = (typeof i18n !== 'undefined') ? i18n.t('pay.sales_soon') : '💎 Pro 이용권 판매를 준비하고 있어요.';
+        } else {
+            msg = (typeof i18n !== 'undefined') ? i18n.t('pay.info_error') : '결제 정보를 불러오지 못했어요. 페이지를 새로고침 후 다시 시도해 주세요.';
+        }
+        if (typeof showNeoBubble === 'function') {
+            showNeoBubble(msg, 5000);
+        } else {
+            alert(msg);
+        }
         return;
     }
 
