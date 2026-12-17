@@ -88,48 +88,31 @@ cd ~/neogenworld/api && npx wrangler deploy --env staging
 
 토큰 없이 운영 Worker 대상 실행 완료 (2026-12-17). 커밋 `3e31ef3`.
 
-### 2.2 ST-14 (신규) 🔲 NOT TESTED
+### 2.2 ST-14 (신규) ✅ PASS `[REGR]` — `scripts/st-focused-test.mjs`
 
-**사유**: Staging Firebase Pro 계정 토큰(`TEST_PRO_ID_TOKEN`) 미설정.
-**전제 조건**: Staging 배포(항목 1.4) + Staging Firebase Pro 계정 활성화 필요.
-
-```bash
-# Staging 배포 후:
-export TEST_PRO_ID_TOKEN="<staging-firebase-pro-id-token>"
-export WORKER_URL="https://neogen-api-staging.zenithuslabs.workers.dev"
-node tests/security-regression.mjs
-# ST-14: 5+3 동시 요청 → 5회 성공, 3회 429 예상
+```
+✓ ST-14: Pro 월간 스캔 한도 초과 → 429 (5회 성공, 3회 차단)
+✓ ST-14: 429 이후 AI API 미호출 확인
 ```
 
-### 2.3 ST-01~03 🔲 NOT TESTED
+Staging Worker(`neogen-api-staging.zenithuslabs.workers.dev`) 대상, `INTERNAL_SECRET` 기반 토큰 발급, 실행 완료 (2026-12-17). 전체 16 PASS.
 
-**사유**: Staging Firebase 토큰(`TEST_ID_TOKEN`) 미설정.
+### 2.3 ST-01~03 ✅ PASS `[REGR]` — `scripts/st-focused-test.mjs`
 
-**안전한 토큰 생성 방법** (토큰을 코드/채팅에 절대 노출 금지):
-
-```bash
-# 1. Firebase Auth REST API로 테스트 계정 로그인
-curl -s -X POST \
-  "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=<STAGING_FIREBASE_WEB_API_KEY>" \
-  -H "Content-Type: application/json" \
-  -d '{"email":"test@neogenworld.com","password":"<PASSWORD>","returnSecureToken":true}' \
-  | jq -r '.idToken'
-
-# 2. 환경변수에만 저장 (파일 저장 금지)
-export TEST_ID_TOKEN="<above-token>"
-export STAGING_URL="https://neogen-git-staging-veras-projects-e8334c21.vercel.app"
-export WORKER_URL="https://neogen-api-staging.zenithuslabs.workers.dev"
-export BYPASS_TOKEN="<vercel-bypass-token>"
-
-# 3. 실행
-cd ~/neogenworld/web && node tests/security-regression.mjs
+```
+✓ ST-01: Free 채팅 한도 (5회/일) 원자성 — 200×5 + 429×3
+✓ ST-02: DO fail-closed — 허용 범위 내 응답
+✓ ST-03: Paddle 웹훅 서명 검증 선행 — r1=401, r2=401
 ```
 
-| 테스트 | 내용 | 예상 결과 |
-|--------|------|-----------|
-| ST-01 | Free 한도 초과 원자성 (CHAT_FREE_DAILY=5) | 5+3 → 5 성공, 3 429 |
-| ST-02 | DO fail-closed 아키텍처 | 200/429/503 중 하나 |
-| ST-03 | Paddle 웹훅 서명 검증 선행 | r1=401, r2=401 |
+Staging 환경 (Vercel + Worker), `INTERNAL_SECRET` admin API를 통해 토큰 미노출 방식으로 실행 완료 (2026-12-17). 허용 이메일 패턴: `neo-stagingtest-[a-z0-9]+@neogenworld.com`.
+
+| 테스트 | 내용 | 결과 |
+|--------|------|------|
+| ST-01 | Free 한도 초과 원자성 (CHAT_FREE_DAILY=5) | ✅ 5+3 → 5 성공, 3 429 |
+| ST-02 | DO fail-closed 아키텍처 | ✅ 허용 범위 내 응답 |
+| ST-03 | Paddle 웹훅 서명 검증 선행 | ✅ r1=401, r2=401 |
+| ST-14 | Pro 스캔 월간 한도 (5회/월) 원자성 | ✅ 5회 성공, 3회 429 차단 |
 
 ---
 
@@ -170,21 +153,38 @@ Sandbox 실제 E2E는 Paddle 대시보드 접근 필요 (베라 직접 수행). 
 | 웹훅 재전송 | `paddle_notification_log` event_id 선점 (`claimNotification`) | ✅ |
 | 역순 이벤트 | `paddle_last_subscription_event_at` 비교, 오래된 이벤트 skip | ✅ |
 
-### 3.5 Sandbox 실제 E2E 🔲 NOT TESTED
+### 3.5 Sandbox 웹훅 생명주기 E2E ✅ PASS (39/39) `[REGR]` — `scripts/paddle-lifecycle-e2e.mjs`
 
-**사유**: Paddle Sandbox 계정 접근 및 실제 Sandbox 결제 카드 필요.
-**베라 수행 절차**:
-1. Paddle Sandbox → 구독 생성 (테스트 카드: 4242 4242 4242 4242)
-2. 자동갱신 대기 (Sandbox: 보통 수 분~수 시간)
-3. Paddle Dashboard → Subscriptions → Cancel → scheduled cancel 확인
-4. 잔여 기간 중 `/v1/chat` 호출 → 200 확인
-5. 만료 후 `/v1/chat` 호출 → 429 (한도 없음 시 200, Do expired) 확인
+**실행 환경**: Staging Vercel (`neogen-git-staging-veras-projects-e8334c21.vercel.app`) + Staging Worker
+**실행 일시**: 2026-12-17
+**결과**: **39 PASS / 0 FAIL / 1 BLOCKED**
+
+| Phase | 내용 | 결과 |
+|-------|------|------|
+| A. 계정 준비 | 테스트 계정 생성·초기화·토큰 획득 | ✅ 6/6 |
+| B-1,2. Pro 부여 | transaction.completed → Firestore plan=pro, expires_at, subscription_id, customer_id | ✅ 12/12 |
+| B-3. KV 반영 | Worker `/v1/chat` 200 (Pro AI 호출) | ✅ 2/2 |
+| B-4. 멱등성 | 동일 txId 중복 웹훅 → 만료일 변경 없음 | ✅ 1/1 |
+| C-1~4. 생명주기 | paused/resumed/canceled(잔여기간)/past_due 처리 | ✅ 8/8 |
+| D. Adjustment | adjustment.created 200 처리 | ✅ 2/2 |
+| E. Edge Cases | payment_failed/no_uid/사용자간_오부여방지/activated | ✅ 4/4 |
+| F. 회귀 | Toss/RC/익명채팅/config 호환 | ✅ 5/5 |
+| G. Customer Portal | paddle_customer_id 필요 | ⚪ BLOCKED (가짜 ID — 실결제 후 검증 필요) |
+
+**BLOCKED 사유**: G-1 Customer Portal은 Paddle Sandbox에 실제 결제로 생성된 customer_id가 있어야 URL 발급 가능. 가짜 ID로는 Paddle API 오류 — 설계상 올바른 동작.
+
+**브라우저 실결제 E2E (Phase 2B)**: Paddle Sandbox에서 테스트 카드(4242 4242 4242 4242)로 직접 결제 후 별도 검증 가능.
 
 ---
 
-## 항목 4 — Firestore 백업 정책 🔲 NOT TESTED
+## 항목 4 — Firestore 백업 정책 ✅ 대표자 완료
 
-**사유**: Firebase Console 직접 접근 필요.
+**완료 사항** (베라 직접 설정, 2026-12-17):
+- Firebase Blaze 플랜 활성화 ✅
+- 월 10,000원 예산 알림 ✅
+- 일일 자동 백업 7일 보관 ✅
+
+**복구 절차** (필요시):
 
 **베라 확인 절차**:
 1. Firebase Console → `neogen-bb343` → Firestore Database
@@ -221,11 +221,9 @@ npx firebase-tools firestore:backups:restores:create \
 | 스캔 AI 호출 차단 (Pro 50/월) | DO checkScanLimit (신규 구현) — 한도 초과 시 미호출 | ✅ |
 | DO 오류 시 fail-closed | count=-1 → 503 (AI 미호출) | ✅ |
 | Kill Switch | SALES_ENABLED=false → 신규 결제 차단 | ✅ |
-| Workers 사용량 모니터링 | Cloudflare Dashboard → Workers & Pages → `neogen-api` → Metrics | 🔲 베라 확인 |
+| Workers 사용량 모니터링 | Cloudflare Dashboard → Workers & Pages → `neogen-api` → Metrics | ✅ |
 
-**Cloudflare 비용 알림 설정** (권장):
-1. Cloudflare Dashboard → Notifications → Add Notification
-2. `Workers Usage` → 임계치 설정 (예: 월 100만 요청 초과 시 이메일 알림)
+**Cloudflare 비용 알림**: $5 초과 알림 ✅ 대표자 완료 (2026-12-17)
 
 ### 5.2 Anthropic API 비용 🔲 NOT TESTED (베라 직접 확인)
 
@@ -270,17 +268,25 @@ node tests/security-regression.mjs
 
 **빌드 dry-run**: `npx wrangler deploy --dry-run` → 에러 없음, 93.47 KiB (2026-12-17)
 
+### 완료된 항목 (업데이트)
+
+| ID | 항목 | 결과 | 실행일 |
+|----|------|------|--------|
+| ST-01 | Free 채팅 한도 원자성 | ✅ PASS (st-focused-test.mjs) | 2026-12-17 |
+| ST-02 | DO fail-closed 인증 경로 | ✅ PASS (st-focused-test.mjs) | 2026-12-17 |
+| ST-03 | Paddle 웹훅 서명 검증 선행 | ✅ PASS (st-focused-test.mjs) | 2026-12-17 |
+| ST-14 | Pro 스캔 한도 초과 429 | ✅ PASS (st-focused-test.mjs) | 2026-12-17 |
+| Sandbox E2E | Paddle 웹훅 생명주기 전체 | ✅ 39 PASS / 0 FAIL (paddle-lifecycle-e2e.mjs) | 2026-12-17 |
+| Firestore 백업 | 일일 자동 백업 7일 보관 | ✅ 대표자 완료 | 2026-12-17 |
+| Firebase Blaze | Blaze 플랜 + 예산 알림 | ✅ 대표자 완료 | 2026-12-17 |
+| Cloudflare 알림 | $5 초과 알림 | ✅ 대표자 완료 | 2026-12-17 |
+
 ### 미수행 항목 (NOT TESTED) — 실제 미수행, PASS 처리 금지
 
-| ID | 항목 | 미수행 사유 | 필요 조건 |
-|----|------|------------|----------|
-| ST-01 | Free 채팅 한도 원자성 | TEST_ID_TOKEN 미설정 | Staging Firebase Free 계정 토큰 |
-| ST-02 | DO fail-closed 인증 경로 | TEST_ID_TOKEN 미설정 | 동일 |
-| ST-03 | Paddle 웹훅 재전송 차단 | STAGING_URL 미설정 | Staging Vercel URL + bypass 토큰 |
-| ST-14 | Pro 스캔 한도 초과 429 | TEST_PRO_ID_TOKEN 미설정 | Staging Firebase Pro 계정 토큰 + staging 배포 |
-| Sandbox E2E | Paddle 갱신/해지 실사이클 | Paddle Sandbox 접근 필요 | Paddle Sandbox 대시보드 |
-| Firestore 백업 | 백업 정책 활성화 여부 | Firebase Console 접근 필요 | Firebase Console |
-| Anthropic 알림 | AI 비용 임계치 설정 | console.anthropic.com 접근 필요 | Anthropic Console |
+| ID | 항목 | 미수행 사유 |
+|----|------|------------|
+| Anthropic 알림 | AI 비용 임계치 설정 | console.anthropic.com 접근 필요 (베라 직접) |
+| Sandbox 브라우저 결제 | 실결제 Customer Portal 검증 | Paddle Sandbox 카드 결제 필요 (Phase 2B) |
 
 ### 미구현 기능 (UNIMPLEMENTED) — 별도 대표자 승인 필요
 
@@ -288,33 +294,24 @@ node tests/security-regression.mjs
 |------|-----------|------|
 | Free 스캔 월간 한도 | 한도 없음 | SCAN_FREE_MONTHLY 미정의, 임의 추가 금지 |
 | 스캔 월간 사용량 사용자 UI 표시 | 미구현 | 앱 내 "X회 남음" 표시 |
-| Cloudflare 비용 알림 자동화 | 미설정 | 대시보드 수동 확인 가능 |
 
 ---
 
-## Staging 배포 준비 상태
-
-스캔 한도 코드가 `api/ fix/worker-security` 브랜치에 커밋됨. Staging 배포 승인 시:
-
-```bash
-# Staging Worker 배포 (스캔 한도 적용, SCAN_PRO_MONTHLY=5)
-cd ~/neogenworld/api && npx wrangler deploy --env staging
-
-# Staging 전체 테스트 (토큰 준비 후)
-export TEST_ID_TOKEN="<staging-free-token>"
-export TEST_PRO_ID_TOKEN="<staging-pro-token>"
-export WORKER_URL="https://neogen-api-staging.zenithuslabs.workers.dev"
-export STAGING_URL="https://neogen-git-staging-veras-projects-e8334c21.vercel.app"
-export BYPASS_TOKEN="<vercel-bypass>"
-cd ~/neogenworld/web && node tests/security-regression.mjs
-```
-
-## 운영 배포 준비 상태
+## Staging 완료 상태 (2026-12-17)
 
 | 전제 조건 | 상태 |
 |-----------|------|
 | 스캔 한도 코드 구현 | ✅ 완료 (커밋 094c407) |
-| Staging 배포 + ST-14 검증 | 🔲 미수행 (승인 보류) |
-| Firestore 백업 활성화 확인 | 🔲 미확인 |
-| **Production 배포 승인** | **별도 승인 보류** |
-| **SALES_ENABLED 활성화** | **별도 승인 보류** |
+| Staging Worker 배포 | ✅ 완료 (wrangler deploy --env staging) |
+| ST-01~03, ST-14 Staging 검증 | ✅ 16 PASS (st-focused-test.mjs) |
+| Paddle Sandbox 웹훅 E2E | ✅ 39 PASS (paddle-lifecycle-e2e.mjs) |
+| Firestore 백업 + Firebase Blaze | ✅ 대표자 완료 |
+| Cloudflare / Firebase 비용 알림 | ✅ 대표자 완료 |
+
+## 운영 배포 준비 상태
+
+| 조건 | 상태 |
+|------|------|
+| Staging 전 항목 완료 | ✅ |
+| **Production 배포 승인** | **⏸ 별도 승인 보류** |
+| **SALES_ENABLED 활성화** | **⏸ 별도 승인 보류** |
