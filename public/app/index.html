@@ -798,6 +798,7 @@
                     // 설정 탭 로드 시 유저 정보 채우기
                     if (tabName === 'settings' && typeof currentUser !== 'undefined' && currentUser) {
                         updateSettingsInfo(currentUser);
+                        if (typeof updateSubscriptionUI === 'function') updateSubscriptionUI();
                     }
                 })
                 .catch(function(err) {

@@ -104,6 +104,7 @@ async function onUserLoggedIn(user) {
     window.userPlan = 'free';
     window.userPlanExpiresAt = null;
     window.userSubscriptionStatus = null;
+    window.userPlanLoaded = false;
     updateAllPages();
     closeLoginModal();
 
@@ -153,6 +154,7 @@ function onUserLoggedOut() {
     window.userPlan = 'free';
     window.userPlanExpiresAt = null;
     window.userSubscriptionStatus = null;
+    window.userPlanLoaded = true;
     updateSubscriptionUI();
     updateHeaderAuthState(false);
     // 민감 클라이언트 캐시 초기화 (서버 데이터 삭제 아님)
@@ -328,6 +330,7 @@ async function checkUserPlan(uid, epoch = ledgerEpoch) {
             // 기간제 이용권(토스 결제)의 만료일
             window.userPlanExpiresAt = plan === 'pro' ? expires : null;
             window.userSubscriptionStatus = data.paddle_subscription_status || null;
+            window.userPlanLoaded = true;
             updateSubscriptionUI();
         } else {
             // 신규 유저 → Firestore에 등록
@@ -340,6 +343,7 @@ async function checkUserPlan(uid, epoch = ledgerEpoch) {
             window.userPlan = 'free';
             window.userPlanExpiresAt = null;
             window.userSubscriptionStatus = null;
+            window.userPlanLoaded = true;
             updateSubscriptionUI();
         }
     } catch (error) {
@@ -348,6 +352,8 @@ async function checkUserPlan(uid, epoch = ledgerEpoch) {
         window.userPlan = 'free';
         window.userPlanExpiresAt = null;
         window.userSubscriptionStatus = null;
+        window.userPlanLoaded = true; // 에러 시에도 로딩 완료 처리
+        updateSubscriptionUI();
     }
 }
 
@@ -359,6 +365,19 @@ function updateSubscriptionUI() {
     const portalBtn  = document.getElementById('settingsPortalBtn');
     const noteEl     = document.getElementById('settingsSubCancelNote');
     if (!badgeEl) return;
+
+    // 플랜 로딩 중: Free 임의 표시 금지
+    if (window.userPlanLoaded !== true) {
+        badgeEl.textContent      = '...';
+        badgeEl.style.background = 'var(--border)';
+        badgeEl.style.color      = 'var(--text-secondary)';
+        if (statusEl) statusEl.textContent = '';
+        if (detailEl) detailEl.textContent = '';
+        if (portalBtn) { portalBtn.textContent = '...'; portalBtn.disabled = true; portalBtn.style.opacity = '0.5'; }
+        if (noteEl) noteEl.style.display = 'none';
+        return;
+    }
+    if (portalBtn) { portalBtn.disabled = false; portalBtn.style.opacity = '1'; }
 
     const plan      = window.userPlan || 'free';
     const expiresAt = window.userPlanExpiresAt; // Date or null
