@@ -692,6 +692,10 @@ export default async function handler(req, res) {
                             console.info('[paddle-webhook] type=partial 환불이 원거래 전액과 일치 → 전액 환불 처리',
                                 { adjId, txnId, adjTotal: data?.totals?.total });
                             doSynced = await handleApprovedFullRefund(uid, txnId);
+                            // 이전 partial_refund 마킹 해제 (merge로 남은 플래그 정리)
+                            await db.collection('orders').doc(`PAD-ADJ-${adjId}`)
+                                .set({ needsManualReview: false }, { merge: true })
+                                .catch(() => {});
                         } else {
                             // 실질 부분 환불 — 엔타이틀먼트 변경 없음, 수동 검토 필요
                             await db.collection('orders').doc(`PAD-ADJ-${adjId}`)
