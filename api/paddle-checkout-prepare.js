@@ -122,10 +122,6 @@ export default async function handler(req, res) {
     let paddleTxnId = null;
     if (paddleApiKey) {
         try {
-            // TEMP-TEST: PADDLE_TEST_USD1_UIDS 에 포함된 UID는 Paddle discount 94% 적용 (1회성 테스트 전용)
-            // 복구 방법: 이 블록 제거 + PADDLE_TEST_USD1_UIDS, PADDLE_TEST_USD1_DISCOUNT_ID Vercel env 삭제 + redeploy
-            const _testUsd1Uids = (process.env.PADDLE_TEST_USD1_UIDS || '').split(',').map(s => s.trim()).filter(Boolean);
-            const _testDiscountId = _testUsd1Uids.includes(user.uid) ? (process.env.PADDLE_TEST_USD1_DISCOUNT_ID || null) : null;
             const txCreateR = await fetch(`${paddleBase}/transactions`, {
                 method: 'POST',
                 headers: {
@@ -134,7 +130,6 @@ export default async function handler(req, res) {
                 },
                 body: JSON.stringify({
                     items:       [{ price_id: priceId, quantity: 1 }],
-                    ...(_testDiscountId ? { discount_id: _testDiscountId } : {}),
                     custom_data: { session_id: sessionId },
                 }),
             });
