@@ -30,6 +30,25 @@
         </div>
     </div>
 
+    <!-- 구독 관리 -->
+    <div id="subscriptionSection" style="margin-bottom: 32px;">
+        <h4 data-i18n="settings.subscription" style="font-size: 13px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 12px;">구독</h4>
+        <div style="background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px;">
+            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+                <div>
+                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+                        <span id="settingsPlanBadge" style="font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 20px; background: var(--border); color: var(--text-secondary);">Free</span>
+                        <span id="settingsPlanStatus" style="font-size: 12px; color: var(--text-secondary);"></span>
+                    </div>
+                    <p id="settingsPlanDetail" style="font-size: 12px; color: var(--text-secondary); margin: 0; line-height: 1.6;"></p>
+                </div>
+                <button id="settingsPortalBtn" style="background: var(--bg-subtle); border: 1px solid var(--border); color: var(--text-primary); padding: 8px 20px; border-radius: var(--radius); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; flex-shrink: 0;" data-i18n="settings.sub_upgrade_btn">
+                    Pro로 업그레이드
+                </button>
+            </div>
+        </div>
+    </div>
+
     <div style="margin-bottom:32px">
         <h4 data-i18n="settings.recovery_title">데이터 복구</h4>
         <p data-i18n="settings.recovery_desc">현재 저장 영역의 로컬 사본과 미동기화 기록을 파일로 보존합니다. 자동 복원은 하지 않습니다.</p>
@@ -42,8 +61,11 @@
             <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
                 <div>
                     <p data-i18n="settings.delete_account" style="font-size: 14px; font-weight: 700; color: #ef4444; margin: 0 0 4px;">계정 삭제</p>
-                    <p data-i18n="settings.delete_account_desc" style="font-size: 12px; color: var(--text-secondary); margin: 0; line-height: 1.6;">
+                    <p data-i18n="settings.delete_account_desc" style="font-size: 12px; color: var(--text-secondary); margin: 0 0 6px; line-height: 1.6;">
                         계정을 삭제하면 모든 데이터(분개장, 계정과목, 재무제표 등)가 영구적으로 삭제되며 복구할 수 없습니다.
+                    </p>
+                    <p id="settingsSubCancelNote" data-i18n="settings.sub_cancel_note" style="font-size: 12px; color: #ef4444; margin: 0; line-height: 1.6; display: none;">
+                        구독 취소는 위 구독 관리에서 진행하세요. 계정 삭제로 구독이 자동 취소되지 않습니다.
                     </p>
                 </div>
                 <button onclick="deleteAccount()" data-i18n="settings.delete_account" style="background: #ef4444; border: none; color: white; padding: 10px 20px; border-radius: var(--radius); font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; flex-shrink: 0;">

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Menu, X } from 'lucide-react'
 import { useLang } from '../context/LangContext'
 import translations from '../i18n/translations'
-import { NeoGenWordmark } from './NeoGenLogo'
+import NeoGenLogo from './NeoGenLogo'
 
 const Header: React.FC = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
@@ -36,7 +36,7 @@ const Header: React.FC = () => {
         <div className="flex items-center justify-between h-14">
           {/* Logo */}
           <div className="flex items-center">
-            <NeoGenWordmark className="text-lg" />
+            <NeoGenLogo size={30} />
           </div>
 
           {/* Desktop Navigation */}

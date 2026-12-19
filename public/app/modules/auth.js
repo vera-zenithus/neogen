@@ -103,6 +103,7 @@ async function onUserLoggedIn(user) {
     const epoch = selectLedgerOwner(user.uid);
     window.userPlan = 'free';
     window.userPlanExpiresAt = null;
+    window.userSubscriptionStatus = null;
     updateAllPages();
     closeLoginModal();
 
@@ -151,6 +152,8 @@ function onUserLoggedOut() {
     updateAllPages();
     window.userPlan = 'free';
     window.userPlanExpiresAt = null;
+    window.userSubscriptionStatus = null;
+    updateSubscriptionUI();
     updateHeaderAuthState(false);
     // 민감 클라이언트 캐시 초기화 (서버 데이터 삭제 아님)
     const neoResult = document.getElementById('neoSearchResult');
@@ -324,6 +327,8 @@ async function checkUserPlan(uid, epoch = ledgerEpoch) {
             window.userPlan = plan;
             // 기간제 이용권(토스 결제)의 만료일
             window.userPlanExpiresAt = plan === 'pro' ? expires : null;
+            window.userSubscriptionStatus = data.paddle_subscription_status || null;
+            updateSubscriptionUI();
         } else {
             // 신규 유저 → Firestore에 등록
             await db.collection('users').doc(uid).set({
@@ -334,12 +339,82 @@ async function checkUserPlan(uid, epoch = ledgerEpoch) {
             if (ledgerEpoch !== epoch || currentUser?.uid !== uid) return;
             window.userPlan = 'free';
             window.userPlanExpiresAt = null;
+            window.userSubscriptionStatus = null;
+            updateSubscriptionUI();
         }
     } catch (error) {
         if (ledgerEpoch !== epoch || currentUser?.uid !== uid) return;
         console.error('플랜 확인 오류:', error);
         window.userPlan = 'free';
         window.userPlanExpiresAt = null;
+        window.userSubscriptionStatus = null;
+    }
+}
+
+// ── 설정 탭 구독 UI 업데이트 ──────────────────────────────
+function updateSubscriptionUI() {
+    const badgeEl    = document.getElementById('settingsPlanBadge');
+    const statusEl   = document.getElementById('settingsPlanStatus');
+    const detailEl   = document.getElementById('settingsPlanDetail');
+    const portalBtn  = document.getElementById('settingsPortalBtn');
+    const noteEl     = document.getElementById('settingsSubCancelNote');
+    if (!badgeEl) return;
+
+    const plan      = window.userPlan || 'free';
+    const expiresAt = window.userPlanExpiresAt; // Date or null
+    const subStatus = window.userSubscriptionStatus; // 'active'|'canceled'|'past_due'|null
+    const isEn      = (typeof i18n !== 'undefined') && i18n.currentLanguage === 'en';
+
+    if (plan === 'pro') {
+        badgeEl.textContent   = 'Pro';
+        badgeEl.style.background = 'var(--accent, #2563eb)';
+        badgeEl.style.color   = '#fff';
+
+        // Status label
+        const statusMap = {
+            active:   isEn ? _t('settings.sub_active')   : _t('settings.sub_active'),
+            canceled: isEn ? _t('settings.sub_canceled') : _t('settings.sub_canceled'),
+            past_due: isEn ? _t('settings.sub_past_due') : _t('settings.sub_past_due'),
+        };
+        statusEl.textContent = statusMap[subStatus] || _t('settings.sub_active');
+
+        // Expiry / renewal date
+        if (expiresAt instanceof Date && Number.isFinite(expiresAt.getTime())) {
+            const dateStr = expiresAt.toLocaleDateString(isEn ? 'en-US' : 'ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
+            const label   = subStatus === 'canceled' ? _t('settings.sub_expires') : _t('settings.sub_renews');
+            detailEl.textContent = `${label}: ${dateStr}`;
+        } else {
+            detailEl.textContent = '';
+        }
+
+        // Portal button
+        if (portalBtn) {
+            portalBtn.textContent = _t('settings.sub_manage_btn');
+            portalBtn.onclick = () => { if (typeof openCustomerPortal === 'function') openCustomerPortal(); };
+            portalBtn.style.borderColor = 'var(--border)';
+            portalBtn.style.background  = 'var(--bg-subtle)';
+            portalBtn.style.color       = 'var(--text-primary)';
+        }
+
+        // Show cancel note in danger zone when Pro is active
+        if (noteEl) noteEl.style.display = '';
+    } else {
+        // Free plan
+        badgeEl.textContent      = _t('settings.sub_plan_free');
+        badgeEl.style.background = 'var(--border)';
+        badgeEl.style.color      = 'var(--text-secondary)';
+        statusEl.textContent     = '';
+        detailEl.textContent     = '';
+
+        if (portalBtn) {
+            portalBtn.textContent = _t('settings.sub_upgrade_btn');
+            portalBtn.onclick = () => { if (typeof showPaywall === 'function') showPaywall(); };
+            portalBtn.style.borderColor = 'var(--accent, #2563eb)';
+            portalBtn.style.background  = 'var(--accent, #2563eb)';
+            portalBtn.style.color       = '#fff';
+        }
+
+        if (noteEl) noteEl.style.display = 'none';
     }
 }
 
