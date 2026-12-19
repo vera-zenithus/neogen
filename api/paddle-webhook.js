@@ -269,6 +269,26 @@ async function handleApprovedChargeback(uid) {
     return synced;
 }
 
+// ── 환불 금액 vs 원거래 금액 비교 — 실질적 전액 환불 판정 ───────────────────
+// Paddle의 adjustment.type=partial은 거래 항목별 조정 방식을 나타낼 뿐이며,
+// 환불 금액이 원거래 결제 금액 이상이면 실질적 전액 환불로 처리한다.
+// 금액 비교 불가(원거래 미존재·금액 미기록·이미 환불됨) → 안전 측으로 false 반환.
+async function isEffectiveFullRefund(txnId, adjTotal) {
+    if (!txnId || adjTotal == null) return false;
+    const adjAmount = Number(adjTotal);
+    if (!Number.isFinite(adjAmount) || adjAmount <= 0) return false;
+    try {
+        const snap = await db.collection('orders').doc(`PAD-${txnId}`).get();
+        if (!snap.exists) return false;
+        const originalAmount = Number(snap.data().amount ?? 0);
+        if (!originalAmount) return false;
+        return adjAmount >= originalAmount;
+    } catch (e) {
+        console.warn('[paddle-webhook] isEffectiveFullRefund lookup failed (fail-safe: false):', e.message);
+        return false;
+    }
+}
+
 // ── 메인 핸들러 ──────────────────────────────────────────────────
 
 export default async function handler(req, res) {
@@ -653,6 +673,9 @@ export default async function handler(req, res) {
                     paddle_adjustment_id: adjId,
                     action, adjustment_status: adjStatus, adjustment_type: adjType,
                     transaction_id: txnId || null,
+                    // 환불 금액 기록: 이후 isEffectiveFullRefund 비교에 활용
+                    ...(data?.totals?.total != null ? { adjustment_amount: Number(data.totals.total) } : {}),
+                    ...(data?.currency_code        ? { currency_code:      data.currency_code }         : {}),
                     createdAt: admin.firestore.FieldValue.serverTimestamp(),
                 }, { merge: true }).catch(() => {});
 
@@ -662,10 +685,19 @@ export default async function handler(req, res) {
                     } else if (action === 'chargeback') {
                         doSynced = await handleApprovedChargeback(uid);
                     } else if (action === 'refund') {
-                        // 부분 환불 — 엔타이틀먼트 변경 없음, 수동 검토 필요
-                        await db.collection('orders').doc(`PAD-ADJ-${adjId}`)
-                            .set({ needsManualReview: true, reviewReason: 'partial_refund' }, { merge: true })
-                            .catch(() => {});
+                        // type=partial: Paddle 항목별 조정 방식. 환불 금액 vs 원거래 금액 비교로 실질 전액 환불 판단.
+                        // 원거래 전액 이상이면 전액 환불로 처리; 미만이면 수동 검토 플래그.
+                        const effectiveFull = await isEffectiveFullRefund(txnId, data?.totals?.total);
+                        if (effectiveFull) {
+                            console.info('[paddle-webhook] type=partial 환불이 원거래 전액과 일치 → 전액 환불 처리',
+                                { adjId, txnId, adjTotal: data?.totals?.total });
+                            doSynced = await handleApprovedFullRefund(uid, txnId);
+                        } else {
+                            // 실질 부분 환불 — 엔타이틀먼트 변경 없음, 수동 검토 필요
+                            await db.collection('orders').doc(`PAD-ADJ-${adjId}`)
+                                .set({ needsManualReview: true, reviewReason: 'partial_refund' }, { merge: true })
+                                .catch(() => {});
+                        }
                     }
                 }
             }
